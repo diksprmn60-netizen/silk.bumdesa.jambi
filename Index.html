@@ -353,8 +353,9 @@
           </div>
           <div id="easyGuidePanel" class="easy-guide-card no-print"></div>
           <!-- 1. DASHBOARD -->
-          <div id="page-dashboard" class="tenant-page">
+          <div id="page-dashboard" class="tenant-page dashboard-page">
             <div id="dashAlerts"></div>
+            <div class="dashboard-intro"><div><div class="eyebrow">RINGKASAN BUMDESA</div><h2 class="dashboard-heading">Kondisi Keuangan &amp; Operasional</h2><p class="dashboard-subtitle">Pantau kinerja tahun buku, tindak lanjut yang tertunda, dan aktivitas unit usaha.</p></div><div class="dashboard-period-note">Angka mengikuti tahun buku aktif</div></div>
             <div id="dashPendingDirBanner" class="alert-box alert-WARNING hidden" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
               <div>
                 <strong>Perhatian Direktur:</strong> Terdapat <strong id="dashPendingDirCount">0</strong> catatan transaksi menunggu persetujuan Anda agar masuk ke Laporan Keuangan.
@@ -377,13 +378,16 @@
             </div>
 
             <!-- KPI Keuangan & Ringkas -->
-            <div class="grid-4" id="dashFinKpis" style="margin-bottom:12px;"></div>
-            <div class="grid-4" id="dashKpis" style="margin-bottom:14px;"></div>
+            <section class="dashboard-section" aria-label="Indikator keuangan">
+              <div class="section-heading-row"><div><div class="eyebrow">PERFORMA KEUANGAN</div><h3 class="section-heading">Ringkasan Keuangan</h3></div><span class="section-note">Tahun buku aktif</span></div>
+              <div class="grid-4" id="dashFinKpis" style="margin-bottom:12px;"></div>
+              <div class="grid-4" id="dashKpis" style="margin-bottom:14px;"></div>
+            </section>
 
             <!-- Aksi Cepat Harian (Ditempatkan di atas Grafik/Tabel agar Pemula Langsung Beraksi) -->
-            <div class="card" id="dashQuickActionsCard">
+            <div class="card dashboard-actions-card" id="dashQuickActionsCard">
               <div class="card-title">
-                <span>⚡ Mau Catat Apa Hari Ini?</span>
+                <span><span class="eyebrow">AKSI HARIAN</span><br>Mulai pekerjaan</span>
                 <span style="font-size:11.5px;font-weight:500;color:var(--muted);">Klik salah satu — pembukuan otomatis dibuat di belakang layar</span>
               </div>
               <div class="quick-grid">
@@ -427,7 +431,8 @@
             </div>
 
             <!-- Grafik Keuangan & Analisis Profit -->
-            <div class="grid-2" style="margin-bottom:16px;">
+            <div class="section-heading-row dashboard-analysis-heading"><div><div class="eyebrow">ANALISIS USAHA</div><h3 class="section-heading">Tren &amp; Kontribusi Unit</h3></div><span class="section-note">Ringkasan, bukan pengganti laporan resmi</span></div>
+            <div class="grid-2 dashboard-charts" style="margin-bottom:16px;">
               <div class="card" style="margin-bottom:0;">
                 <div class="card-title">
                   <span>Grafik Uang Masuk vs Pengeluaran Bulanan</span>
@@ -449,9 +454,9 @@
             </div>
 
             <!-- Tabel Transaksi Terbaru + Filter Pencarian -->
-            <div class="card">
+            <div class="card dashboard-recent-card">
               <div class="card-title">
-                <span>Transaksi Terbaru</span>
+                <span><span class="eyebrow">AKTIVITAS TERKINI</span><br>Transaksi Terbaru</span>
                 <button type="button" class="btn btn-outline btn-sm" onclick="navigateTenant('riwayat')">Semua Riwayat</button>
               </div>
               <div class="dash-filter-bar">
@@ -499,8 +504,9 @@
           </div>
 
           <!-- 3. TRANSAKSI HARIAN & JURNAL UMUM -->
-          <div id="page-transaksi" class="tenant-page hidden">
-            <div class="tab-bar">
+          <div id="page-transaksi" class="tenant-page hidden transaction-page">
+            <div class="transaction-intro"><div class="eyebrow">PENCATATAN KEUANGAN</div><h2 class="dashboard-heading">Transaksi Harian</h2><p class="dashboard-subtitle">Pilih jenis transaksi. Lengkapi tanggal, unit, akun, nominal, dan keterangan sesuai bukti.</p></div>
+            <div class="tab-bar transaction-tabs">
               <button class="tab-btn active" id="txTab-terima" onclick="switchSubTab('tx', 'terima', this)">💰 Terima Uang</button>
               <button class="tab-btn" id="txTab-bayar" onclick="switchSubTab('tx', 'bayar', this)">💸 <span class="lbl-easy">Bayar Biaya</span><span class="lbl-pro">Bayar Beban</span></button>
               <button class="tab-btn" id="txTab-utang" onclick="switchSubTab('tx', 'utang', this)">📄 <span class="lbl-easy">Tagihan &amp; Utang</span><span class="lbl-pro">Tagihan Utang &amp; Bayar</span></button>
@@ -513,7 +519,7 @@
             <div id="tx-terima" class="card">
               <div class="card-title">Catat Penerimaan Kas / Bank</div>
               <div style="font-size:12px;color:#64748B;margin:-6px 0 10px;">Gunakan untuk uang masuk ke Kas/Bank (pendapatan usaha, setoran modal, atau pelunasan piutang). Bukan untuk pemindahan antar kas/bank sendiri (gunakan tab <em>Kas↔Bank &amp; RK</em>).</div>
-              <form id="formTerimaKas" onsubmit="handleTerimaKas(event)">
+              <form class="tx-form" id="formTerimaKas" onsubmit="handleTerimaKas(event)">
                 <div class="grid-3">
                   <div class="form-group"><label>Tanggal</label><input type="date" id="trmTgl" required></div>
                   <div class="form-group"><label>Unit Usaha</label><select id="trmUnit" class="unit-select"></select></div>
@@ -557,7 +563,7 @@
             <div id="tx-bayar" class="card hidden">
               <div class="card-title">Catat Pengeluaran Beban Operasional / Umum</div>
               <div style="font-size:12px;color:#64748B;margin:-6px 0 10px;">Gunakan untuk pembayaran biaya operasional/umum langsung dari Kas/Bank. Untuk pembelian barang dagangan/stok, gunakan menu <em>Usaha Dagang &amp; Stok</em>.</div>
-              <form id="formBayarBeban" onsubmit="handleBayarBeban(event)">
+              <form class="tx-form" id="formBayarBeban" onsubmit="handleBayarBeban(event)">
                 <div class="grid-3">
                   <div class="form-group"><label>Tanggal</label><input type="date" id="byrTgl" required></div>
                   <div class="form-group"><label>Unit Usaha</label><select id="byrUnit" class="unit-select"></select></div>
@@ -605,7 +611,7 @@
               <div class="grid-2">
                 <div>
                   <div class="card-title"><span class="lbl-easy">1. Catat Tagihan Belum Dibayar (Utang Baru)</span><span class="lbl-pro">1. Catat Tagihan Belum Dibayar (Beban Akrual / Utang)</span></div>
-                  <form id="formTagihanUtang" onsubmit="handleTagihanUtang(event)">
+                  <form class="tx-form" id="formTagihanUtang" onsubmit="handleTagihanUtang(event)">
                     <div class="form-group"><label>Tanggal Kejadian / Faktur</label><input type="date" id="utgTgl" required></div>
                     <div class="form-group"><label>Unit Usaha</label><select id="utgUnit" class="unit-select"></select></div>
                     <div class="form-group"><label>Akun Beban / Aset</label><select id="utgDebit" class="beban-select"></select></div>
@@ -626,7 +632,7 @@
                 </div>
                 <div>
                   <div class="card-title"><span class="lbl-easy">2. Bayar / Lunasi Utang</span><span class="lbl-pro">2. Pelunasan Utang (Anti Pembebanan Ganda)</span></div>
-                  <form id="formLunasUtang" onsubmit="handleLunasUtang(event)">
+                  <form class="tx-form" id="formLunasUtang" onsubmit="handleLunasUtang(event)">
                     <div class="form-group"><label>Tanggal Pembayaran</label><input type="date" id="lnsTgl" required></div>
                     <div class="form-group"><label>Unit Usaha</label><select id="lnsUnit" class="unit-select"></select></div>
                     <div class="form-group"><label>Jenis Utang yang Dilunasi</label>
@@ -655,7 +661,7 @@
               <div class="grid-2">
                 <div>
                   <div class="card-title">Mutasi Internal Kas ↔ Bank (Otomatis Bebas LAK)</div>
-                  <form id="formPindahKas" onsubmit="handlePindahKas(event)">
+                  <form class="tx-form" id="formPindahKas" onsubmit="handlePindahKas(event)">
                     <div class="form-group"><label>Tanggal</label><input type="date" id="pkTgl" required></div>
                     <div class="form-group"><label>Unit Usaha</label><select id="pkUnit" class="unit-select"></select></div>
                     <div class="form-group"><label>Dari Akun Kas/Bank</label><select id="pkDari" class="kas-select"></select></div>
@@ -667,7 +673,7 @@
                 </div>
                 <div>
                   <div class="card-title">Transfer Internal Pusat ↔ Unit (Pasangan RK Otomatis)</div>
-                  <form id="formTransferRk" onsubmit="handleTransferRk(event)">
+                  <form class="tx-form" id="formTransferRk" onsubmit="handleTransferRk(event)">
                     <div class="form-group"><label>Tanggal</label><input type="date" id="rkTgl" required></div>
                     <div class="form-group"><label>Arah Transfer</label>
                       <select id="rkArah">
@@ -692,7 +698,7 @@
             <!-- 3E. JASA KEAGENAN -->
             <div id="tx-agen" class="card hidden">
               <div class="card-title">Transaksi Jasa Keagenan / PPOB / BRILink (Net Method — Anti Bias Omzet)</div>
-              <form id="formAgen" onsubmit="handleTransaksiAgen(event)">
+              <form class="tx-form" id="formAgen" onsubmit="handleTransaksiAgen(event)">
                 <div class="grid-3">
                   <div class="form-group"><label>Tanggal</label><input type="date" id="agnTgl" required></div>
                   <div class="form-group"><label>Unit Usaha</label><select id="agnUnit" class="unit-select"></select></div>
@@ -752,7 +758,7 @@
                 </div>
                 <div id="juTplNoteBox" style="font-size:11.5px;color:var(--muted);margin-top:4px;">Pilih skenario jurnal standar untuk mengisi pasangan akun Debit/Kredit secara otomatis.</div>
               </div>
-              <form id="formJurnalUmum" onsubmit="handleJurnalUmum(event)">
+              <form class="tx-form" id="formJurnalUmum" onsubmit="handleJurnalUmum(event)">
                 <div class="grid-3">
                   <div class="form-group"><label>Tanggal</label><input type="date" id="juTgl" required></div>
                   <div class="form-group"><label>Unit Usaha</label><select id="juUnit" class="unit-select"></select></div>
