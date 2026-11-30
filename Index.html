@@ -202,14 +202,19 @@
             <option value="PETUGAS_UNIT">Tinjau Role: PETUGAS_UNIT</option>
           </select>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="topbar-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="netStatusPill" class="badge badge-green">🟢 Online</span>
           <span id="offlineBadge" class="badge badge-amber hidden" style="cursor:pointer;" onclick="openOfflineQueueModal()"></span>
-          <button type="button" id="btnInstallPwa" class="btn btn-outline btn-sm" onclick="openPwaInstallModal()" title="Pasang pintasan aplikasi & mode offline HP">📱 App HP</button>
-          <button type="button" id="btnThemeToggle" class="btn btn-outline btn-sm" onclick="toggleTheme()" title="Mode Gelap / Terang">🌙 Gelap</button>
-          <button type="button" id="btnEasyModeSwitch" class="btn btn-success btn-sm" onclick="toggleEasyMode()" title="Beralih antara Bahasa Sederhana (Pemula) dan Istilah Akuntansi Lengkap">✨ Mode Sederhana</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="openHelpModal('guide')">? Bantuan</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="refreshCurrentView()" title="Muat Ulang Data">↻ Segarkan</button>
+          <details class="topbar-more">
+            <summary class="btn btn-outline btn-sm" aria-label="Buka pengaturan tampilan dan bantuan">⚙ Lainnya</summary>
+            <div class="topbar-more-menu">
+              <button type="button" id="btnInstallPwa" class="btn btn-outline btn-sm" onclick="openPwaInstallModal()" title="Pasang pintasan aplikasi & mode offline HP">📱 App HP</button>
+              <button type="button" id="btnThemeToggle" class="btn btn-outline btn-sm" onclick="toggleTheme()" title="Mode Gelap / Terang">🌙 Gelap</button>
+              <button type="button" id="btnEasyModeSwitch" class="btn btn-success btn-sm" onclick="toggleEasyMode()" title="Beralih antara Bahasa Sederhana (Pemula) dan Istilah Akuntansi Lengkap">✨ Mode Sederhana</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openHelpModal('guide')">? Bantuan</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="refreshCurrentView()" title="Muat Ulang Data">↻ Segarkan</button>
+            </div>
+          </details>
         </div>
       </header>
 
