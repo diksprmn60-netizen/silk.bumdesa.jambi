@@ -58,3 +58,20 @@ Do not change these as part of the UI-only work without a separately reviewed re
 
 ## Release gate
 No merge to `main` until browser QA and GAS end-to-end checks are complete and the owner reviews the resulting UI.
+
+
+## Dashboard + transaction package (implementation pass 2)
+- Added dashboard intro and semantic section headings for financial summary, business analysis and recent activity.
+- Preserved existing dashboard alert containers, opening-balance notice, director approval banner, onboarding, KPI mount points, chart mount points, transaction table ID and filter IDs.
+- Added a transaction workspace intro and a horizontally scrollable tab strip.
+- Added a shared `tx-form` presentation class to the eight core cash / accrual / transfer / agency / general-journal forms. Existing form IDs, submit handler names, field IDs, required attributes, change handlers, select options and payload construction were not intentionally modified.
+- Dashboard analytics loader and renderer remain byte-for-byte unchanged from main.
+- `AppTxDagang.js.html` remains byte-for-byte unchanged from main.
+- All 32 unique form submit handlers referenced in Index.html were checked against declarations across the frontend modules; no missing handlers were found.
+- Compared Index.html DOM ID sets, form ID sets and submit-handler sets against main: no IDs or form submit handlers were removed or added.
+- Static verification only. No live browser rendering or GAS integration run has been performed.
+
+## Next verification gates
+- Validate all eight core transaction forms at desktop, tablet and mobile widths, including conditional prepaid fields, evidence upload controls, and dynamic journal lines.
+- Exercise the eight transaction flows against a dedicated test tenant, verify duplicate-submit protection/offline queue behavior, and reconcile resulting journals and audit trails.
+- Confirm dashboard chart and recent-transaction rendering with empty, zero-value, and high-volume datasets.
