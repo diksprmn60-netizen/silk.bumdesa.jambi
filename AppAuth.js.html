@@ -347,7 +347,7 @@ function buildSidebarTenant(data) {
   const pendingCount = Number(data.pending_approval_count || 0);
 
   const items = [
-    { group: 'Mulai & Catatan Harian' },
+    { group: 'Ringkasan & Keuangan' },
     { id: 'dashboard', icon: '🏠', easy: 'Beranda', pro: 'Dashboard' },
     { id: 'transaksi', icon: '💰', easy: 'Uang Masuk & Keluar', pro: 'Transaksi Harian', hide: isReadOnly },
     { id: 'saldo-awal', icon: '📋', easy: 'Saldo Awal', pro: 'Wizard Saldo Awal', badge: !data.has_saldo_awal ? '!' : '', badgeCls: 'nav-badge-info', hide: isReadOnly || isPetugas },
@@ -358,12 +358,12 @@ function buildSidebarTenant(data) {
     { id: 'manufaktur', icon: '🌾', easy: 'Produksi & Budi Daya', pro: 'Manufaktur / Budi Daya', hide: isReadOnly || !ff.manufaktur },
     { id: 'lkd', icon: '🤝', easy: 'Pinjaman Kelompok (LKD)', pro: 'Pinjaman LKD (SPP/UEP)', hide: !ff.pinjaman_lkd },
 
-    { group: 'Aset, Pemeriksaan & Tutup Buku' },
+    { group: 'Aset & Pengendalian' },
     { id: 'aset', icon: '🏢', easy: 'Aset & Inventaris', pro: 'Aset Tetap & KDP', hide: isReadOnly || isPetugas },
     { id: 'riwayat', icon: '🧾', easy: 'Persetujuan & Riwayat', pro: 'Riwayat Jurnal', badge: pendingCount > 0 ? String(pendingCount) : '' },
     { id: 'akrual', icon: '📅', easy: 'Penyesuaian & Tutup Buku', pro: 'Akrual & Tutup Buku', hide: isReadOnly || isPetugas },
 
-    { group: 'Laporan & Pengaturan' },
+    { group: 'Pelaporan & Administrasi' },
     { id: 'laporan', icon: '📊', easy: 'Laporan Keuangan', pro: '5 Laporan & Poster 578' },
     { id: 'import', icon: '📁', easy: 'Impor & Backup Data', pro: 'Import / Export Data', hide: isReadOnly },
     { id: 'kepatuhan', icon: '📜', easy: 'Dokumen Legal & Musdes', pro: 'Kepatuhan & AoI', hide: isPetugas },
