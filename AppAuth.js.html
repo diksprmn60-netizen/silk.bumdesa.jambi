@@ -1,0 +1,1041 @@
+<script>
+function showSetupView(statusObj) {
+  const st = statusObj || window.INITIAL_SYSTEM_STATUS || {};
+  toggleEl('setupView', true);
+  toggleEl('loginView', false);
+  toggleEl('appShell', false);
+
+  const noticeEl = document.getElementById('setupAuthNotice');
+  const passGrp = document.getElementById('setupPasscodeGroup');
+  const passInp = document.getElementById('setupPasscode');
+  const submitBtn = document.getElementById('btnSubmitSetup');
+
+  if (st.requires_passcode) {
+    if (passGrp) passGrp.classList.remove('hidden');
+    if (passInp) passInp.required = true;
+    if (noticeEl) {
+      noticeEl.className = 'alert-box alert-INFO';
+      noticeEl.innerHTML = '<strong>Otorisasi Setup Diperlukan:</strong> Masukkan <code>SETUP_PASSCODE</code> yang telah diset di Project Settings Google Apps Script, lalu tentukan Folder Root Google Drive.';
+    }
+    if (submitBtn) submitBtn.disabled = false;
+  } else if (st.owner_verified) {
+    if (passGrp) passGrp.classList.add('hidden');
+    if (passInp) passInp.required = false;
+    if (noticeEl) {
+      noticeEl.className = 'alert-box alert-SUCCESS';
+      noticeEl.innerHTML = '<strong>Terverifikasi sebagai Pemilik Script:</strong> Anda dapat langsung menentukan <code>ROOT_FOLDER_ID</code> Google Drive dan password awal pengelola.';
+    }
+    if (submitBtn) submitBtn.disabled = false;
+  } else {
+    if (passGrp) passGrp.classList.remove('hidden');
+    if (passInp) passInp.required = true;
+    if (noticeEl) {
+      noticeEl.className = 'alert-box alert-WARNING';
+      noticeEl.innerHTML = '<strong>Keamanan Setup Publik:</strong> Untuk mencegah klaim oleh pihak luar, pengelola script wajib menyetel property <code>SETUP_PASSCODE</code> di <em>Project Settings → Script Properties</em> (atau menjalankan <code>setSetupPasscode()</code> di Editor GAS) terlebih dahulu.';
+    }
+    if (submitBtn) submitBtn.disabled = !st.setup_ready;
+  }
+  onSetupFolderModeChange();
+}
+
+function onSetupFolderModeChange() {
+  const modeEl = document.getElementById('setupFolderMode');
+  const mode = modeEl ? modeEl.value : 'EXISTING';
+  toggleEl('setupExistingFolderBox', mode === 'EXISTING');
+  toggleEl('setupNewFolderBox', mode === 'CREATE_NEW');
+}
+
+async function handlePreviewSetupFolder() {
+  const mode = (document.getElementById('setupFolderMode') && document.getElementById('setupFolderMode').value) || 'EXISTING';
+  const passcode = (document.getElementById('setupPasscode') && document.getElementById('setupPasscode').value) || '';
+  const folderInput = (document.getElementById('setupFolderInput') && document.getElementById('setupFolderInput').value) || '';
+  const newFolderName = (document.getElementById('setupNewFolderName') && document.getElementById('setupNewFolderName').value) || '';
+
+  showLoader('Memeriksa akses Folder Drive & Master DB...');
+  try {
+    const res = await callServer('previewDriveFolderSetup', {
+      setup_passcode: passcode,
+      create_new_folder: mode === 'CREATE_NEW',
+      folder_input: folderInput,
+      new_folder_name: newFolderName
+    });
+    const box = document.getElementById('setupPreviewBox');
+    if (box) {
+      box.className = 'alert-box ' + (res.has_existing_users ? 'alert-SUCCESS' : 'alert-INFO');
+      box.innerHTML =
+        '<strong>' + esc(res.folder_name || 'Folder Drive') + '</strong> — ' + esc(res.message) + '<br>' +
+        '<span style="font-size:11.5px;">Master DB: <strong>' + (res.has_master_db ? 'Ada' : 'Akan Dibuat') + '</strong> | ' +
+        'CSV Wilayah: <strong>' + (res.has_wilayah_csv || res.existing_wilayah_rows > 0 ? 'Tersedia' : 'Belum di folder (bisa unggah di bawah)') + '</strong> | ' +
+        'CSV COA: <strong>' + (res.has_coa_csv || res.existing_coa_rows > 0 ? 'Tersedia' : 'Belum di folder (bisa unggah di bawah)') + '</strong></span>';
+      box.classList.remove('hidden');
+    }
+    toggleEl('setupPasswordPanel', !res.has_existing_users);
+    if (document.getElementById('setupAdminPass')) {
+      document.getElementById('setupAdminPass').required = !res.has_existing_users;
+    }
+    if (document.getElementById('setupBpkpPass')) {
+      document.getElementById('setupBpkpPass').required = !res.has_existing_users;
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+function readOptionalTextFile_(inputId) {
+  const inp = document.getElementById(inputId);
+  if (!inp || !inp.files || inp.files.length === 0) return Promise.resolve('');
+  return inp.files[0].text();
+}
+
+async function handleSubmitSystemSetup(ev) {
+  ev.preventDefault();
+  const mode = document.getElementById('setupFolderMode').value;
+  const passcode = (document.getElementById('setupPasscode') && document.getElementById('setupPasscode').value) || '';
+  const folderInput = (document.getElementById('setupFolderInput') && document.getElementById('setupFolderInput').value) || '';
+  const newFolderName = (document.getElementById('setupNewFolderName') && document.getElementById('setupNewFolderName').value) || 'SILK_BUMDesa_Root';
+  const passPanelVisible = !document.getElementById('setupPasswordPanel').classList.contains('hidden');
+  const adminPass = (document.getElementById('setupAdminPass') && document.getElementById('setupAdminPass').value) || '';
+  const bpkpPass = (document.getElementById('setupBpkpPass') && document.getElementById('setupBpkpPass').value) || '';
+
+  if (mode === 'EXISTING' && !folderInput.trim()) {
+    return showToast('Tempel ID atau URL Folder Google Drive terlebih dahulu.', 'warn');
+  }
+  if (passPanelVisible && (!adminPass || !bpkpPass)) {
+    return showToast('Password awal admin dan bpkp_dev wajib diisi (min 8 karakter, huruf+angka).', 'warn');
+  }
+
+  showLoader('Menginisialisasi ROOT_FOLDER_ID & Master Database...');
+  try {
+    const [wilayahTxt, coaTxt] = await Promise.all([
+      readOptionalTextFile_('setupWilayahCsv'),
+      readOptionalTextFile_('setupCoaCsv')
+    ]);
+    const res = await callServer('submitSystemSetup', {
+      setup_passcode: passcode,
+      create_new_folder: mode === 'CREATE_NEW',
+      folder_input: folderInput,
+      new_folder_name: newFolderName,
+      wilayah_csv_text: wilayahTxt,
+      coa_csv_text: coaTxt,
+      admin_password: adminPass,
+      bpkp_password: bpkpPass,
+      install_triggers: !!(document.getElementById('setupInstallTriggers') && document.getElementById('setupInstallTriggers').checked)
+    });
+    window.INITIAL_SYSTEM_STATUS = { initialized: true };
+    showToast('Setup sistem selesai! Root Folder: ' + (res.root_folder_name || 'Drive') + '. Silakan login.');
+    showLoginView();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+function showLoginView() {
+  toggleEl('setupView', false);
+  toggleEl('loginView', true);
+  toggleEl('appShell', false);
+}
+
+async function handleLogin(ev) {
+  ev.preventDefault();
+  showLoader('Memverifikasi kredensial...');
+  try {
+    const u = document.getElementById('loginUsername').value;
+    const p = document.getElementById('loginPassword').value;
+    const yrEl = document.getElementById('loginYear');
+    const yrVal = yrEl ? yrEl.value : '';
+    const res = await callServer('loginUser', u, p, yrVal, {});
+    if (!res.ok) {
+      showToast(res.message || 'Login gagal.', 'error');
+      return;
+    }
+    STATE.token = res.token;
+    STATE.profile = res.profile;
+    sessionStorage.setItem('SILK_TOKEN', res.token);
+    sessionStorage.setItem('SILK_PROFILE', JSON.stringify(res.profile));
+    document.getElementById('loginPassword').value = '';
+    await bootAuthenticatedApp();
+    if (res.profile.wajib_ganti_password) {
+      openChangePasswordModal(true);
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+async function handleLogout() {
+  showLoader('Mengakhiri sesi...');
+  try {
+    await callServer('logoutUser', STATE.token);
+  } catch (e) { /* abaikan */ }
+  sessionStorage.removeItem('SILK_TOKEN');
+  sessionStorage.removeItem('SILK_PROFILE');
+  STATE.token = '';
+  STATE.profile = null;
+  STATE.bootstrap = null;
+  hideLoader();
+  showLoginView();
+}
+
+function openChangePasswordModal(isForced) {
+  const note = isForced ? '<div class="alert-box alert-WARNING">Demi keamanan, Anda wajib mengganti password bawaan sebelum mulai bekerja.</div>' : '';
+  const html = note +
+    '<form onsubmit="handleChangePassword(event)">' +
+    '<div class="form-group"><label>Password Lama</label><input type="password" id="cpOld" required></div>' +
+    '<div class="form-group"><label>Password Baru (min 8 karakter, huruf + angka)</label><input type="password" id="cpNew" required></div>' +
+    '<div class="form-group"><label>Ulangi Password Baru</label><input type="password" id="cpConfirm" required></div>' +
+    '<button type="submit" class="btn btn-primary">Simpan Password Baru</button></form>';
+  openModal('Ganti Password Akun', html);
+}
+
+async function handleChangePassword(ev) {
+  ev.preventDefault();
+  const oldP = document.getElementById('cpOld').value;
+  const newP = document.getElementById('cpNew').value;
+  const confP = document.getElementById('cpConfirm').value;
+  if (newP !== confP) return showToast('Konfirmasi password baru tidak cocok.', 'error');
+  showLoader('Memperbarui password...');
+  try {
+    const res = await callServer('changePassword', STATE.token, oldP, newP);
+    showToast(res.message || 'Password diperbarui.');
+    closeModal();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+/* ==================== BOOTSTRAP & NAVIGATION ==================== */
+
+async function bootAuthenticatedApp() {
+  showLoader('Memuat ruang kerja BUMDesa...');
+  const cacheBootKey = 'SILK_CACHE_BOOT_' + ((STATE.profile && STATE.profile.id_bumdes) || 'DEFAULT');
+  try {
+    if (!STATE.profile) {
+      const sRes = await callServer('getSessionProfile', STATE.token);
+      STATE.profile = sRes.profile;
+      sessionStorage.setItem('SILK_PROFILE', JSON.stringify(STATE.profile));
+    }
+    let data;
+    try {
+      data = await callServer('getInitialDashboardData', STATE.token);
+      try { localStorage.setItem(cacheBootKey, JSON.stringify(data)); } catch (eCache) {}
+    } catch (eNet) {
+      const cachedRaw = localStorage.getItem(cacheBootKey);
+      if (typeof isNetworkFailure_ === 'function' && isNetworkFailure_(eNet) && cachedRaw) {
+        data = JSON.parse(cachedRaw);
+        showToast('Mode Offline: memakai data ruang kerja tersimpan di HP.', 'warn');
+      } else {
+        throw eNet;
+      }
+    }
+    STATE.bootstrap = data;
+    toggleEl('loginView', false);
+    toggleEl('appShell', true);
+    attachRpFormatters();
+    initDefaultDates();
+
+    if (STATE.profile) {
+      const yrDisp = (data.policy && data.policy.tahun_buku) || STATE.profile.selected_tahun_buku || '';
+      document.getElementById('sbBrand').textContent = STATE.profile.nama_bumdes || 'SILK BUMDesa';
+      document.getElementById('sbSub').textContent = STATE.profile.role + ' • ' + (STATE.profile.jenis_entitas || 'PROVINSI JAMBI') + (yrDisp ? (' • TB ' + yrDisp) : '');
+      document.getElementById('topUserInfo').textContent = STATE.profile.nama_lengkap + ' (' + STATE.profile.role + ')' + (yrDisp ? (' — Tahun Buku ' + yrDisp) : '');
+    }
+    applyFiscalYearDateConstraints(data.policy);
+
+    const isBpkpDev = !!(STATE.profile && STATE.profile.role === 'BPKP_DEV');
+    toggleEl('bpkpContextBar', isBpkpDev);
+    if (isBpkpDev) {
+      await populateBpkpContextBar(data);
+    }
+
+    const effRole = getEffectiveRole_();
+    if (data.mode === 'SUPER_ADMIN' || data.mode === 'BPKP_DEV' || effRole === 'SUPER_ADMIN') {
+      toggleEl('viewSuperAdmin', true);
+      toggleEl('viewTenant', false);
+      buildSidebarSuperAdmin();
+      await initSuperAdminData(data.registry || []);
+    } else {
+      toggleEl('viewSuperAdmin', false);
+      toggleEl('viewTenant', true);
+      buildSidebarTenant(data);
+      populateCommonDropdowns(data);
+      renderTenantDashboard(data);
+      updateOfflineBadge();
+      const scPage = (window.INITIAL_SYSTEM_STATUS && !STATE._shortcutConsumed && window.INITIAL_SYSTEM_STATUS.shortcut_page) || '';
+      const targetStartPage = (scPage && document.getElementById('nav-' + scPage)) ? scPage : 'dashboard';
+      STATE._shortcutConsumed = true;
+      navigateTenant(targetStartPage);
+    }
+    if (typeof applyThemeUi === 'function') applyThemeUi();
+    if (typeof applyEasyModeUi === 'function') applyEasyModeUi();
+    if (typeof renderSilkMagnificationDock === 'function') renderSilkMagnificationDock();
+    if (typeof updateMobileBottomNav_ === 'function') updateMobileBottomNav_();
+  } catch (err) {
+    showToast(err.message, 'error');
+    showLoginView();
+  } finally {
+    hideLoader();
+  }
+}
+
+function launchSuperAdminTab(tabKey, subEl) {
+  const btns = document.querySelectorAll('#viewSuperAdmin .tab-bar .tab-btn');
+  const idxMap = { reg: 0, list: 1, users: 2, system: 3 };
+  const targetBtn = btns[idxMap[tabKey]];
+  if (targetBtn) switchSubTab('sa', tabKey, targetBtn);
+  if (tabKey === 'system' && typeof loadSystemStorageConfig === 'function') loadSystemStorageConfig();
+
+  document.querySelectorAll('#sidebarNav .sub-nav-item').forEach(function (el) {
+    el.classList.remove('active');
+  });
+  if (subEl) subEl.classList.add('active');
+
+  const titleMap = {
+    reg: 'Registrasi BUMDesa Baru',
+    list: 'Daftar BUMDesa Terdaftar',
+    users: 'Buat Akun Pengguna',
+    system: 'Konfigurasi Drive & Trigger'
+  };
+  document.getElementById('topPageTitle').textContent = 'Portal Super Admin — ' + (titleMap[tabKey] || '');
+  if (typeof closeMobileSidebar_ === 'function') closeMobileSidebar_();
+  setSidebarMinimized(true);
+}
+
+function buildSidebarSuperAdmin() {
+  document.getElementById('sidebarNav').innerHTML =
+    '<div class="nav-group-label">Portal Pembina Provinsi Jambi</div>' +
+    '<div class="nav-item active" title="Manajemen BUMDesa & Akun" onclick="launchSuperAdminTab(\'reg\', document.getElementById(\'saSub-reg\'))">' +
+      '<span class="nav-left"><span class="nav-icon">🏛️</span><span class="nav-label">Manajemen BUMDesa &amp; Akun</span></span>' +
+    '</div>' +
+    '<div class="sub-nav-wrap">' +
+      '<div class="sub-nav-item active" id="saSub-reg" onclick="launchSuperAdminTab(\'reg\', this)">➕ Registrasi Desa Baru</div>' +
+      '<div class="sub-nav-item" id="saSub-list" onclick="launchSuperAdminTab(\'list\', this)">📋 Daftar BUMDesa</div>' +
+      '<div class="sub-nav-item" id="saSub-users" onclick="launchSuperAdminTab(\'users\', this)">👤 Buat Akun Pengguna</div>' +
+      '<div class="sub-nav-item" id="saSub-system" onclick="launchSuperAdminTab(\'system\', this)">⚙️ Drive &amp; Trigger</div>' +
+    '</div>';
+  document.getElementById('topPageTitle').textContent = 'Portal Pembina Provinsi Jambi (Super Admin)';
+}
+
+function getEffectiveRole_() {
+  if (!STATE.profile) return '';
+  if (STATE.profile.role === 'BPKP_DEV') {
+    const er = String(STATE.profile.effective_role || 'ALL').toUpperCase();
+    return er === 'ALL' ? 'DIREKTUR' : er;
+  }
+  return String(STATE.profile.role || '').toUpperCase();
+}
+
+function getNavDisplayTitle_(navEl) {
+  if (!navEl) return '';
+  const targetSpan = navEl.querySelector(STATE.easyMode ? '.lbl-easy' : '.lbl-pro') || navEl.querySelector('.nav-label');
+  return targetSpan ? targetSpan.textContent.trim() : navEl.textContent.trim();
+}
+
+function buildSidebarTenant(data) {
+  const ff = data.feature_flags || {};
+  const rawRole = STATE.profile ? STATE.profile.role : '';
+  const effRole = rawRole === 'BPKP_DEV' ? String(STATE.profile.effective_role || 'ALL').toUpperCase() : rawRole;
+  const isReadOnly = (effRole === 'PENGAWAS' || effRole === 'PENASIHAT');
+  const isPetugas = (effRole === 'PETUGAS_UNIT');
+  const pendingCount = Number(data.pending_approval_count || 0);
+
+  const items = [
+    { group: 'Mulai & Catatan Harian' },
+    { id: 'dashboard', icon: '🏠', easy: 'Beranda', pro: 'Dashboard' },
+    { id: 'transaksi', icon: '💰', easy: 'Uang Masuk & Keluar', pro: 'Transaksi Harian', hide: isReadOnly },
+    { id: 'saldo-awal', icon: '📋', easy: 'Saldo Awal', pro: 'Wizard Saldo Awal', badge: !data.has_saldo_awal ? '!' : '', badgeCls: 'nav-badge-info', hide: isReadOnly || isPetugas },
+
+    { group: 'Operasional Unit Usaha' },
+    { id: 'dagang', icon: '🛒', easy: 'Usaha Dagang', pro: 'Usaha Dagang & Stok', hide: isReadOnly || (!ff.dagang && !ff.manufaktur) },
+    { id: 'billing', icon: '💧', easy: 'Pelanggan PAM & WiFi', pro: 'Pelanggan PAM & WiFi', hide: !ff.jasa_pelanggan },
+    { id: 'manufaktur', icon: '🌾', easy: 'Produksi & Budi Daya', pro: 'Manufaktur / Budi Daya', hide: isReadOnly || !ff.manufaktur },
+    { id: 'lkd', icon: '🤝', easy: 'Pinjaman Kelompok (LKD)', pro: 'Pinjaman LKD (SPP/UEP)', hide: !ff.pinjaman_lkd },
+
+    { group: 'Aset, Pemeriksaan & Tutup Buku' },
+    { id: 'aset', icon: '🏢', easy: 'Aset & Inventaris', pro: 'Aset Tetap & KDP', hide: isReadOnly || isPetugas },
+    { id: 'riwayat', icon: '🧾', easy: 'Persetujuan & Riwayat', pro: 'Riwayat Jurnal', badge: pendingCount > 0 ? String(pendingCount) : '' },
+    { id: 'akrual', icon: '📅', easy: 'Penyesuaian & Tutup Buku', pro: 'Akrual & Tutup Buku', hide: isReadOnly || isPetugas },
+
+    { group: 'Laporan & Pengaturan' },
+    { id: 'laporan', icon: '📊', easy: 'Laporan Keuangan', pro: '5 Laporan & Poster 578' },
+    { id: 'import', icon: '📁', easy: 'Impor & Backup Data', pro: 'Import / Export Data', hide: isReadOnly },
+    { id: 'kepatuhan', icon: '📜', easy: 'Dokumen Legal & Musdes', pro: 'Kepatuhan & AoI', hide: isPetugas },
+    { id: 'profil', icon: '⚙️', easy: 'Profil, Unit & Akun', pro: 'Profil, Kebijakan & Akun', hide: isPetugas }
+  ];
+
+  let html = '';
+  items.forEach(function (it) {
+    if (it.group) {
+      html += '<div class="nav-group-label">' + esc(it.group) + '</div>';
+    } else if (!it.hide) {
+      const badgeHtml = it.badge
+        ? ('<span class="nav-badge ' + (it.badgeCls || '') + '">' + esc(it.badge) + '</span>')
+        : '';
+      html += '<div class="nav-item" id="nav-' + it.id + '" title="' + esc(it.easy) + '" onclick="navigateTenant(\'' + it.id + '\')">' +
+        '<span class="nav-left"><span class="nav-icon">' + it.icon + '</span>' +
+          '<span class="nav-label"><span class="lbl-easy">' + esc(it.easy) + '</span><span class="lbl-pro">' + esc(it.pro) + '</span></span>' +
+        '</span>' +
+        badgeHtml +
+      '</div>';
+    }
+  });
+  document.getElementById('sidebarNav').innerHTML = html;
+}
+
+const PAGE_CONTEXT_META = {
+  dashboard: { pathEasy: 'Beranda', pathPro: 'Beranda → Dashboard', next: 'Pilih tombol aksi cepat di bawah untuk langsung mencatat kegiatan hari ini.' },
+  'saldo-awal': { pathEasy: 'Beranda → Saldo Awal', pathPro: 'Beranda → Saldo Awal Neraca', next: 'Isi saldo kas, modal, & aset sebelum pakai aplikasi, lalu klik Simpan.' },
+  transaksi: { pathEasy: 'Catatan Harian → Uang Masuk & Keluar', pathPro: 'Transaksi → Catat Transaksi Harian', next: 'Pilih tab sesuai kebutuhan (Terima Uang / Bayar Biaya), lalu simpan.' },
+  dagang: { pathEasy: 'Unit Usaha → Usaha Dagang', pathPro: 'Usaha Dagang → Jual / Beli / Stok', next: 'Catat penjualan atau kulakan barang; sisa stok dihitung otomatis.' },
+  billing: { pathEasy: 'Unit Usaha → Pelanggan PAM & WiFi', pathPro: 'Layanan Rutin → Pelanggan PAM & WiFi', next: 'Buat tagihan bulan ini, catat bayar warga, lalu kirim kuitansi WA.' },
+  manufaktur: { pathEasy: 'Unit Usaha → Produksi & Budi Daya', pathPro: 'Produksi / Budi Daya → Batch & WIP', next: 'Tambah biaya ke batch aktif lalu tutup batch dengan jumlah hasil panen.' },
+  lkd: { pathEasy: 'Unit Usaha → Pinjaman Kelompok (LKD)', pathPro: 'Keuangan → Pinjaman LKD', next: 'Cairkan pinjaman kelompok atau terima setoran angsuran bulanan.' },
+  aset: { pathEasy: 'Pemeriksaan → Aset & Inventaris', pathPro: 'Keuangan → Aset Tetap & KDP', next: 'Catat barang modal milik BUMDesa atau pinjam pakai aset Desa.' },
+  riwayat: { pathEasy: 'Pemeriksaan → Persetujuan & Riwayat', pathPro: 'Laporan → Riwayat & Persetujuan Jurnal', next: 'Setujui catatan menunggu (Direktur) atau buat pembalik bila ada salah ketik.' },
+  akrual: { pathEasy: 'Akhir Periode → Penyesuaian & Tutup Buku', pathPro: 'Keuangan → Penyesuaian & Tutup Buku', next: 'Jalankan penyesuaian bulanan 1-klik atau periksa kesiapan Tutup Buku Tahunan.' },
+  laporan: { pathEasy: 'Laporan → Laporan Keuangan', pathPro: 'Laporan → 5 Laporan Keuangan & Poster', next: 'Pilih periode & klik Tampilkan, lalu cetak PDF atau Export Word.' },
+  import: { pathEasy: 'Pengaturan → Impor & Backup Data', pathPro: 'Pengaturan → Import / Export Data', next: 'Unduh template Excel terlebih dahulu sebelum mengunggah data massal.' },
+  kepatuhan: { pathEasy: 'Pengaturan → Dokumen Legal & Musdes', pathPro: 'Pengaturan → Kepatuhan Dokumen & AoI', next: 'Unggah SK/Perdes/AD-ART resmi atau catat rencana tindak lanjut.' },
+  profil: { pathEasy: 'Pengaturan → Profil, Unit & Akun', pathPro: 'Pengaturan → Profil BUMDesa & Akun', next: 'Lengkapi nama BUMDesa, pengurus, unit usaha, logo, & akun pengguna.' }
+};
+
+function updatePageContextBar_(pageId) {
+  const bc = document.getElementById('silkBreadcrumb');
+  const ns = document.getElementById('silkNextStepHint');
+  const meta = PAGE_CONTEXT_META[pageId] || PAGE_CONTEXT_META.dashboard;
+  if (bc) bc.textContent = STATE.easyMode ? meta.pathEasy : meta.pathPro;
+  if (ns) ns.textContent = meta.next;
+}
+
+function updateReportTabSubhint_(tabKey) {
+  const el = document.getElementById('repTabSubhint');
+  if (!el) return;
+  const map = {
+    lr: '<strong>Laporan Laba / Rugi:</strong> Menunjukkan total pendapatan, biaya, dan keuntungan bersih usaha pada periode yang dipilih.',
+    lpe: '<strong>Perubahan Modal (Ekuitas):</strong> Menunjukkan perkembangan modal penyertaan desa/masyarakat ditambah laba atau bagi hasil.',
+    neraca: '<strong>Posisi Harta, Utang &amp; Modal (Neraca):</strong> Menampilkan nilai seluruh aset BUMDesa dan sumber dananya per tanggal akhir.',
+    lak: '<strong>Aliran Uang Kas (Arus Kas):</strong> Meringkas uang tunai &amp; bank yang benar-benar masuk/keluar selama periode laporan.',
+    calk: '<strong>Catatan Penjelas (CaLK):</strong> Rangkuman otomatis kebijakan akuntansi, dasar penyusunan, dan daftar aset desa pinjam pakai.',
+    tb: '<strong>Saldo Per Akun (Neraca Saldo):</strong> Menampilkan ringkasan mutasi dan saldo akhir masing-masing akun keuangan secara rinci.',
+    bp: '<strong>Rincian Utang, Stok &amp; Audit:</strong> Cek saldo per pelanggan/mitra, kartu stok barang, penyisihan, dan Jejak Audit lengkap.',
+    poster: '<strong>Poster Papan Pengumuman Desa (Kepmendesa 578/2026):</strong> Ringkasan kinerja transparan siap cetak untuk dipasang di balai desa.'
+  };
+  el.innerHTML = map[tabKey] || map.lr;
+}
+
+function openPendingApprovalsView() {
+  navigateTenant('riwayat');
+  const sel = document.getElementById('riwFilterStatus');
+  if (sel) sel.value = 'PENDING_APPROVAL';
+  if (typeof loadRecentJournals === 'function') loadRecentJournals();
+}
+
+function navigateTenant(pageId) {
+  STATE.currentPage = pageId;
+  updatePageContextBar_(pageId);
+  document.querySelectorAll('.tenant-page').forEach(function (p) { p.classList.add('hidden'); });
+  const target = document.getElementById('page-' + pageId);
+  if (target) target.classList.remove('hidden');
+
+  document.querySelectorAll('.nav-item').forEach(function (n) { n.classList.remove('active'); });
+  const nav = document.getElementById('nav-' + pageId);
+  if (nav) {
+    nav.classList.add('active');
+    document.getElementById('topPageTitle').textContent = getNavDisplayTitle_(nav);
+  }
+  if (typeof closeMobileSidebar_ === 'function') closeMobileSidebar_();
+
+  // Auto-load data spesifik halaman
+  if (pageId === 'saldo-awal' && document.getElementById('saRowsContainer').children.length === 0) {
+    addSaldoAwalRow('1.1.01.01'); addSaldoAwalRow('1.1.01.02'); addSaldoAwalRow('3.1.01.01');
+  }
+  if (pageId === 'transaksi' && document.getElementById('juLinesContainer').children.length === 0) {
+    addJuLine(); addJuLine();
+  }
+  if (pageId === 'dashboard') loadDashboardAnalytics();
+  if (pageId === 'dagang') renderItemsTable();
+  if (pageId === 'billing') loadBillingWorkspace();
+  if (pageId === 'manufaktur') loadBatchList();
+  if (pageId === 'lkd') loadLkdList();
+  if (pageId === 'aset') loadAsetList();
+  if (pageId === 'riwayat') loadRecentJournals();
+  if (pageId === 'laporan') loadLaporanKeuangan();
+  if (pageId === 'import') loadImportWorkspace();
+  if (pageId === 'kepatuhan') loadComplianceWorkspace();
+  if (pageId === 'profil') loadFullProfile();
+  if (typeof renderEasyGuideForPage === 'function') renderEasyGuideForPage(pageId);
+  if (typeof renderSilkMagnificationDock === 'function') renderSilkMagnificationDock();
+  if (typeof updateMobileBottomNav_ === 'function') updateMobileBottomNav_();
+}
+
+function switchSubTab(prefix, tabKey, btnEl) {
+  const parent = btnEl.parentElement;
+  parent.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); });
+  btnEl.classList.add('active');
+  document.querySelectorAll('[id^="' + prefix + '-"]').forEach(function (el) { el.classList.add('hidden'); });
+  const target = document.getElementById(prefix + '-' + tabKey);
+  if (target) target.classList.remove('hidden');
+  if (prefix === 'sa') {
+    document.querySelectorAll('#sidebarNav .sub-nav-item').forEach(function (el) {
+      el.classList.toggle('active', el.id === 'saSub-' + tabKey);
+    });
+  }
+}
+
+function openQuickTx(tabKey) {
+  navigateTenant('transaksi');
+  const btn = document.getElementById('txTab-' + tabKey);
+  if (btn) switchSubTab('tx', tabKey, btn);
+}
+
+function refreshCurrentView() {
+  bootAuthenticatedApp();
+}
+
+/* ==================== SUPER ADMIN PORTAL ==================== */
+function getFiscalBounds_() {
+  const pol = (STATE.bootstrap && STATE.bootstrap.policy) || {};
+  const prof = STATE.profile || {};
+  const yr = parseInt(pol.tahun_buku || prof.selected_tahun_buku || '', 10);
+  const minD = String(pol.tgl_mulai_buku || prof.selected_tgl_mulai || (yr ? (yr + '-01-01') : ''));
+  const maxD = String(pol.tgl_akhir_buku || prof.selected_tgl_akhir || (yr ? (yr + '-12-31') : ''));
+  return { yr: yr, minD: minD, maxD: maxD };
+}
+
+function enforceDateInFiscalYear(inputEl, isSaldoAwal) {
+  if (!inputEl || !inputEl.value) return;
+  if (isSaldoAwal) return;
+  const b = getFiscalBounds_();
+  if (!b.minD || !b.maxD) return;
+  const val = String(inputEl.value).trim();
+  if (val < b.minD || val > b.maxD) {
+    const clamped = val < b.minD ? b.minD : b.maxD;
+    inputEl.value = clamped;
+    showToast('Tanggal disesuaikan ke rentang Tahun Buku ' + (b.yr || '') + ' (' + b.minD + ' s.d. ' + b.maxD + ').', 'warn');
+  }
+}
+
+function applyFiscalYearDateConstraints(policyObj) {
+  const pol = policyObj || ((STATE.bootstrap && STATE.bootstrap.policy) || {});
+  const prof = STATE.profile || {};
+  const yr = parseInt(pol.tahun_buku || prof.selected_tahun_buku || '', 10);
+  const minD = String(pol.tgl_mulai_buku || prof.selected_tgl_mulai || (yr ? (yr + '-01-01') : ''));
+  const maxD = String(pol.tgl_akhir_buku || prof.selected_tgl_akhir || (yr ? (yr + '-12-31') : ''));
+  if (!minD || !maxD) return;
+
+  const txDateIds = [
+    'trmTgl', 'trmMulai', 'byrTgl', 'byrMulai', 'utgTgl', 'lnsTgl',
+    'pkTgl', 'rkTgl', 'agnTgl', 'juTgl', 'juTempo', 'djTgl',
+    'dbTgl', 'rtTgl', 'lkdTgl', 'astTgl', 'astAkhirLahan', 'pnyTgl', 'atkTgl'
+  ];
+  const todayStr = todayIso();
+  const defaultTxDate = (todayStr >= minD && todayStr <= maxD) ? todayStr : minD;
+
+  txDateIds.forEach(function (id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.setAttribute('min', minD);
+    el.setAttribute('max', maxD);
+    if (!el._fyBound) {
+      el._fyBound = true;
+      el.addEventListener('change', function () { enforceDateInFiscalYear(this, false); });
+    }
+    if (el.value && (el.value < minD || el.value > maxD)) {
+      el.value = defaultTxDate;
+    }
+  });
+}
+async function populateBpkpContextBar(data) {
+  let regs = (data && data.all_bumdes_registry && data.all_bumdes_registry.length > 0)
+    ? data.all_bumdes_registry
+    : ((data && data.registry) || []);
+  if (!regs || regs.length === 0) {
+    try {
+      const rList = await callServer('listRegisteredBumdes', STATE.token);
+      regs = rList.items || [];
+    } catch (e) { regs = []; }
+  }
+  STATE._bpkpRegs = regs;
+
+  const kabSet = {};
+  regs.forEach(function (r) {
+    if (r.nama_kab_kota) kabSet[r.nama_kab_kota] = true;
+  });
+  const kabList = Object.keys(kabSet).sort();
+  const kabSel = document.getElementById('bpkpKabFilter');
+  const curIdBumdes = (STATE.profile && STATE.profile.id_bumdes) || '';
+  const curRow = regs.find(function (x) { return String(x.id_bumdes) === String(curIdBumdes); });
+  const defaultKab = curRow ? curRow.nama_kab_kota : 'ALL';
+
+  if (kabSel) {
+    kabSel.innerHTML = '<option value="ALL">Semua Kab/Kota (' + regs.length + ')</option>' +
+      kabList.map(function (k) { return '<option value="' + esc(k) + '"' + (k === defaultKab ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('');
+  }
+  renderBpkpBumdesDropdown_(defaultKab, curIdBumdes);
+
+  const roleSel = document.getElementById('bpkpRoleSelect');
+  if (roleSel && STATE.profile && STATE.profile.effective_role) {
+    roleSel.value = STATE.profile.effective_role;
+  }
+}
+
+function onBpkpFilterKabChange() {
+  const kabVal = document.getElementById('bpkpKabFilter').value;
+  renderBpkpBumdesDropdown_(kabVal, '');
+}
+
+function renderBpkpBumdesDropdown_(kabFilter, selectedId) {
+  const bSel = document.getElementById('bpkpBumdesSelect');
+  if (!bSel) return;
+  const list = (STATE._bpkpRegs || []).filter(function (r) {
+    return !kabFilter || kabFilter === 'ALL' || String(r.nama_kab_kota) === String(kabFilter);
+  });
+  let opts = '<option value="NONE">-- Portal Pengembang / Tanpa Desa --</option>';
+  opts += list.map(function (r) {
+    const sel = (selectedId && String(r.id_bumdes) === String(selectedId)) ? ' selected' : '';
+    const lbl = '[' + r.nama_kab_kota + ' - ' + r.nama_desa + '] ' + r.nama_bumdes;
+    return '<option value="' + esc(r.id_bumdes) + '"' + sel + '>' + esc(lbl) + '</option>';
+  }).join('');
+  bSel.innerHTML = opts;
+}
+
+async function applyBpkpContextSwitch() {
+  const bSel = document.getElementById('bpkpBumdesSelect');
+  const rSel = document.getElementById('bpkpRoleSelect');
+  if (!bSel || !rSel) return;
+  const targetId = bSel.value;
+  const effRole = rSel.value;
+  showLoader('Mengalihkan konteks desa & peran tinjauan...');
+  try {
+    const res = await callServer('switchBpkpContext', STATE.token, targetId, effRole);
+    STATE.profile = res.profile;
+    sessionStorage.setItem('SILK_PROFILE', JSON.stringify(STATE.profile));
+    await bootAuthenticatedApp();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+const EASY_PAGE_GUIDES = {
+  dashboard: {
+    title: 'Panduan Pemula — Mulai dari Mana?',
+    steps: [
+      '1. Lengkapi Profil & Unit Usaha di menu "Profil 5 Tab & Akun" (Tab 1 s.d. Tab 5, termasuk Logo BUMDesa jika ada).',
+      '2. Isi Saldo Awal tahun buku di "Wizard Saldo Awal" (jika BUMDesa sudah punya kas/aset/modal sebelumnya).',
+      '3. Catat kegiatan uang masuk & keluar setiap hari lewat tombol "Aksi Cepat" di bawah ini tanpa perlu hafal kode akun.'
+    ],
+    example: 'Contoh urutan hari pertama: Buka Profil Tab 4 -> Tambah Unit (mis. PAM / Toko) -> Buka Wizard Saldo Awal -> Isi Kas Tunai & Penyertaan Modal Desa -> Mulai catat transaksi harian.'
+  },
+  'saldo-awal': {
+    title: 'Panduan Pemula — Cara Mengisi Saldo Awal Neraca',
+    steps: [
+      '1. Pilih Tanggal Saldo Awal (biasanya 1 Januari awal tahun buku) dan Unit Usaha.',
+      '2. Pilih akun dan isi nominal: Aset/Kas/Bank/Piutang/Stok diisi di kolom DEBIT; Utang/Penyertaan Modal diisi di kolom KREDIT.',
+      '3. Centang "Tutup selisih otomatis ke Saldo Laba (3.3.01.01)" jika total Debit dan Kredit historis belum sama.'
+    ],
+    example: 'Contoh: Kas Tunai Rp5.000.000 (isi di DEBIT) + Kas Bank BRI Rp20.000.000 (isi di DEBIT) + Penyertaan Modal Desa Rp25.000.000 (isi di KREDIT) -> Status menjadi BALANCE -> Klik Simpan.'
+  },
+  transaksi: {
+    title: 'Panduan Pemula — Pilih Tab Transaksi yang Tepat',
+    steps: [
+      '• Terima Uang: Semua uang masuk (setoran modal desa, pendapatan sewa, tiket wisata, atau warga bayar piutang).',
+      '• Bayar Beban: Bayar biaya rutin (gaji/honor, listrik, beli ATK, BBM, pemeliharaan).',
+      '• Tagihan Utang & Bayar: Mencatat tagihan yang belum dibayar bulan ini, atau melunasi utang yang sudah tercatat.',
+      '• Kas<->Bank & RK: Setor uang tunai ke rekening bank, tarik tunai dari bank, atau transfer antara Kantor Pusat dan Unit Usaha.'
+    ],
+    example: 'Beda Operasional vs Non-Operasional: Usaha utama harian (iuran PAM/WiFi, jualan toko, gaji, listrik, ATK) = OPERASIONAL (4.x / 6.x). Sampingan/insidental (bunga bank, biaya admin bank, pajak, jual aset bekas) = NON-OPERASIONAL (7.x).'
+  },
+  dagang: {
+    title: 'Panduan Pemula — Usaha Dagang & Stok Barang',
+    steps: [
+      '1. Daftarkan dulu jenis barang di tab "Master Item & Stok" (jika barang baru).',
+      '2. Saat kulakan/beli barang dari pemasok, gunakan tab "Beli Stok (+ Ongkir)" agar stok bertambah & harga pokok (HPP) terhitung otomatis.',
+      '3. Saat menjual barang ke warga, gunakan tab "Jual Barang" — sistem otomatis memotong stok dan menghitung laba kotor.'
+    ],
+    example: 'Contoh: Beli 50 tabung LPG @Rp18.000 + ongkir Rp50.000 -> Input di tab "Beli Stok" -> Harga pokok otomatis menjadi Rp19.000/tabung.'
+  },
+  billing: {
+    title: 'Panduan Pemula — Pelanggan PAM Desa & WiFi',
+    steps: [
+      '1. Atur tarif di tab "Layer Tarif" dan daftarkan warga di tab "Pelanggan".',
+      '2. Setiap awal/akhir bulan, terbitkan tagihan lewat tab "Catat Meter / Billing" (klik Generate Tagihan Flat untuk WiFi/PAM non-meter, atau isi angka meteran).',
+      '3. Saat warga membayar, buka tab "Bayar & Kuitansi WA" -> klik "Bayar Lunas" -> kirim bukti kuitansi via WhatsApp.'
+    ],
+    example: 'Contoh WiFi Desa Rp100.000/bulan: Buat tarif FLAT_BULANAN Rp100.000 -> Daftarkan pelanggan -> Setiap bulan klik "Generate Tagihan Flat Serentak".'
+  },
+  manufaktur: {
+    title: 'Panduan Pemula — Produksi / Budi Daya',
+    steps: [
+      '1. Mulai batch baru (mis. Pengolahan Keripik atau Budi Daya Lele) dan pilih target barang jadinya.',
+      '2. Klik "+ Biaya" untuk memasukkan pemakaian bahan baku, upah tenaga kerja, dan biaya overhead.',
+      '3. Setelah panen/selesai produksi, klik "Selesai" dan masukkan jumlah unit hasil jadi.'
+    ],
+    example: 'Contoh: Total biaya batch Rp1.000.000 menghasilkan 200 bungkus -> Sistem otomatis menetapkan HPP Rp5.000/bungkus.'
+  },
+  lkd: {
+    title: 'Panduan Pemula — Pinjaman LKD (SPP / UEP)',
+    steps: [
+      '1. Pastikan nama kelompok/peminjam sudah terdaftar pada Daftar Mitra (Profil Tab 4).',
+      '2. Isi form pencairan pinjaman (pokok, tenor bulan, dan persentase jasa per bulan).',
+      '3. Saat kelompok menyetor angsuran, klik "Terima Angsuran" pada tabel dan pisahkan nominal Pokok vs Jasa.'
+    ],
+    example: 'Contoh: Pinjaman SPP Rp10.000.000 tenor 10 bulan jasa 1,5% -> Angsuran bulanan Rp1.000.000 (Pokok) + Rp150.000 (Jasa).'
+  },
+  aset: {
+    title: 'Panduan Pemula — Aset Tetap & Inventaris Desa',
+    steps: [
+      '• Pilih kategori aset (Peralatan, Kendaraan, Bangunan, atau Tanah). Kolom lahan/alas hak hanya muncul jika memilih Tanah atau Bangunan.',
+      '• Jika aset milik BUMDesa (beli dari kas/modal), pilih "Milik BUMDesa (Masuk Neraca)".',
+      '• Jika aset milik Pemerintah Desa yang dipinjampakaikan/disewakan, pilih "Pinjam Pakai / Sewa Aset Desa" agar tercatat terpisah di luar Neraca.'
+    ],
+    example: 'Contoh: Beli 1 unit printer Rp2.500.000 tunai -> Kategori: Peralatan & Mesin -> Kepemilikan: Milik BUMDesa -> Akun Lawan: Kas Tunai.'
+  },
+  riwayat: {
+    title: 'Panduan Pemula — Pemeriksaan & Koreksi Jurnal',
+    steps: [
+      '• Jika jurnal diinput oleh Bendahara/Petugas, statusnya "PENDING_APPROVAL" sampai disetujui Direktur.',
+      '• Data akuntansi tidak boleh dihapus sembarangan. Jika ada salah input pada jurnal "POSTED", klik tombol "Koreksi" untuk membuat jurnal pembalik resmi.'
+    ],
+    example: 'Tips Audit: Selalu unggah foto nota/kuitansi saat transaksi agar dapat dilihat kembali lewat tombol "Bukti".'
+  },
+  akrual: {
+    title: 'Panduan Pemula — Penyesuaian Akhir Bulan & Tutup Buku',
+    steps: [
+      '1. Setiap akhir bulan, jalankan "Penyusutan Aset Tetap" dan "Amortisasi Beban/Pendapatan Dimuka" (jika ada).',
+      '2. Pada akhir tahun (31 Desember), pastikan tidak ada jurnal pending dan Neraca sudah BALANCE sebelum menekan "Tutup Buku Tahunan".'
+    ],
+    example: 'Catatan: Jalankan penyusutan berurutan dari bulan Januari s.d. Desember sebelum tutup buku tahunan.'
+  },
+  laporan: {
+    title: 'Panduan Pemula — Cetak & Export 5 Laporan Keuangan',
+    steps: [
+      '1. Pilih Lingkup (Gabungan seluruh BUMDesa atau per Unit Usaha) dan rentang tanggal laporan, lalu klik "Tampilkan".',
+      '2. Pindah antar-tab untuk melihat Laba Rugi, Perubahan Ekuitas, Neraca, Arus Kas, CaLK, Neraca Saldo, hingga Poster 578/2026.',
+      '3. Klik "Export Word (.doc)" untuk mengunduh laporan ke Microsoft Word lengkap dengan Logo BUMDesa, waktu cetak, dan versi aplikasi.'
+    ],
+    example: 'Tips: Unggah dulu Logo BUMDesa pada menu "Profil 5 Tab & Akun -> Tab 5. Publikasi" agar logo tampil otomatis di kop laporan.'
+  },
+  kepatuhan: {
+    title: 'Panduan Pemula — Kepatuhan Dokumen & Area of Improvement (AoI)',
+    steps: [
+      '• Unggah dokumen resmi (AHU, Perdes, AD/ART, SK Pengurus, SK Akuntansi, SOP PBJ, BA Musdes) agar histori revisi/penggantian/pencabutan selalu tercatat.',
+      '• Jika dokumen belum ada, sedang disusun, atau hilang, tetap catat statusnya beserta PIC & target waktu — sistem otomatis memasukkannya ke Matriks AoI.'
+    ],
+    example: 'Tips Audit: Gunakan tombol "Export Matriks AoI (.doc)" untuk bahan rapat Musdes atau tindak lanjut pembinaan Pengawas/BPKP.'
+  },
+  profil: {
+    title: 'Panduan Pemula — Melengkapi Profil & Pengaturan BUMDesa',
+    steps: [
+      '• Tab 1: Isi nama resmi BUMDesa, nomor AHU, NPWP, dan nomor rekening bank.',
+      '• Tab 2 & 4: Daftarkan pengurus aktif serta unit-unit usaha yang dijalankan.',
+      '• Tab 3 & 5: Atur pembagian laba AD/ART, kebijakan penyisihan piutang, dan unggah Logo BUMDesa untuk kop laporan.'
+    ],
+    example: 'Catatan: Akun pengurus baru (Bendahara, Sekretaris, Pengawas, Petugas Unit) dibuat oleh Direktur pada Tab 6.'
+  }
+};
+
+function renderEasyGuideForPage(pageId) {
+  const panel = document.getElementById('easyGuidePanel');
+  if (!panel) return;
+  if (!STATE.easyMode) {
+    panel.classList.add('hidden');
+    return;
+  }
+  const g = EASY_PAGE_GUIDES[pageId] || EASY_PAGE_GUIDES.dashboard;
+  const shortTip = (g.steps && g.steps[0]) ? g.steps[0].replace(/^[\d•.\s]+/, '') : g.title;
+  panel.classList.remove('hidden');
+  panel.innerHTML =
+    '<div class="easy-guide-inline">' +
+      '<span class="easy-step-pill">TIPS</span>' +
+      '<span><strong>' + esc(g.title.replace('Panduan Pemula — ', '')) + ':</strong> ' + esc(shortTip) + '</span>' +
+    '</div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;flex-shrink:0;">' +
+      '<button type="button" class="btn btn-outline btn-sm" onclick="openPageStepDetailModal(\'' + esc(pageId) + '\')">Lihat Langkah &amp; Contoh</button>' +
+    '</div>';
+}
+
+function openPageStepDetailModal(pageId) {
+  const g = EASY_PAGE_GUIDES[pageId] || EASY_PAGE_GUIDES.dashboard;
+  const html =
+    '<div style="font-size:13.5px;line-height:1.6;">' +
+      g.steps.map(function (s) { return '<div style="margin-bottom:6px;">' + esc(s) + '</div>'; }).join('') +
+    '</div>' +
+    '<div class="easy-example-box" style="margin-top:12px;"><strong>Contoh Praktis:</strong> ' + esc(g.example) + '</div>' +
+    '<div style="text-align:right;margin-top:14px;"><button type="button" class="btn btn-primary" onclick="closeModal()">Tutup Panduan</button></div>';
+  openModal(g.title, html);
+}
+
+function getOnboardingDismissKey_() {
+  const id = (STATE.profile && STATE.profile.id_bumdes) || 'DEFAULT';
+  return 'SILK_ONB_HIDE_' + id;
+}
+
+function dismissOnboardingCard() {
+  localStorage.setItem(getOnboardingDismissKey_(), 'TRUE');
+  toggleEl('dashOnboardingCard', false);
+}
+
+function renderOnboardingStepper_() {
+  const card = document.getElementById('dashOnboardingCard');
+  const grid = document.getElementById('dashOnboardingSteps');
+  const prog = document.getElementById('dashOnbProgressText');
+  if (!card || !grid) return;
+
+  const effRole = getEffectiveRole_();
+  const isReadOnly = (effRole === 'PENGAWAS' || effRole === 'PENASIHAT' || effRole === 'PETUGAS_UNIT');
+  if (isReadOnly || localStorage.getItem(getOnboardingDismissKey_()) === 'TRUE' || !STATE.bootstrap) {
+    card.classList.add('hidden');
+    return;
+  }
+
+  const prof = STATE.bootstrap.profil || {};
+  const units = STATE.bootstrap.units || [];
+  const hasProfile = !!(prof.nama_bumdes && (prof.alamat_kedudukan || prof.no_rekening || prof.no_perdes_pendirian));
+  const hasUnit = units.some(function (u) { return String(u.kode_unit).toUpperCase() !== 'PST'; });
+  const hasSaldo = !!STATE.bootstrap.has_saldo_awal;
+  const txCount = (STATE.dashAnalytics && STATE.dashAnalytics.recent_tx) ? STATE.dashAnalytics.recent_tx.length : 0;
+  const hasTx = txCount > 0;
+
+  const steps = [
+    { done: hasProfile, title: '1. Profil BUMDesa', desc: 'Lengkapi nama resmi, alamat & rekening bank.', actionLabel: hasProfile ? 'Lihat Profil' : 'Isi Sekarang', fn: 'navigateTenant(\'profil\')' },
+    { done: hasUnit, title: '2. Unit Usaha', desc: 'Tambahkan unit Dagang, PAM, WiFi, atau LKD.', actionLabel: 'Kelola Unit', fn: 'navigateTenant(\'profil\'); switchSubTab(\'pf\', \'t4\', document.querySelectorAll(\'#page-profil .tab-btn\')[3])' },
+    { done: hasSaldo, title: '3. Saldo Awal', desc: 'Masukkan kas & modal awal sebelum mulai pakai.', actionLabel: hasSaldo ? 'Sudah Diisi' : 'Isi Saldo Awal', fn: 'navigateTenant(\'saldo-awal\')' },
+    { done: hasTx, title: '4. Transaksi Pertama', desc: 'Catat uang masuk, keluar, atau tagihan pertama.', actionLabel: 'Catat Sekarang', fn: 'openQuickTx(\'terima\')' }
+  ];
+  const doneCount = steps.filter(function (s) { return s.done; }).length;
+  if (doneCount >= 4) {
+    card.classList.add('hidden');
+    return;
+  }
+
+  if (prog) prog.textContent = doneCount + '/4 selesai';
+  let foundFirstPending = false;
+  grid.innerHTML = steps.map(function (st) {
+    let cls = 'step-tile';
+    let badge = '<span class="badge badge-amber">Menunggu</span>';
+    if (st.done) {
+      cls += ' done';
+      badge = '<span class="badge badge-green">Selesai ✓</span>';
+    } else if (!foundFirstPending) {
+      foundFirstPending = true;
+      cls += ' next';
+      badge = '<span class="badge badge-blue">Langkah Berikut →</span>';
+    }
+    return '<div class="' + cls + '">' +
+      '<div><div class="step-tile-head"><span>' + esc(st.title) + '</span>' + badge + '</div>' +
+      '<div class="step-tile-desc" style="margin-top:4px;">' + esc(st.desc) + '</div></div>' +
+      '<div><button type="button" class="btn ' + (st.done ? 'btn-outline' : 'btn-primary') + ' btn-sm" onclick="' + st.fn + '">' + esc(st.actionLabel) + '</button></div>' +
+    '</div>';
+  }).join('');
+  card.classList.remove('hidden');
+}
+
+function renderSilkMagnificationDock() {
+  const wrap = document.getElementById('silkMagnificationDockWrap');
+  const dock = document.getElementById('silkMagnificationDock');
+  if (!wrap || !dock) return;
+
+  const isTenantVisible = document.getElementById('viewTenant') && !document.getElementById('viewTenant').classList.contains('hidden');
+  if (!isTenantVisible) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+
+  const rawRole = STATE.profile ? STATE.profile.role : '';
+  const effRole = rawRole === 'BPKP_DEV' ? String(STATE.profile.effective_role || 'ALL').toUpperCase() : rawRole;
+  const isReadOnly = (effRole === 'PENGAWAS' || effRole === 'PENASIHAT');
+
+  const dockItems = [
+    { icon: '🏠', label: 'Beranda', action: function () { navigateTenant('dashboard'); } },
+    !isReadOnly ? { icon: '💰', label: 'Uang Masuk', action: function () { openQuickTx('terima'); } } : null,
+    !isReadOnly ? { icon: '💸', label: 'Uang Keluar', action: function () { openQuickTx('bayar'); } } : null,
+    !isReadOnly ? { icon: '📋', label: 'Saldo Awal', action: function () { navigateTenant('saldo-awal'); } } : null,
+    { icon: '📊', label: 'Laporan', action: function () { navigateTenant('laporan'); } },
+    { icon: '❓', label: 'Bantuan', action: function () { openHelpModal('guide'); } }
+  ].filter(Boolean);
+
+  dock.innerHTML = dockItems.map(function (it, idx) {
+    return '<button type="button" class="silk-dock-item" data-dock-idx="' + idx + '" aria-label="' + esc(it.label) + '">' +
+      '<span>' + it.icon + '</span>' +
+      '<span class="silk-dock-tooltip">' + esc(it.label) + '</span>' +
+      '</button>';
+  }).join('');
+
+  const btns = Array.prototype.slice.call(dock.querySelectorAll('.silk-dock-item'));
+  btns.forEach(function (btn, idx) {
+    btn.addEventListener('click', function () {
+      if (dockItems[idx] && typeof dockItems[idx].action === 'function') {
+        dockItems[idx].action();
+      }
+    });
+  });
+
+  const baseSize = 48;
+  const maxSize = 68;
+  const maxDist = 140;
+
+  function resetSizes() {
+    btns.forEach(function (b) {
+      b.style.width = baseSize + 'px';
+      b.style.height = baseSize + 'px';
+    });
+  }
+
+  dock.onmousemove = function (e) {
+    const mouseX = e.clientX;
+    btns.forEach(function (b) {
+      const rect = b.getBoundingClientRect();
+      const center = rect.left + rect.width / 2;
+      const dist = Math.abs(mouseX - center);
+      if (dist >= maxDist) {
+        b.style.width = baseSize + 'px';
+        b.style.height = baseSize + 'px';
+      } else {
+        const factor = 1 - dist / maxDist;
+        const sz = Math.round(baseSize + (maxSize - baseSize) * factor);
+        b.style.width = sz + 'px';
+        b.style.height = sz + 'px';
+      }
+    });
+  };
+
+  dock.onmouseleave = resetSizes;
+}
+async function loadDashboardAnalytics() {
+  if (!STATE.token || !STATE.profile || STATE.profile.role === 'SUPER_ADMIN') return;
+  const finEl = document.getElementById('dashFinKpis');
+  if (!finEl) return;
+  try {
+    const res = await callServer('getDashboardAnalytics', STATE.token);
+    STATE.dashAnalytics = res;
+    renderDashboardAnalytics_(res);
+  } catch (e) {
+    finEl.innerHTML = '<div class="alert-box alert-INFO" style="grid-column:1/-1;">Ringkasan grafik belum tersedia: ' + esc(e.message) + '</div>';
+  }
+}
+
+function renderDashboardAnalytics_(res) {
+  const k = (res && res.kpi) || {};
+  const finEl = document.getElementById('dashFinKpis');
+  if (finEl) {
+    finEl.innerHTML =
+      '<div class="kpi-fin-card kpi-green"><div class="kpi-label">Total Pendapatan</div><div class="kpi-value">' + fmtRp(k.total_pendapatan || 0) + '</div><div class="kpi-fin-sub">Tahun Buku ' + esc(res.tahun_buku || '-') + '</div></div>' +
+      '<div class="kpi-fin-card kpi-red"><div class="kpi-label">Total Pengeluaran &amp; HPP</div><div class="kpi-value">' + fmtRp(k.total_beban || 0) + '</div><div class="kpi-fin-sub">Beban usaha + HPP + lain-lain</div></div>' +
+      '<div class="kpi-fin-card kpi-blue"><div class="kpi-label">Laba Bersih Berjalan</div><div class="kpi-value">' + fmtRp(k.laba_bersih || 0) + '</div><div class="kpi-fin-sub">Margin Profit: <strong>' + esc(k.margin_profit_pct || 0) + '%</strong></div></div>' +
+      '<div class="kpi-fin-card kpi-teal"><div class="kpi-label">Kas &amp; Bank Tersedia</div><div class="kpi-value">' + fmtRp(k.kas_dan_bank || 0) + '</div><div class="kpi-fin-sub">Piutang: ' + fmtRp(k.piutang_aktif || 0) + ' | Utang: ' + fmtRp(k.utang_aktif || 0) + '</div></div>';
+  }
+
+  const yrBadge = document.getElementById('dashChartYearBadge');
+  if (yrBadge) yrBadge.textContent = 'TB ' + (res.tahun_buku || '-');
+
+  // 1. SVG Grouped Bar Chart (Pendapatan vs Pengeluaran Bulanan)
+  const mWrap = document.getElementById('chartMonthlyWrap');
+  if (mWrap) {
+    const months = res.monthly || [];
+    let maxVal = 1;
+    months.forEach(function (m) {
+      if (m.pendapatan > maxVal) maxVal = m.pendapatan;
+      if (m.beban > maxVal) maxVal = m.beban;
+    });
+    const svgW = 540, svgH = 190, padB = 26, padT = 16, barAreaH = svgH - padB - padT;
+    const slotW = svgW / Math.max(months.length, 1);
+    let bars = '';
+    months.forEach(function (m, idx) {
+      const x0 = idx * slotW + 6;
+      const bw = Math.max(6, (slotW - 16) / 2);
+      const hIn = Math.round((m.pendapatan / maxVal) * barAreaH);
+      const hOut = Math.round((m.beban / maxVal) * barAreaH);
+      const yIn = padT + (barAreaH - hIn);
+      const yOut = padT + (barAreaH - hOut);
+      bars += '<rect x="' + x0 + '" y="' + yIn + '" width="' + bw + '" height="' + hIn + '" rx="3" fill="#2563EB"><title>' + esc(m.label) + ' Pendapatan: ' + fmtRp(m.pendapatan) + '</title></rect>';
+      bars += '<rect x="' + (x0 + bw + 2) + '" y="' + yOut + '" width="' + bw + '" height="' + hOut + '" rx="3" fill="#94A3B8"><title>' + esc(m.label) + ' Pengeluaran: ' + fmtRp(m.beban) + '</title></rect>';
+      bars += '<text x="' + (x0 + bw) + '" y="' + (svgH - 8) + '" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.75">' + esc(m.label) + '</text>';
+    });
+    mWrap.innerHTML =
+      '<svg viewBox="0 0 ' + svgW + ' ' + svgH + '" style="width:100%;height:190px;display:block;">' + bars + '</svg>' +
+      '<div style="display:flex;gap:14px;justify-content:center;font-size:11.5px;margin-top:4px;">' +
+        '<span><span style="display:inline-block;width:10px;height:10px;background:#2563EB;border-radius:2px;margin-right:4px;"></span>Pendapatan</span>' +
+        '<span><span style="display:inline-block;width:10px;height:10px;background:#94A3B8;border-radius:2px;margin-right:4px;"></span>Pengeluaran &amp; HPP</span>' +
+      '</div>';
+  }
+
+  // 2. Analisis Profit per Unit Usaha
+  const uWrap = document.getElementById('chartUnitProfitWrap');
+  if (uWrap) {
+    const units = res.by_unit || [];
+    if (units.length === 0) {
+      uWrap.innerHTML = '<div style="text-align:center;color:var(--muted);font-size:12.5px;">Belum ada mutasi laba/rugi unit usaha pada tahun buku ini.</div>';
+    } else {
+      let maxAbs = 1;
+      units.forEach(function (u) { if (Math.abs(u.laba) > maxAbs) maxAbs = Math.abs(u.laba); });
+      uWrap.innerHTML = units.slice(0, 6).map(function (u) {
+        const pct = Math.max(4, Math.round((Math.abs(u.laba) / maxAbs) * 100));
+        const clr = u.laba >= 0 ? '#16A34A' : '#DC2626';
+        return '<div class="unit-bar-row">' +
+          '<div class="unit-bar-meta"><strong>' + esc(u.kode_unit + ' — ' + u.nama_unit) + '</strong><span style="color:' + clr + ';font-weight:700;">' + fmtRp(u.laba) + '</span></div>' +
+          '<div class="unit-bar-track"><div class="unit-bar-fill" style="width:' + pct + '%;background:' + clr + ';"></div></div>' +
+        '</div>';
+      }).join('');
+    }
+  }
+
+  // Populate unit filter dropdown for recent transactions
+  const uFilt = document.getElementById('dashTxUnitFilter');
+  if (uFilt && STATE.bootstrap && STATE.bootstrap.units) {
+    const curVal = uFilt.value || 'ALL';
+    uFilt.innerHTML = '<option value="ALL">Semua Unit</option>' +
+      STATE.bootstrap.units.map(function (u) {
+        return '<option value="' + esc(u.kode_unit) + '">' + esc(u.kode_unit + ' — ' + u.nama_unit) + '</option>';
+      }).join('');
+    uFilt.value = curVal;
+  }
+
+  renderDashboardTxTable();
+  if (typeof renderOnboardingStepper_ === 'function') renderOnboardingStepper_();
+}
+
+function renderDashboardTxTable() {
+  const tbl = document.getElementById('dashTxTable');
+  if (!tbl) return;
+  const list = (STATE.dashAnalytics && STATE.dashAnalytics.recent_tx) || [];
+  const q = String((document.getElementById('dashTxSearch') && document.getElementById('dashTxSearch').value) || '').toLowerCase().trim();
+  const uF = String((document.getElementById('dashTxUnitFilter') && document.getElementById('dashTxUnitFilter').value) || 'ALL').toUpperCase();
+  const sF = String((document.getElementById('dashTxStatusFilter') && document.getElementById('dashTxStatusFilter').value) || 'ALL').toUpperCase();
+
+  const filtered = list.filter(function (j) {
+    if (uF !== 'ALL' && String(j.kode_unit).toUpperCase() !== uF) return false;
+    if (sF !== 'ALL' && String(j.status_posting).toUpperCase() !== sF) return false;
+    if (q) {
+      const hay = (String(j.no_bukti) + ' ' + String(j.keterangan_umum) + ' ' + String(j.jenis_jurnal)).toLowerCase();
+      if (hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+
+  let html = '<thead><tr><th>Tanggal</th><th>No. Bukti</th><th>Unit</th><th>Keterangan</th><th class="num">Nominal</th><th>Status</th></tr></thead><tbody>';
+  if (filtered.length === 0) {
+    html += '<tr><td colspan="6"><div class="silk-empty-state">' +
+      '<div class="silk-empty-title">Belum ada transaksi pada tampilan ini.</div>' +
+      '<div class="silk-empty-desc">Ubah filter pencarian/unit atau mulai catat transaksi baru untuk BUMDes Anda.</div>' +
+      '<button type="button" class="btn btn-primary btn-sm" onclick="openQuickTx(\'terima\')">+ Catat Penerimaan</button>' +
+      '</div></td></tr>';
+  } else {
+    filtered.slice(0, 12).forEach(function (j) {
+      const badgeCls = j.status_posting === 'POSTED' ? 'badge-green' : 'badge-amber';
+      html += '<tr><td>' + esc(j.tgl_transaksi) + '</td><td><strong>' + esc(j.no_bukti) + '</strong></td><td>' + esc(j.kode_unit) +
+        '</td><td>' + esc(j.keterangan_umum) + '</td><td class="num">' + fmtRp(j.total_debit) +
+        '</td><td><span class="badge ' + badgeCls + '">' + esc(j.status_posting) + '</span></td></tr>';
+    });
+  }
+  tbl.innerHTML = html + '</tbody>';
+}
+</script>

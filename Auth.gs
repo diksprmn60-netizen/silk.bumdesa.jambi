@@ -1,0 +1,957 @@
+/**
+ * ============================================================================
+ * SISTEM INFORMASI LAPORAN KEUANGAN BUMDesa / BUMDesma / BUMDesma LKD
+ * Modul   : Auth.gs (Keamanan Kriptografi, RBAC 7 Peran, Anti-IDOR,
+ *           Anti-Formula Injection, Private Evidence Proxy, Audit Trail)
+ * ============================================================================
+ */
+
+const SECURITY_CONFIG = {
+  HASH_ITERATIONS: 5000,           // Iterated HMAC-SHA256 v2 (kompatibel mundur dengan v1 2500x)
+  LEGACY_HASH_ITERATIONS: 2500,    // Iterasi bawaan v1 untuk migrasi mulus akun eksisting
+  SESSION_TTL_SECONDS: 7200,       // 2 jam idle timeout (sliding refresh)
+  SESSION_FALLBACK_REFRESH_MS: 300000, // Refresh Properties fallback maks per 5 menit (hemat kuota)
+  SESSION_FALLBACK_MAX_KEYS: 80,   // Ambang pembersihan otomatis sesi fallback kedaluwarsa
+  EVIDENCE_FOLDER_MAX_DEPTH: 8,    // Kedalaman maksimal verifikasi pohon folder Drive
+  MAX_LOGIN_ATTEMPTS: 5,           // Kunci akun sementara setelah 5x gagal
+  LOCKOUT_SECONDS: 900,            // Durasi kunci brute-force: 15 menit
+  MAX_UPLOAD_BYTES: 5 * 1024 * 1024, // Maksimal 5 MB (dukung PDF AD/ART & bundel BA Musdes)
+  ALLOWED_MIME_TYPES: ['image/jpeg', 'image/png', 'application/pdf'],
+  VALID_ROLES: [
+    'BPKP_DEV', 'SUPER_ADMIN', 'PENASIHAT', 'PENGAWAS', 'DIREKTUR',
+    'SEKRETARIS', 'BENDAHARA', 'PETUGAS_UNIT'
+  ]
+};
+
+/**
+ * ============================================================================
+ * 1. AUTENTIKASI, SESI SERVER-SIDE (ANTI-IDOR), & RATE LIMITING
+ * ============================================================================
+ */
+
+function loginUser(usernameInput, passwordInput, selectedYearInput, bpkpOptionsInput) {
+  const username = String(usernameInput || '').trim().toLowerCase();
+  const password = String(passwordInput || '');
+  if (!username || !password) {
+    return { ok: false, message: 'Username dan password wajib diisi.' };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const failKey = 'LOGIN_FAIL_' + username;
+  const failCount = parseInt(cache.get(failKey) || '0', 10);
+  if (failCount >= SECURITY_CONFIG.MAX_LOGIN_ATTEMPTS) {
+    return {
+      ok: false,
+      message: 'Akun dikunci sementara selama 15 menit karena 5 kali percobaan login gagal.'
+    };
+  }
+
+  const masterSs = getMasterDb_();
+  const userSheet = masterSs.getSheetByName('tb_users');
+  const rows = userSheet.getDataRange().getValues();
+
+  let foundRowIdx = -1;
+  let userRow = null;
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1]).trim().toLowerCase() === username) {
+      foundRowIdx = i + 1;
+      userRow = rows[i];
+      break;
+    }
+  }
+
+  if (!userRow || String(userRow[10]).toUpperCase() !== 'AKTIF') {
+    incrementLoginFail_(cache, failKey, failCount);
+    return { ok: false, message: 'Username atau password salah, atau akun tidak aktif.' };
+  }
+
+  const saltHex = String(userRow[7]);
+  const storedHash = String(userRow[8]);
+  const isValid = verifyPassword_(password, saltHex, storedHash);
+
+  if (!isValid) {
+    incrementLoginFail_(cache, failKey, failCount);
+    return { ok: false, message: 'Username atau password salah.' };
+  }
+
+  // Login valid -> reset counter gagal
+  cache.remove(failKey);
+
+  // Migrasi mulus hash v1 (2500x) ke v2 (5000x) saat login berhasil
+  if (storedHash.indexOf('v2$') !== 0) {
+    try {
+      const upgradedSalt = generateRandomHex_(16);
+      const upgradedHash = hashPassword_(password, upgradedSalt, SECURITY_CONFIG.HASH_ITERATIONS);
+      userSheet.getRange(foundRowIdx, 8, 1, 2).setValues([[upgradedSalt, upgradedHash]]);
+    } catch (eMig) { /* jangan blokir login bila gagal migrasi hash */ }
+  }
+
+  // Tarik metadata tenant (db_file_id & evidence_folder_id) LANGSUNG dari server
+  const role = String(userRow[3]).toUpperCase();
+  const kodeDesa = String(userRow[4]);
+  const idBumdes = String(userRow[5]);
+  let dbFileId = '';
+  let evidenceFolderId = '';
+  let jenisEntitas = '';
+  let namaBumdes = 'Portal Pembina Provinsi Jambi';
+
+  let activeYear = parseInt(selectedYearInput, 10) || 0;
+  let activeTglMulai = '';
+  let activeTglAkhir = '';
+  let availableYears = [];
+
+  const bpkpOpts = (bpkpOptionsInput && typeof bpkpOptionsInput === 'object') ? bpkpOptionsInput : {};
+  let effectiveRole = role;
+  let targetKodeDesa = kodeDesa;
+  let targetIdBumdes = idBumdes;
+
+  if (role === 'BPKP_DEV') {
+    const reqRole = String(bpkpOpts.effective_role || 'ALL').toUpperCase().trim();
+    const allowedBpkpSim = ['ALL', 'SUPER_ADMIN', 'DIREKTUR', 'BENDAHARA', 'SEKRETARIS', 'PENGAWAS', 'PENASIHAT', 'PETUGAS_UNIT'];
+    effectiveRole = allowedBpkpSim.includes(reqRole) ? reqRole : 'ALL';
+    if (bpkpOpts.id_bumdes) {
+      const pickedReg = getBumdesRegistryById_(masterSs, String(bpkpOpts.id_bumdes).trim());
+      if (pickedReg) {
+        targetIdBumdes = pickedReg.id_bumdes;
+        targetKodeDesa = pickedReg.kode_desa;
+        dbFileId = pickedReg.db_file_id;
+        evidenceFolderId = pickedReg.evidence_folder_id;
+        jenisEntitas = pickedReg.jenis_entitas;
+        namaBumdes = pickedReg.nama_bumdes;
+      }
+    }
+  } else if (role !== 'SUPER_ADMIN') {
+    const regInfo = getBumdesRegistryById_(masterSs, idBumdes);
+    if (!regInfo || regInfo.status_aktif !== 'AKTIF') {
+      return { ok: false, message: 'BUMDesa terkait tidak ditemukan atau sedang nonaktif.' };
+    }
+    dbFileId = regInfo.db_file_id;
+    evidenceFolderId = regInfo.evidence_folder_id;
+    jenisEntitas = regInfo.jenis_entitas;
+    namaBumdes = regInfo.nama_bumdes;
+  }
+
+  if (dbFileId) {
+    const tenantSsTmp = SpreadsheetApp.openById(dbFileId);
+    const polRows = readTableAsObjects_(tenantSsTmp, 'tb_kebijakan_bumdes');
+    if (polRows.length > 0) {
+      polRows.sort(function (a, b) { return toNum_(b.tahun_buku) - toNum_(a.tahun_buku); });
+      availableYears = polRows.map(function (p) { return parseInt(p.tahun_buku, 10); }).filter(Boolean);
+      let chosenPol = polRows[0];
+      if (activeYear) {
+        const matched = polRows.find(function (p) { return parseInt(p.tahun_buku, 10) === activeYear; });
+        if (!matched) {
+          return {
+            ok: false,
+            message: 'Tahun buku ' + activeYear + ' belum terdaftar di kebijakan BUMDesa (' + availableYears.join(', ') + ').'
+          };
+        }
+        chosenPol = matched;
+      }
+      activeYear = parseInt(chosenPol.tahun_buku, 10);
+      activeTglMulai = String(chosenPol.tgl_mulai_buku || (activeYear + '-01-01'));
+      activeTglAkhir = String(chosenPol.tgl_akhir_buku || (activeYear + '-12-31'));
+    } else if (activeYear) {
+      activeTglMulai = activeYear + '-01-01';
+      activeTglAkhir = activeYear + '-12-31';
+    }
+  }
+
+  // Terbitkan token acak 256-bit yang hanya disimpan di CacheService server
+  const token = generateRandomHex_(32);
+  const sessionObj = {
+    user_id: String(userRow[0]),
+    username: String(userRow[1]),
+    nama_lengkap: String(userRow[2]),
+    role: role,
+    effective_role: effectiveRole,
+    kode_desa: targetKodeDesa,
+    id_bumdes: targetIdBumdes,
+    kode_unit_akses: String(userRow[6] || 'ALL'),
+    db_file_id: dbFileId,
+    evidence_folder_id: evidenceFolderId,
+    jenis_entitas: jenisEntitas,
+    nama_bumdes: namaBumdes,
+    selected_tahun_buku: activeYear || '',
+    selected_tgl_mulai: activeTglMulai || '',
+    selected_tgl_akhir: activeTglAkhir || '',
+    available_years: availableYears,
+    wajib_ganti_password: String(userRow[9]).toUpperCase() === 'TRUE'
+  };
+
+  storeSession_(token, sessionObj);
+  userSheet.getRange(foundRowIdx, 13).setValue(nowWibIso_());
+
+  if (dbFileId) {
+    const tenantSs = SpreadsheetApp.openById(dbFileId);
+    appendAuditTrail_(tenantSs, sessionObj, 'LOGIN', sessionObj.user_id, 'Login berhasil via Web App.');
+  }
+
+  // Jangan kirim ID file internal Google Drive ke client browser
+  return {
+    ok: true,
+    token: token,
+    profile: {
+      user_id: sessionObj.user_id,
+      username: sessionObj.username,
+      nama_lengkap: sessionObj.nama_lengkap,
+      role: sessionObj.role,
+      effective_role: sessionObj.effective_role || sessionObj.role,
+      kode_desa: sessionObj.kode_desa,
+      id_bumdes: sessionObj.id_bumdes,
+      kode_unit_akses: sessionObj.kode_unit_akses,
+      jenis_entitas: sessionObj.jenis_entitas,
+      nama_bumdes: sessionObj.nama_bumdes,
+      selected_tahun_buku: sessionObj.selected_tahun_buku,
+      selected_tgl_mulai: sessionObj.selected_tgl_mulai,
+      selected_tgl_akhir: sessionObj.selected_tgl_akhir,
+      available_years: sessionObj.available_years,
+      wajib_ganti_password: sessionObj.wajib_ganti_password
+    }
+  };
+}
+
+function logoutUser(token) {
+  if (!token) return { ok: true };
+  const cleanToken = String(token);
+  const sess = loadSession_(cleanToken, true);
+  if (sess && sess.db_file_id) {
+    try {
+      appendAuditTrail_(SpreadsheetApp.openById(sess.db_file_id), sess, 'LOGOUT', sess.user_id, 'Logout pengguna.');
+    } catch (e) { /* abaikan jika DB tidak dapat diakses */ }
+  }
+  deleteSession_(cleanToken);
+  return { ok: true };
+}
+
+/**
+ * Validasi Sesi Mutlak di Server (Mencegah Auth Bypass & IDOR)
+ * Menggunakan CacheService primer + fallback aman ke ScriptProperties bila cache di-evict.
+ * Seluruh endpoint backend wajib memanggil fungsi ini di baris pertama.
+ */
+function requireAuth_(token, allowedRoles) {
+  if (!token || typeof token !== 'string' || token.length < 32) {
+    throw new Error('AUTH_REQUIRED: Sesi tidak valid atau telah berakhir. Silakan login ulang.');
+  }
+  const session = loadSession_(token, false);
+  if (!session) {
+    throw new Error('AUTH_EXPIRED: Sesi telah habis (idle > 2 jam). Silakan login kembali.');
+  }
+
+  if (allowedRoles && allowedRoles.length > 0) {
+    let isAllowed = allowedRoles.includes(session.role);
+    if (!isAllowed && session.role === 'BPKP_DEV') {
+      const eff = String(session.effective_role || 'ALL').toUpperCase();
+      isAllowed = (eff === 'ALL') || allowedRoles.includes(eff);
+    }
+    if (!isAllowed) {
+      throw new Error('FORBIDDEN: Peran ' + session.role + ' tidak berwenang mengakses fungsi ini.');
+    }
+  }
+  return session;
+}
+
+function sessionDigestKey_(token) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(token || ''));
+  return 'SFB_' + bytesToHex_(bytes).substring(0, 24);
+}
+
+function storeSession_(token, sessionObj) {
+  const jsonSess = JSON.stringify(sessionObj);
+  try {
+    CacheService.getScriptCache().put('SESS_' + token, jsonSess, SECURITY_CONFIG.SESSION_TTL_SECONDS);
+  } catch (eCache) { /* fallback di bawah tetap berjalan */ }
+
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const fbKey = sessionDigestKey_(token);
+    const rec = {
+      exp: Date.now() + (SECURITY_CONFIG.SESSION_TTL_SECONDS * 1000),
+      ts: Date.now(),
+      sess: sessionObj
+    };
+    props.setProperty(fbKey, JSON.stringify(rec));
+    pruneExpiredSessionFallbacks_(props);
+  } catch (eProp) { /* jangan gagal login jika ScriptProperties penuh */ }
+}
+
+function loadSession_(token, skipRefresh) {
+  const cache = CacheService.getScriptCache();
+  const cKey = 'SESS_' + token;
+  let raw = null;
+  try {
+    raw = cache.get(cKey);
+  } catch (e) { raw = null; }
+
+  if (raw) {
+    const sess = JSON.parse(raw);
+    if (!skipRefresh) {
+      try { cache.put(cKey, raw, SECURITY_CONFIG.SESSION_TTL_SECONDS); } catch (eC) {}
+      maybeRefreshFallbackSession_(token, sess);
+    }
+    return sess;
+  }
+
+  // Fallback ke ScriptProperties bila CacheService di-evict oleh runtime GAS
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const fbKey = sessionDigestKey_(token);
+    const fbRaw = props.getProperty(fbKey);
+    if (!fbRaw) return null;
+    const parsed = JSON.parse(fbRaw);
+    if (!parsed || !parsed.sess || (parsed.exp && Date.now() > parsed.exp)) {
+      props.deleteProperty(fbKey);
+      return null;
+    }
+    // Pulihkan kembali ke CacheService agar request berikutnya cepat
+    if (!skipRefresh) {
+      try {
+        cache.put(cKey, JSON.stringify(parsed.sess), SECURITY_CONFIG.SESSION_TTL_SECONDS);
+      } catch (eR) {}
+      maybeRefreshFallbackSession_(token, parsed.sess, parsed.ts);
+    }
+    return parsed.sess;
+  } catch (eFb) {
+    return null;
+  }
+}
+
+function maybeRefreshFallbackSession_(token, sess, lastTsOpt) {
+  try {
+    const now = Date.now();
+    const props = PropertiesService.getScriptProperties();
+    const fbKey = sessionDigestKey_(token);
+    let lastTs = Number(lastTsOpt || 0);
+    if (!lastTs) {
+      const existing = props.getProperty(fbKey);
+      if (existing) {
+        try { lastTs = Number(JSON.parse(existing).ts || 0); } catch (eP) {}
+      }
+    }
+    if (!lastTs || (now - lastTs) >= (SECURITY_CONFIG.SESSION_FALLBACK_REFRESH_MS || 300000)) {
+      props.setProperty(fbKey, JSON.stringify({
+        exp: now + (SECURITY_CONFIG.SESSION_TTL_SECONDS * 1000),
+        ts: now,
+        sess: sess
+      }));
+    }
+  } catch (e) { /* abaikan bila quota write terlewati */ }
+}
+
+function deleteSession_(token) {
+  try { CacheService.getScriptCache().remove('SESS_' + token); } catch (e) {}
+  try { PropertiesService.getScriptProperties().deleteProperty(sessionDigestKey_(token)); } catch (e2) {}
+}
+
+function pruneExpiredSessionFallbacks_(props) {
+  try {
+    const all = props.getProperties();
+    const fbKeys = Object.keys(all).filter(function (k) { return k.indexOf('SFB_') === 0; });
+    if (fbKeys.length <= (SECURITY_CONFIG.SESSION_FALLBACK_MAX_KEYS || 80)) return;
+    const now = Date.now();
+    fbKeys.forEach(function (k) {
+      try {
+        const obj = JSON.parse(all[k]);
+        if (!obj || !obj.exp || now > obj.exp) {
+          props.deleteProperty(k);
+        }
+      } catch (eBad) {
+        props.deleteProperty(k);
+      }
+    });
+  } catch (e) {}
+}
+
+/**
+ * Manajemen Akun Pengguna Baru (Hanya SUPER_ADMIN atau DIREKTUR untuk desanya sendiri)
+ */
+function createUserAccount(token, payload) {
+  const session = requireAuth_(token, ['SUPER_ADMIN', 'DIREKTUR']);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+
+  try {
+    const username = String(payload.username || '').trim().toLowerCase();
+    const namaLengkap = String(payload.nama_lengkap || '').trim();
+    const role = String(payload.role || '').toUpperCase().trim();
+    const password = String(payload.password || '');
+
+    if (!/^[a-z0-9._-]{4,30}$/.test(username)) {
+      throw new Error('Username harus 4–30 karakter (huruf kecil, angka, titik, garis bawah).');
+    }
+    if (!SECURITY_CONFIG.VALID_ROLES.includes(role)) {
+      throw new Error('Peran pengguna tidak valid.');
+    }
+    if (session.role === 'DIREKTUR' && role === 'SUPER_ADMIN') {
+      throw new Error('FORBIDDEN: Direktur tidak berwenang membuat akun SUPER_ADMIN.');
+    }
+    validatePasswordStrength_(password);
+
+    const targetIdBumdes = (session.role === 'SUPER_ADMIN' || session.role === 'BPKP_DEV') ? String(payload.id_bumdes || '') : session.id_bumdes;
+    const targetKodeDesa = (session.role === 'SUPER_ADMIN' || session.role === 'BPKP_DEV') ? String(payload.kode_desa || '') : session.kode_desa;
+
+    const masterSs = getMasterDb_();
+    const userSheet = masterSs.getSheetByName('tb_users');
+    const rows = userSheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][1]).trim().toLowerCase() === username) {
+        throw new Error('Username "' + username + '" sudah dipakai.');
+      }
+    }
+
+    if (!namaLengkap) {
+      throw new Error('Nama lengkap pengguna wajib diisi.');
+    }
+    const cleanUnitAccess = role === 'PETUGAS_UNIT'
+      ? normalizeUnitAccessList_(payload.kode_unit_akses)
+      : 'ALL';
+    if (role === 'PETUGAS_UNIT' && !cleanUnitAccess) {
+      throw new Error('Untuk peran PETUGAS_UNIT, pilih minimal satu kode unit usaha atau ALL.');
+    }
+
+    const userId = generateId_('USR');
+    const salt = generateRandomHex_(16);
+    const hash = hashPassword_(password, salt);
+
+    userSheet.appendRow(sanitizeRowForSheet_([
+      userId, username, namaLengkap, role, targetKodeDesa, targetIdBumdes,
+      cleanUnitAccess, salt, hash, 'TRUE', 'AKTIF', nowWibIso_(), ''
+    ]));
+
+    if (session.db_file_id) {
+      appendAuditTrail_(SpreadsheetApp.openById(session.db_file_id), session,
+        'CREATE_USER', userId, 'Menambah akun ' + username + ' (' + role + ')');
+    }
+    return { ok: true, user_id: userId };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function changePassword(token, oldPassword, newPassword) {
+  const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES);
+  validatePasswordStrength_(newPassword);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const masterSs = getMasterDb_();
+    const userSheet = masterSs.getSheetByName('tb_users');
+    const rows = userSheet.getDataRange().getValues();
+
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]) === session.user_id) {
+        if (!verifyPassword_(String(oldPassword || ''), String(rows[i][7]), String(rows[i][8]))) {
+          throw new Error('Password lama tidak cocok.');
+        }
+        const newSalt = generateRandomHex_(16);
+        const newHash = hashPassword_(String(newPassword), newSalt);
+        userSheet.getRange(i + 1, 8, 1, 3).setValues([[newSalt, newHash, 'FALSE']]);
+
+        // Perbarui flag sesi di cache & fallback storage
+        session.wajib_ganti_password = false;
+        storeSession_(token, session);
+        return { ok: true, message: 'Password berhasil diperbarui.' };
+      }
+    }
+    throw new Error('Akun tidak ditemukan.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * ============================================================================
+ * 2. PROXY BUKTI DUKUNG PRIVAT (Mencegah Kebocoran Dokumen di Google Drive)
+ * Folder 02_BUKTI_DUKUNG tetap Restricted (Private); browser hanya menerima
+ * Base64 Data URI setelah server memverifikasi kepemilikan tenant.
+ * ============================================================================
+ */
+
+function uploadPrivateEvidence(token, base64Data, originalName, mimeType, noBukti, subFolderOpt) {
+  const session = requireAuth_(token, ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA', 'PETUGAS_UNIT']);
+  if (!session.evidence_folder_id) {
+    throw new Error('Folder bukti dukung desa tidak terdaftar.');
+  }
+  if (!SECURITY_CONFIG.ALLOWED_MIME_TYPES.includes(mimeType)) {
+    throw new Error('Tipe file ditolak. Hanya JPG, PNG, atau PDF yang diizinkan.');
+  }
+
+  const cleanB64 = String(base64Data || '').replace(/^data:[^;]+;base64,/, '');
+  const bytes = Utilities.base64Decode(cleanB64);
+  if (bytes.length > SECURITY_CONFIG.MAX_UPLOAD_BYTES) {
+    throw new Error('Ukuran file melebihi batas 5 MB.');
+  }
+
+  const now = new Date();
+  const yyyy = Utilities.formatDate(now, 'Asia/Jakarta', 'yyyy');
+  const mm = Utilities.formatDate(now, 'Asia/Jakarta', 'MM');
+  const ts = Utilities.formatDate(now, 'Asia/Jakarta', 'yyyyMMdd_HHmmss');
+
+  const desaFolder = DriveApp.getFolderById(session.evidence_folder_id);
+  const rootTarget = subFolderOpt ? getOrCreateSubfolder_(desaFolder, String(subFolderOpt).replace(/[^a-zA-Z0-9_-]/g, '_')) : desaFolder;
+  const yearFolder = getOrCreateSubfolder_(rootTarget, yyyy);
+  const monthFolder = getOrCreateSubfolder_(yearFolder, mm);
+
+  const ext = mimeType === 'application/pdf' ? '.pdf' : (mimeType === 'image/png' ? '.png' : '.jpg');
+  const safeBukti = String(noBukti || 'DOC').replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 40);
+  const finalName = safeBukti + '_' + ts + ext;
+
+  const blob = Utilities.newBlob(bytes, mimeType, finalName);
+  const createdFile = monthFolder.createFile(blob);
+  // Pastikan izin file tetap Private (tanpa public link)
+  createdFile.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+
+  return {
+    ok: true,
+    file_id: createdFile.getId(),
+    file_name: finalName
+  };
+}
+
+function getPrivateEvidenceBase64(token, fileId) {
+  const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES);
+  if (!fileId || !/^[a-zA-Z0-9_-]{10,60}$/.test(String(fileId))) {
+    throw new Error('ID file tidak valid.');
+  }
+
+  const file = DriveApp.getFileById(String(fileId));
+  // Verifikasi isolasi tenant: file wajib berada di dalam subfolder bukti dukung milik desa user
+  if (session.role !== 'SUPER_ADMIN' && session.role !== 'BPKP_DEV') {
+    if (!isFileInsideFolderTree_(file, session.evidence_folder_id, SECURITY_CONFIG.EVIDENCE_FOLDER_MAX_DEPTH)) {
+      throw new Error('FORBIDDEN: Anda tidak memiliki izin melihat bukti dukung desa lain.');
+    }
+  }
+
+  const blob = file.getBlob();
+  const mime = blob.getContentType();
+  const b64 = Utilities.base64Encode(blob.getBytes());
+  return {
+    ok: true,
+    file_name: file.getName(),
+    mime_type: mime,
+    data_uri: 'data:' + mime + ';base64,' + b64
+  };
+}
+
+/**
+ * ============================================================================
+ * 3. VALIDATOR KEPATUHAN, SANITASI FORMULA INJECTION, & AUDIT TRAIL
+ * ============================================================================
+ */
+
+/**
+ * Sanitasi Anti-Spreadsheet Formula Injection (S-04)
+ * Menambahkan kutip tunggal (') jika string diawali =, +, -, @, tab, atau newline.
+ */
+function sanitizeForSheet_(val) {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'number' || typeof val === 'boolean') return val;
+  const s = String(val);
+  if (/^[=+\-@\t\r\n]/.test(s)) {
+    return "'" + s;
+  }
+  return s;
+}
+
+function sanitizeRowForSheet_(rowArray) {
+  return rowArray.map(sanitizeForSheet_);
+}
+
+/**
+ * Validator Nama BUMDesa sesuai PP 11/2021 Pasal 12 ayat (1) & Permendes 3/2021 Pasal 4
+ */
+function validateBumdesName_(namaBumdes, jenisEntitas, namaDesa) {
+  const n = String(namaBumdes || '').trim();
+  if (n.length < 10) {
+    return { valid: false, message: 'Nama BUM Desa terlalu singkat.' };
+  }
+  if (jenisEntitas === 'BUMDES') {
+    if (!/^BUM\s+Desa\s+/i.test(n)) {
+      return { valid: false, message: 'Nama BUM Desa wajib diawali frasa "BUM Desa" (PP 11/2021 Pasal 12 ayat 1 huruf b).' };
+    }
+    const cleanDesa = String(namaDesa || '').trim().toLowerCase();
+    if (cleanDesa && !n.toLowerCase().endsWith(cleanDesa)) {
+      return {
+        valid: false,
+        message: 'Nama BUM Desa wajib diakhiri nama administratif Desa "' + namaDesa + '" (PP 11/2021 Pasal 12 ayat 1 huruf b).'
+      };
+    }
+  } else {
+    if (!/^BUM\s+Desa\s+Bersama\s+/i.test(n)) {
+      return { valid: false, message: 'Nama BUMDesma/LKD wajib diawali frasa "BUM Desa Bersama" (PP 11/2021 Pasal 12 ayat 1 huruf c).' };
+    }
+  }
+  return { valid: true };
+}
+
+/**
+ * Pencatatan Jejak Audit Append-Only (No Hard Delete)
+ */
+function appendAuditTrail_(tenantSs, session, aksi, refId, ringkasan) {
+  const sh = tenantSs.getSheetByName('tb_audit_trail');
+  if (!sh) return;
+  const idAudit = 'AUD-' + Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMddHHmmssSSS') +
+    '-' + Utilities.getUuid().replace(/-/g, '').substring(0, 6).toUpperCase();
+  sh.appendRow(sanitizeRowForSheet_([
+    idAudit,
+    nowWibIso_(),
+    session ? session.user_id : 'SYSTEM',
+    session ? session.username : 'SYSTEM',
+    session ? session.role : 'SYSTEM',
+    String(aksi || ''),
+    String(refId || ''),
+    String(ringkasan || '').substring(0, 500)
+  ]));
+}
+
+/* =========================== KRIPTOGRAFI & UTIL =========================== */
+
+function computeIteratedHmacHex_(plainPassword, saltHex, iterations, pepper) {
+  const key = saltHex + ':' + pepper;
+  const keyBytes = Utilities.newBlob(key).getBytes();
+  let digestBytes = Utilities.computeHmacSha256Signature(plainPassword, key);
+  for (let i = 1; i < iterations; i++) {
+    digestBytes = Utilities.computeHmacSha256Signature(digestBytes, keyBytes);
+  }
+  return bytesToHex_(digestBytes);
+}
+
+function hashPassword_(plainPassword, saltHex, iterationsOpt, pepperOverrideOpt) {
+  const pepper = pepperOverrideOpt || PropertiesService.getScriptProperties().getProperty('PEPPER_SECRET');
+  if (!pepper) {
+    throw new Error('SYSTEM_NOT_INITIALIZED: PEPPER_SECRET belum diinisialisasi. Jalankan Setup Awal Sistem terlebih dahulu.');
+  }
+  const iters = parseInt(iterationsOpt, 10) || SECURITY_CONFIG.HASH_ITERATIONS;
+  const hex = computeIteratedHmacHex_(String(plainPassword || ''), String(saltHex || ''), iters, pepper);
+  return 'v2$' + iters + '$' + hex;
+}
+
+function verifyPassword_(plainPassword, saltHex, expectedStored, pepperOverrideOpt) {
+  const pepper = pepperOverrideOpt || PropertiesService.getScriptProperties().getProperty('PEPPER_SECRET');
+  if (!pepper) {
+    throw new Error('SYSTEM_NOT_INITIALIZED: PEPPER_SECRET belum diinisialisasi.');
+  }
+  const stored = String(expectedStored || '');
+  if (stored.indexOf('v2$') === 0) {
+    const parts = stored.split('$');
+    if (parts.length !== 3) return false;
+    const iters = parseInt(parts[1], 10) || SECURITY_CONFIG.HASH_ITERATIONS;
+    const computedHex = computeIteratedHmacHex_(String(plainPassword || ''), String(saltHex || ''), iters, pepper);
+    return constantTimeEquals_(computedHex, parts[2]);
+  }
+  // Kompatibel mundur dengan hash v1 (2500 iterasi tanpa prefix)
+  const legacyHex = computeIteratedHmacHex_(String(plainPassword || ''), String(saltHex || ''), SECURITY_CONFIG.LEGACY_HASH_ITERATIONS, pepper);
+  return constantTimeEquals_(legacyHex, stored);
+}
+
+/**
+ * Perlindungan NIK Opsional Pengurus (R7): Hash satu-arah HMAC-SHA256 ber-pepper.
+ * Mencegah penyimpanan NIK plaintext di Google Sheet sekaligus menghindari double-hash.
+ */
+function hashSensitiveIdentifier_(rawVal, pepperOverrideOpt) {
+  const clean = String(rawVal || '').trim();
+  if (!clean) return '';
+  if (clean.indexOf('H-SHA256:') === 0) return clean;
+  const pepper = pepperOverrideOpt || PropertiesService.getScriptProperties().getProperty('PEPPER_SECRET') || 'SILK-ID-SALT';
+  const sig = Utilities.computeHmacSha256Signature('ID:' + clean, pepper);
+  return 'H-SHA256:' + bytesToHex_(sig).substring(0, 32);
+}
+
+function constantTimeEquals_(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  if (sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function validatePasswordStrength_(password) {
+  const p = String(password || '');
+  if (p.length < 8 || !/[A-Za-z]/.test(p) || !/[0-9]/.test(p)) {
+    throw new Error('Password minimal 8 karakter dan wajib mengandung kombinasi huruf serta angka.');
+  }
+}
+
+function generateRandomHex_(numBytes) {
+  const seed = Utilities.getUuid() + ':' + Date.now() + ':' + Math.random() + ':' + Utilities.getUuid();
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, seed);
+  return bytesToHex_(digest).substring(0, numBytes * 2);
+}
+
+function bytesToHex_(bytes) {
+  return bytes.map(function (b) {
+    return ('0' + (b & 0xFF).toString(16)).slice(-2);
+  }).join('');
+}
+
+function incrementLoginFail_(cache, failKey, currentCount) {
+  cache.put(failKey, String(currentCount + 1), SECURITY_CONFIG.LOCKOUT_SECONDS);
+}
+
+function getMasterDb_() {
+  const masterId = PropertiesService.getScriptProperties().getProperty('MASTER_DB_ID');
+  if (!masterId) {
+    throw new Error('SYSTEM_NOT_INITIALIZED: MASTER_DB_ID belum terdaftar. Buka halaman awal Web App untuk menjalankan Wizard Setup Sistem.');
+  }
+  return SpreadsheetApp.openById(masterId);
+}
+
+function getBumdesRegistryById_(masterSs, idBumdes) {
+  const rows = masterSs.getSheetByName('tb_registry_bumdes').getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === String(idBumdes)) {
+      return {
+        id_bumdes: String(rows[i][0]),
+        kode_desa: String(rows[i][1]),
+        nama_bumdes: String(rows[i][5]),
+        jenis_entitas: String(rows[i][6]),
+        tahun_buku_aktif: rows[i][7],
+        db_file_id: String(rows[i][8]),
+        evidence_folder_id: String(rows[i][9]),
+        status_aktif: String(rows[i][10]).toUpperCase()
+      };
+    }
+  }
+  return null;
+}
+
+function isFileInsideFolderTree_(file, targetFolderId, maxDepth) {
+  let queue = [];
+  const parents = file.getParents();
+  while (parents.hasNext()) {
+    queue.push({ folder: parents.next(), depth: 1 });
+  }
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    if (cur.folder.getId() === targetFolderId) return true;
+    if (cur.depth < maxDepth) {
+      const grandParents = cur.folder.getParents();
+      while (grandParents.hasNext()) {
+        queue.push({ folder: grandParents.next(), depth: cur.depth + 1 });
+      }
+    }
+  }
+  return false;
+}
+
+function nowWibIso_() {
+  return Utilities.formatDate(new Date(), 'Asia/Jakarta', "yyyy-MM-dd'T'HH:mm:ss'+07:00'");
+}
+function normalizeUnitAccessList_(rawVal) {
+  const s = String(rawVal || '').trim().toUpperCase();
+  if (!s) return '';
+  const parts = s.split(',').map(function (p) { return p.trim(); }).filter(Boolean);
+  if (parts.indexOf('ALL') !== -1) return 'ALL';
+  const unique = [];
+  parts.forEach(function (p) {
+    const clean = p.replace(/[^A-Z0-9]/g, '').substring(0, 6);
+    if (clean && unique.indexOf(clean) === -1) unique.push(clean);
+  });
+  return unique.join(',');
+}
+
+function assertCanManageTargetUser_(session, targetUserRow) {
+  const targetRole = String(targetUserRow[3] || '').toUpperCase();
+  const targetIdBumdes = String(targetUserRow[5] || '');
+  if (session.role === 'SUPER_ADMIN' || session.role === 'BPKP_DEV') {
+    return true;
+  }
+  if (session.role === 'DIREKTUR') {
+    if (targetRole === 'SUPER_ADMIN') {
+      throw new Error('FORBIDDEN: Direktur tidak berwenang mengelola akun SUPER_ADMIN.');
+    }
+    if (targetIdBumdes !== String(session.id_bumdes)) {
+      throw new Error('FORBIDDEN: Akun berada di luar BUMDesa Anda.');
+    }
+    return true;
+  }
+  throw new Error('FORBIDDEN: Hanya SUPER_ADMIN atau DIREKTUR yang berwenang mengelola akun.');
+}
+
+/**
+ * Pembaruan Atribut Akun (Nama, Peran, Unit Akses) — Username & Password TIDAK diubah di sini.
+ */
+function updateUserAccountScope(token, payload) {
+  const session = requireAuth_(token, ['SUPER_ADMIN', 'DIREKTUR']);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const userId = String(payload.user_id || '').trim();
+    const namaLengkap = String(payload.nama_lengkap || '').trim();
+    const role = String(payload.role || '').toUpperCase().trim();
+    if (!userId) throw new Error('ID pengguna wajib disertakan.');
+    if (!namaLengkap) throw new Error('Nama lengkap wajib diisi.');
+    if (!SECURITY_CONFIG.VALID_ROLES.includes(role)) throw new Error('Peran pengguna tidak valid.');
+    if (session.role === 'DIREKTUR' && role === 'SUPER_ADMIN') {
+      throw new Error('FORBIDDEN: Direktur tidak dapat menetapkan peran SUPER_ADMIN.');
+    }
+
+    const cleanUnit = role === 'PETUGAS_UNIT'
+      ? normalizeUnitAccessList_(payload.kode_unit_akses)
+      : 'ALL';
+    if (role === 'PETUGAS_UNIT' && !cleanUnit) {
+      throw new Error('Pilih minimal satu unit usaha atau ALL untuk PETUGAS_UNIT.');
+    }
+
+    const masterSs = getMasterDb_();
+    const userSheet = masterSs.getSheetByName('tb_users');
+    const data = userSheet.getDataRange().getValues();
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][0]).trim() === userId) {
+        assertCanManageTargetUser_(session, data[i]);
+        const oldSummary = 'nama=' + data[i][2] + ', role=' + data[i][3] + ', unit=' + data[i][6];
+        userSheet.getRange(i + 1, 3).setValue(sanitizeForSheet_(namaLengkap));
+        userSheet.getRange(i + 1, 4).setValue(role);
+        userSheet.getRange(i + 1, 7).setValue(cleanUnit);
+
+        const logTargetSs = targetTenantDbForAudit_(session, String(data[i][5] || ''));
+        if (logTargetSs) {
+          appendAuditTrail_(logTargetSs, session, 'UPDATE_USER_SCOPE', userId,
+            oldSummary + ' -> nama=' + namaLengkap + ', role=' + role + ', unit=' + cleanUnit);
+        }
+        return { ok: true, user_id: userId, kode_unit_akses: cleanUnit };
+      }
+    }
+    throw new Error('Akun pengguna tidak ditemukan.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Nonaktifkan / Aktifkan Kembali Akun (Soft-Deactivate — Baris Akun TIDAK Dihapus)
+ */
+function setUserAccountStatus(token, userId, newStatus) {
+  const session = requireAuth_(token, ['SUPER_ADMIN', 'DIREKTUR']);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const cleanUserId = String(userId || '').trim();
+    const statusUpper = String(newStatus || '').toUpperCase().trim();
+    if (!['AKTIF', 'NONAKTIF'].includes(statusUpper)) {
+      throw new Error('Status akun harus AKTIF atau NONAKTIF.');
+    }
+    if (cleanUserId === session.user_id && statusUpper === 'NONAKTIF') {
+      throw new Error('Anda tidak dapat menonaktifkan akun Anda sendiri yang sedang aktif.');
+    }
+
+    const masterSs = getMasterDb_();
+    const userSheet = masterSs.getSheetByName('tb_users');
+    const data = userSheet.getDataRange().getValues();
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][0]).trim() === cleanUserId) {
+        assertCanManageTargetUser_(session, data[i]);
+        userSheet.getRange(i + 1, 11).setValue(statusUpper);
+        const logTargetSs = targetTenantDbForAudit_(session, String(data[i][5] || ''));
+        if (logTargetSs) {
+          appendAuditTrail_(logTargetSs, session, 'SET_USER_STATUS', cleanUserId,
+            'Akun ' + data[i][1] + ' diubah menjadi ' + statusUpper);
+        }
+        return { ok: true, user_id: cleanUserId, status_aktif: statusUpper };
+      }
+    }
+    throw new Error('Akun pengguna tidak ditemukan.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Reset Password oleh Admin/Direktur (Wajib Ganti Password Saat Login Berikutnya)
+ */
+function resetUserPasswordByAdmin(token, userId, tempPassword) {
+  const session = requireAuth_(token, ['SUPER_ADMIN', 'DIREKTUR']);
+  validatePasswordStrength_(tempPassword);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const cleanUserId = String(userId || '').trim();
+    const masterSs = getMasterDb_();
+    const userSheet = masterSs.getSheetByName('tb_users');
+    const data = userSheet.getDataRange().getValues();
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][0]).trim() === cleanUserId) {
+        assertCanManageTargetUser_(session, data[i]);
+        const newSalt = generateRandomHex_(16);
+        const newHash = hashPassword_(String(tempPassword), newSalt);
+        userSheet.getRange(i + 1, 8, 1, 3).setValues([[newSalt, newHash, 'TRUE']]);
+        const logTargetSs = targetTenantDbForAudit_(session, String(data[i][5] || ''));
+        if (logTargetSs) {
+          appendAuditTrail_(logTargetSs, session, 'RESET_USER_PASSWORD', cleanUserId,
+            'Reset password akun ' + data[i][1] + ' (wajib ganti saat login).');
+        }
+        return { ok: true, user_id: cleanUserId };
+      }
+    }
+    throw new Error('Akun pengguna tidak ditemukan.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function targetTenantDbForAudit_(session, idBumdes) {
+  if (session && session.db_file_id) {
+    try { return SpreadsheetApp.openById(session.db_file_id); } catch (e) { return null; }
+  }
+  if (idBumdes && idBumdes !== 'ALL') {
+    try {
+      const reg = getBumdesRegistryById_(getMasterDb_(), idBumdes);
+      if (reg && reg.db_file_id) return SpreadsheetApp.openById(reg.db_file_id);
+    } catch (e) { return null; }
+  }
+  return null;
+}
+
+function switchBpkpContext(token, targetIdBumdes, effectiveRoleInput) {
+  const session = requireAuth_(token, ['BPKP_DEV']);
+  const masterSs = getMasterDb_();
+
+  const reqRole = String(effectiveRoleInput || session.effective_role || 'ALL').toUpperCase().trim();
+  const allowedSim = ['ALL', 'SUPER_ADMIN', 'DIREKTUR', 'BENDAHARA', 'SEKRETARIS', 'PENGAWAS', 'PENASIHAT', 'PETUGAS_UNIT'];
+  session.effective_role = allowedSim.includes(reqRole) ? reqRole : 'ALL';
+
+  const cleanId = String(targetIdBumdes || '').trim();
+  if (!cleanId || cleanId === 'NONE') {
+    session.id_bumdes = 'ALL';
+    session.kode_desa = 'ALL';
+    session.db_file_id = '';
+    session.evidence_folder_id = '';
+    session.jenis_entitas = '';
+    session.nama_bumdes = 'Portal Pengembang & Pembina BPKP';
+  } else {
+    const reg = getBumdesRegistryById_(masterSs, cleanId);
+    if (!reg) throw new Error('BUMDesa terpilih tidak ditemukan di registry.');
+    session.id_bumdes = reg.id_bumdes;
+    session.kode_desa = reg.kode_desa;
+    session.db_file_id = reg.db_file_id;
+    session.evidence_folder_id = reg.evidence_folder_id;
+    session.jenis_entitas = reg.jenis_entitas;
+    session.nama_bumdes = reg.nama_bumdes;
+  }
+
+  storeSession_(token, session);
+  return {
+    ok: true,
+    profile: {
+      user_id: session.user_id,
+      username: session.username,
+      nama_lengkap: session.nama_lengkap,
+      role: session.role,
+      effective_role: session.effective_role,
+      kode_desa: session.kode_desa,
+      id_bumdes: session.id_bumdes,
+      kode_unit_akses: session.kode_unit_akses,
+      jenis_entitas: session.jenis_entitas,
+      nama_bumdes: session.nama_bumdes,
+      selected_tahun_buku: session.selected_tahun_buku,
+      selected_tgl_mulai: session.selected_tgl_mulai,
+      selected_tgl_akhir: session.selected_tgl_akhir,
+      available_years: session.available_years,
+      wajib_ganti_password: session.wajib_ganti_password
+    }
+  };
+}

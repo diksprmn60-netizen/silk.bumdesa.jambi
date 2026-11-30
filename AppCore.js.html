@@ -1,0 +1,445 @@
+<script>
+const APP_VERSION = 'SILK BUMDesa v2.6 (Kepmendesa 136/2022 & 578/2026)';
+
+const STATE = {
+  token: sessionStorage.getItem('SILK_TOKEN') || '',
+  profile: JSON.parse(sessionStorage.getItem('SILK_PROFILE') || 'null'),
+  bootstrap: null,
+  wilayahTree: null,
+  billingData: null,
+  lastReport: null,
+  currentPage: 'dashboard',
+  sidebarMinimized: false,
+  easyMode: localStorage.getItem('SILK_EASY_MODE') !== 'FALSE',
+  theme: localStorage.getItem('SILK_THEME') || 'light',
+  dashAnalytics: null
+};
+
+const LARGE_TX_THRESHOLD = 10000000;
+
+/* ==================== CORE UTILITIES & SECURITY ==================== */
+
+function esc(val) {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function fmtRp(n) {
+  const num = Number(n || 0);
+  const absStr = Math.abs(Math.round(num)).toLocaleString('id-ID');
+  return num < 0 ? '(Rp' + absStr + ')' : 'Rp' + absStr;
+}
+
+function parseRp(val) {
+  if (typeof val === 'number') return val;
+  const cleaned = String(val || '0').replace(/[^0-9-]/g, '');
+  const n = parseInt(cleaned, 10);
+  return isNaN(n) ? 0 : n;
+}
+
+function todayIso() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
+function currentMonthIso() {
+  return todayIso().substring(0, 7);
+}
+
+function genClientUuid() {
+  return 'CLI-' + Date.now() + '-' + Math.random().toString(36).substring(2, 10);
+}
+
+function showServerWarnings_(res, titleOpt) {
+  if (!res) return;
+  const msgs = [];
+  if (Array.isArray(res.warnings)) res.warnings.forEach(function (w) { if (w) msgs.push(w); });
+  if (Array.isArray(res.anomali_pemakaian)) res.anomali_pemakaian.forEach(function (w) { if (w) msgs.push(w); });
+  if (msgs.length === 0) return;
+
+  const html =
+    '<div class="alert-box alert-WARNING" style="margin-bottom:12px;">' +
+      '<strong>Terdapat ' + msgs.length + ' catatan penting untuk diperhatikan:</strong>' +
+    '</div>' +
+    '<ul style="margin:0 0 14px 18px;padding:0;font-size:13px;line-height:1.55;">' +
+      msgs.map(function (m) { return '<li style="margin-bottom:6px;">' + esc(m) + '</li>'; }).join('') +
+    '</ul>' +
+    '<div style="text-align:right;"><button type="button" class="btn btn-primary" onclick="closeModal()">Saya Mengerti</button></div>';
+  openModal(titleOpt || 'Catatan Audit & Kepatuhan', html);
+}
+
+function showLoader(msg) {
+  document.getElementById('loaderText').textContent = msg || 'Memproses data...';
+  document.getElementById('loaderOverlay').style.display = 'flex';
+}
+
+function hideLoader() {
+  document.getElementById('loaderOverlay').style.display = 'none';
+}
+
+function showToast(msg, type) {
+  const box = document.getElementById('toastBox');
+  box.textContent = msg;
+  box.style.background = type === 'error' ? '#B91C1C' : (type === 'warn' ? '#B45309' : '#137333');
+  box.style.display = 'block';
+  clearTimeout(box._timer);
+  box._timer = setTimeout(function () { box.style.display = 'none'; }, 4200);
+}
+
+function toggleEl(id, show) {
+  const el = document.getElementById(id);
+  if (el) el.classList.toggle('hidden', !show);
+}
+
+function toggleSidebar() {
+  const sb = document.getElementById('sidebar');
+  const bd = document.getElementById('sidebarBackdrop');
+  if (!sb) return;
+  const isOpen = sb.classList.toggle('open');
+  if (bd) bd.classList.toggle('open', isOpen);
+}
+
+function closeMobileSidebar_() {
+  const sb = document.getElementById('sidebar');
+  const bd = document.getElementById('sidebarBackdrop');
+  if (sb) sb.classList.remove('open');
+  if (bd) bd.classList.remove('open');
+}
+
+function setSidebarMinimized(minimized) {
+  STATE.sidebarMinimized = !!minimized;
+  const sb = document.getElementById('sidebar');
+  const main = document.querySelector('.main-area');
+  const btn = document.getElementById('btnMinimizeSidebar');
+  if (sb) sb.classList.toggle('minimized', STATE.sidebarMinimized);
+  if (main) main.classList.toggle('sidebar-minimized', STATE.sidebarMinimized);
+  if (btn) {
+    btn.textContent = STATE.sidebarMinimized ? '⇥ Perlebar' : '⇤ Minimize';
+  }
+}
+
+function toggleMinimizeSidebar() {
+  setSidebarMinimized(!STATE.sidebarMinimized);
+}
+
+function openModal(title, htmlContent) {
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalBody').innerHTML = htmlContent;
+  document.getElementById('modalBackdrop').style.display = 'flex';
+}
+
+function closeModal() {
+  document.getElementById('modalBackdrop').style.display = 'none';
+  document.getElementById('modalBody').textContent = '';
+}
+
+function confirmIfLarge(nominal, label) {
+  if (nominal >= LARGE_TX_THRESHOLD) {
+    return confirm('KONFIRMASI TRANSAKSI BESAR:\nAnda akan mencatat ' + label + ' sebesar ' + fmtRp(nominal) + '.\nPastikan jumlah angka nol sudah benar. Lanjutkan?');
+  }
+  return true;
+}
+
+/**
+ * Lapisan translasi pesan error teknis server menjadi bahasa ramah pengguna desa (R2).
+ */
+function translateUserError_(rawMsg) {
+  const s = String(rawMsg || 'Terjadi kesalahan sistem.');
+  if (s.indexOf('SYSTEM_NOT_INITIALIZED') !== -1) {
+    return 'Aplikasi belum dikonfigurasi. Silakan tentukan Folder Google Drive (ROOT_FOLDER_ID) pada halaman Setup Awal.';
+  }
+  if (s.indexOf('AUTH_EXPIRED') !== -1 || s.indexOf('AUTH_REQUIRED') !== -1) {
+    return 'Sesi kerja Anda telah berakhir atau tidak aktif (> 2 jam). Silakan masuk kembali untuk melanjutkan.';
+  }
+  if (s.indexOf('SETUP_PASSCODE_INVALID') !== -1) {
+    return 'Kode otorisasi setup tidak cocok. Periksa kembali nilai SETUP_PASSCODE di Script Properties Apps Script.';
+  }
+  if (s.indexOf('SETUP_UNAUTHORIZED') !== -1) {
+    return 'Otorisasi setup ditolak: penyebaran Web App publik mewajibkan pengisian SETUP_PASSCODE pada Script Properties Apps Script terlebih dahulu.';
+  }
+  if (s.indexOf('Jurnal TIDAK BALANCE') !== -1) {
+    return 'Total sisi Debit dan Kredit belum sama. Periksa kembali angka yang Anda masukkan agar kedua sisi seimbang.';
+  }
+  if (s.indexOf('terkunci dari jurnal manual') !== -1) {
+    return 'Akun Piutang PAM/WiFi dikelola otomatis oleh sistem. Silakan catat melalui menu "Pelanggan PAM & WiFi" agar kartu pelanggan tetap sinkron.';
+  }
+  if (s.indexOf('wajib memilih Mitra') !== -1) {
+    return 'Untuk transaksi Piutang atau Utang Usaha, silakan pilih nama Mitra (pembeli/pemasok) terlebih dahulu.';
+  }
+  if (s.indexOf('PP 11/2021 Pasal 41') !== -1) {
+    return 'Sesuai aturan PP 11/2021, Tanah/Bangunan milik Desa tidak boleh dicatat sebagai Modal Desa. Gunakan menu "Aset Tetap" dengan status Pinjam Pakai/Sewa Aset Desa.';
+  }
+  if (s.indexOf('Soft-Close') !== -1) {
+    return 'Bulan transaksi ini sudah ditutup sementara (Soft-Close). Pilih tanggal pada bulan berjalan atau minta Direktur membuka soft-close di Profil Tab 3.';
+  }
+  if (s.indexOf('sudah dikunci') !== -1 || s.indexOf('Tutup Buku') !== -1 && s.indexOf('Tidak dapat menambah transaksi') !== -1) {
+    return 'Tahun buku tersebut sudah ditutup permanen (Tutup Buku Tahunan), sehingga transaksi baru tidak dapat ditambahkan.';
+  }
+  if (s.indexOf('FORBIDDEN:') !== -1) {
+    return s.replace(/^.*FORBIDDEN:\s*/i, 'Akses terbatas: ');
+  }
+  if (s.indexOf('waitLock') !== -1 || s.indexOf('Service invoked too many times') !== -1 || s.indexOf('exceeded maximum execution') !== -1) {
+    return 'Server sedang sibuk memproses antrean pengguna lain. Tunggu beberapa detik lalu ulangi klik Simpan.';
+  }
+  return s;
+}
+
+/**
+ * Modal Konfirmasi Ganda (ketik frasa wajib) untuk aksi berisiko tinggi seperti Tutup Buku & Rollback (B3).
+ */
+function showTypingConfirmModal_(opts) {
+  const phrase = String((opts && opts.expectedPhrase) || 'KONFIRMASI');
+  const cbText = (opts && opts.checkboxText) || '';
+  const bodyHtml =
+    (opts && opts.summaryHtml ? opts.summaryHtml : '') +
+    (cbText ? ('<div style="margin:10px 0;"><label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-weight:600;margin:0;">' +
+      '<input type="checkbox" id="tcmAckCheck" style="width:auto;margin-top:3px;"><span>' + esc(cbText) + '</span></label></div>') : '') +
+    '<div class="form-group" style="margin-top:10px;">' +
+      '<label for="tcmPhraseInput">Ketik tepat frasa konfirmasi: <code>' + esc(phrase) + '</code></label>' +
+      '<input type="text" id="tcmPhraseInput" autocomplete="off" placeholder="' + esc(phrase) + '">' +
+    '</div>' +
+    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">' +
+      '<button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+      '<button type="button" id="tcmConfirmBtn" class="btn ' + esc((opts && opts.confirmBtnClass) || 'btn-danger') + '" disabled>' +
+        esc((opts && opts.confirmBtnText) || 'Konfirmasi') +
+      '</button>' +
+    '</div>';
+
+  openModal((opts && opts.title) || 'Konfirmasi Aksi Kritis', bodyHtml);
+  const inp = document.getElementById('tcmPhraseInput');
+  const chk = document.getElementById('tcmAckCheck');
+  const btn = document.getElementById('tcmConfirmBtn');
+  const syncState = function () {
+    const phraseOk = inp && inp.value.trim().toUpperCase() === phrase.toUpperCase();
+    const checkOk = !chk || chk.checked;
+    const extraOk = (opts && typeof opts.extraValid === 'function') ? opts.extraValid() : true;
+    if (btn) btn.disabled = !(phraseOk && checkOk && extraOk);
+  };
+  if (inp) inp.addEventListener('input', syncState);
+  if (chk) chk.addEventListener('change', syncState);
+  if (opts && typeof opts.onBind === 'function') opts.onBind(syncState);
+  if (btn) {
+    btn.addEventListener('click', function () {
+      if (btn.disabled) return;
+      if (opts && typeof opts.onConfirm === 'function') {
+        opts.onConfirm();
+      }
+    });
+  }
+}
+
+/**
+ * Wrapper Promise untuk google.script.run dengan penanganan error sesi otomatis
+ */
+
+function callServer(fnName) {
+  const args = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (resolve, reject) {
+    const runner = google.script.run
+      .withSuccessHandler(function (res) { resolve(res); })
+      .withFailureHandler(function (err) {
+        const rawMsg = (err && err.message) ? err.message : String(err);
+        if (rawMsg.indexOf('SYSTEM_NOT_INITIALIZED') !== -1) {
+          sessionStorage.removeItem('SILK_TOKEN');
+          sessionStorage.removeItem('SILK_PROFILE');
+          STATE.token = '';
+          STATE.profile = null;
+          if (typeof showSetupView === 'function') showSetupView({ initialized: false, setup_ready: true });
+        } else if (rawMsg.indexOf('AUTH_REQUIRED') !== -1 || rawMsg.indexOf('AUTH_EXPIRED') !== -1) {
+          sessionStorage.removeItem('SILK_TOKEN');
+          sessionStorage.removeItem('SILK_PROFILE');
+          STATE.token = '';
+          STATE.profile = null;
+          showLoginView();
+        }
+        const friendly = new Error(translateUserError_(rawMsg));
+        friendly.rawMessage = rawMsg;
+        reject(friendly);
+      });
+    runner[fnName].apply(runner, args);
+  });
+}
+
+/**
+ * Kompresi Foto Otomatis di Browser (Canvas max lebar 1000px, JPEG 70%, ~100-200 KB)
+ */
+
+function compressAndUploadFile(fileInputId, noBuktiHint, subFolderOpt) {
+  const input = document.getElementById(fileInputId);
+  if (!input || !input.files || input.files.length === 0) return Promise.resolve('');
+  const file = input.files[0];
+
+  return new Promise(function (resolve, reject) {
+    if (file.type === 'application/pdf') {
+      if (file.size > 5 * 1024 * 1024) {
+        return reject(new Error('Ukuran file PDF maksimal 5 MB.'));
+      }
+      const reader = new FileReader();
+      reader.onload = function () {
+        callServer('uploadPrivateEvidence', STATE.token, reader.result, file.name, 'application/pdf', noBuktiHint || 'DOC', subFolderOpt || '')
+          .then(function (r) { resolve(r.file_id); })
+          .catch(reject);
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function (ev) {
+      const img = new Image();
+      img.onload = function () {
+        const maxW = 1000;
+        let w = img.width, h = img.height;
+        if (w > maxW) { h = Math.round(h * (maxW / w)); w = maxW; }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        callServer('uploadPrivateEvidence', STATE.token, compressedDataUrl, file.name, 'image/jpeg', noBuktiHint || 'IMG', subFolderOpt || '')
+          .then(function (r) { resolve(r.file_id); })
+          .catch(reject);
+      };
+      img.onerror = function () { reject(new Error('Gagal membaca file gambar.')); };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function attachRpFormatters() {
+  document.querySelectorAll('.rp-input').forEach(function (inp) {
+    if (inp._rpBound) return;
+    inp._rpBound = true;
+    inp.addEventListener('input', function () {
+      const raw = this.value.replace(/[^0-9]/g, '');
+      this.value = raw ? Number(raw).toLocaleString('id-ID') : '';
+    });
+  });
+}
+
+function initDefaultDates() {
+  const t = todayIso();
+  const ym = currentMonthIso();
+  ['saTgl', 'trmTgl', 'trmMulai', 'byrTgl', 'byrMulai', 'utgTgl', 'lnsTgl', 'pkTgl', 'rkTgl',
+    'agnTgl', 'juTgl', 'djTgl', 'dbTgl', 'rtTgl', 'lkdTgl', 'astTgl', 'pnyTgl', 'atkTgl'
+  ].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el && !el.value) el.value = t;
+  });
+  ['billPeriode', 'akrBulanDep', 'akrBulanDef', 'akrBatchBulan'].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el && !el.value) el.value = ym;
+  });
+}
+
+/* ==================== LOGIN, LOGOUT, & PASSWORD ==================== */
+function applyEasyModeUi() {
+  document.body.classList.toggle('easy-mode', !!STATE.easyMode);
+  const btn = document.getElementById('btnEasyModeSwitch');
+  if (btn) {
+    btn.textContent = STATE.easyMode ? '✨ Mode Sederhana' : '📐 Mode Akuntan';
+    btn.title = STATE.easyMode
+      ? 'Sedang aktif: Bahasa sehari-hari tanpa kode akun. Klik untuk beralih ke Mode Akuntan (kode COA & istilah akuntansi).'
+      : 'Sedang aktif: Mode Akuntan (kode COA tampil). Klik untuk kembali ke Mode Sederhana untuk pemula.';
+    btn.className = 'btn btn-sm ' + (STATE.easyMode ? 'btn-success' : 'btn-outline');
+  }
+  const panel = document.getElementById('easyGuidePanel');
+  if (panel) {
+    panel.classList.toggle('hidden', !STATE.easyMode);
+  }
+  if (typeof updatePageContextBar_ === 'function' && STATE.currentPage) {
+    updatePageContextBar_(STATE.currentPage);
+  }
+  if (typeof renderEasyGuideForPage === 'function') {
+    renderEasyGuideForPage(STATE.currentPage);
+  }
+  if (typeof applyStaticCoaLabels_ === 'function') {
+    applyStaticCoaLabels_();
+  }
+  if (typeof getNavDisplayTitle_ === 'function' && STATE.currentPage) {
+    const nav = document.getElementById('nav-' + STATE.currentPage);
+    if (nav) document.getElementById('topPageTitle').textContent = getNavDisplayTitle_(nav);
+  }
+}
+
+function toggleEasyMode() {
+  STATE.easyMode = !STATE.easyMode;
+  localStorage.setItem('SILK_EASY_MODE', STATE.easyMode ? 'TRUE' : 'FALSE');
+  applyEasyModeUi();
+  if (STATE.bootstrap && typeof populateCommonDropdowns === 'function') {
+    populateCommonDropdowns(STATE.bootstrap);
+  }
+  showToast(STATE.easyMode
+    ? 'Mode Sederhana aktif: bahasa mudah dipahami tanpa kode akun.'
+    : 'Mode Akuntan aktif: kode akun COA & istilah akuntansi ditampilkan.');
+}
+
+function nowWibFormatted() {
+  try {
+    const now = new Date();
+    const tgl = now.toLocaleDateString('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit', month: 'long', year: 'numeric'
+    });
+    const jam = now.toLocaleTimeString('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    });
+    return tgl + ' pukul ' + jam + ' WIB';
+  } catch (e) {
+    return new Date().toISOString();
+  }
+}
+
+function compressLogoFileToDataUrl(fileInputId) {
+  const input = document.getElementById(fileInputId);
+  if (!input || !input.files || input.files.length === 0) return Promise.resolve('');
+  const file = input.files[0];
+  return new Promise(function (resolve, reject) {
+    const reader = new FileReader();
+    reader.onload = function (ev) {
+      const img = new Image();
+      img.onload = function () {
+        const maxSide = 220;
+        let w = img.width, h = img.height;
+        if (w > maxSide || h > maxSide) {
+          if (w >= h) { h = Math.round(h * (maxSide / w)); w = maxSide; }
+          else { w = Math.round(w * (maxSide / h)); h = maxSide; }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.onerror = function () { reject(new Error('Gagal membaca file logo BUMDesa.')); };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+function applyThemeUi() {
+  const isDark = STATE.theme === 'dark';
+  document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+  const btn = document.getElementById('btnThemeToggle');
+  if (btn) {
+    btn.textContent = isDark ? '☀️ Terang' : '🌙 Gelap';
+    btn.title = isDark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap';
+  }
+}
+
+function toggleTheme() {
+  STATE.theme = STATE.theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('SILK_THEME', STATE.theme);
+  applyThemeUi();
+}
+</script>

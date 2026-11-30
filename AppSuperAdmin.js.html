@@ -1,0 +1,464 @@
+<script>
+async function initSuperAdminData(registry) {
+  renderRegistryTable(registry);
+  populateSaUserBumdes(registry);
+  if (!STATE.wilayahTree) {
+    const w = await callServer('getWilayahJambiCached', STATE.token);
+    STATE.wilayahTree = w.tree || {};
+    const kabSel = document.getElementById('regKab');
+    kabSel.innerHTML = Object.keys(STATE.wilayahTree).sort().map(function (k) {
+      return '<option value="' + esc(k) + '">' + esc(k.split('|')[1]) + '</option>';
+    }).join('');
+    onRegKabChange();
+  }
+  const uRes = await callServer('listUsersForScope', STATE.token);
+  renderUsersTable('tblUsersSa', uRes.items || []);
+}
+
+function onRegKabChange() {
+  const kab = document.getElementById('regKab').value;
+  const kecMap = (STATE.wilayahTree && STATE.wilayahTree[kab]) || {};
+  const kecSel = document.getElementById('regKec');
+  kecSel.innerHTML = Object.keys(kecMap).sort().map(function (k) {
+    return '<option value="' + esc(k) + '">' + esc(k.split('|')[1]) + '</option>';
+  }).join('');
+  onRegKecChange();
+}
+
+function onRegKecChange() {
+  const kab = document.getElementById('regKab').value;
+  const kec = document.getElementById('regKec').value;
+  const desas = (STATE.wilayahTree && STATE.wilayahTree[kab] && STATE.wilayahTree[kab][kec]) || [];
+  const dSel = document.getElementById('regDesa');
+  dSel.innerHTML = desas.map(function (d) {
+    return '<option value="' + esc(d.kode_desa) + '" data-nama="' + esc(d.nama_desa) + '">' + esc(d.kode_desa + ' — ' + d.nama_desa) + '</option>';
+  }).join('');
+  previewBumdesNameRule();
+}
+
+function previewBumdesNameRule() {
+  const sel = document.getElementById('regDesa');
+  const opt = sel.options[sel.selectedIndex];
+  const namaDesa = opt ? (opt.getAttribute('data-nama') || '') : '';
+  const jenis = document.getElementById('regJenis').value;
+  const nama = document.getElementById('regNama').value.trim();
+  const hint = document.getElementById('regNameHint');
+  if (jenis === 'BUMDES') {
+    const ok = /^BUM\s+Desa\s+/i.test(nama) && nama.toLowerCase().endsWith(namaDesa.toLowerCase());
+    hint.textContent = ok
+      ? 'Sesuai PP 11/2021 Pasal 12 ayat (1).'
+      : 'Wajib diawali "BUM Desa ..." dan diakhiri "' + namaDesa + '" (contoh: BUM Desa Sejahtera ' + namaDesa + ').';
+    hint.style.color = ok ? '#137333' : '#B45309';
+  } else {
+    const ok = /^BUM\s+Desa\s+Bersama\s+/i.test(nama);
+    hint.textContent = ok ? 'Sesuai PP 11/2021 Pasal 12 ayat (1).' : 'Wajib diawali "BUM Desa Bersama ...".';
+    hint.style.color = ok ? '#137333' : '#B45309';
+  }
+}
+
+async function handleRegisterBumdes(ev) {
+  ev.preventDefault();
+  showLoader('Membuat database 23 tab & folder bukti privat...');
+  try {
+    const res = await callServer('registerNewBumdes', STATE.token, {
+      kode_desa: document.getElementById('regDesa').value,
+      jenis_entitas: document.getElementById('regJenis').value,
+      nama_bumdes: document.getElementById('regNama').value,
+      tahun_buku: parseInt(document.getElementById('regTahun').value, 10),
+      alamat_kedudukan: document.getElementById('regAlamat').value,
+      no_perdes_pendirian: document.getElementById('regPerdes').value
+    });
+    showToast('BUMDesa berhasil dibuat (' + res.coa_aktif_count + ' akun COA aktif).');
+    document.getElementById('formRegBumdes').reset();
+    await bootAuthenticatedApp();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+function renderRegistryTable(list) {
+  STATE._registryCache = STATE._registryCache || {};
+  let html = '<thead><tr><th>ID</th><th>Kode Desa</th><th>Wilayah</th><th>Nama BUMDesa</th><th>Jenis</th><th>Tahun</th><th>Status</th><th>Aksi</th></tr></thead><tbody>';
+  if (!list || list.length === 0) html += '<tr><td colspan="8" style="text-align:center;color:#64748B;">Belum ada BUMDesa terdaftar.</td></tr>';
+  (list || []).forEach(function (r) {
+    STATE._registryCache[r.id_bumdes] = r;
+    html += '<tr><td>' + esc(r.id_bumdes) + '</td><td>' + esc(r.kode_desa) + '</td><td>' +
+      esc(r.nama_desa + ', Kec. ' + r.nama_kecamatan + ', ' + r.nama_kab_kota) + '</td><td><strong>' +
+      esc(r.nama_bumdes) + '</strong></td><td><span class="badge badge-blue">' + esc(r.jenis_entitas) +
+      '</span></td><td><strong>' + esc(r.tahun_buku_aktif) + '</strong></td><td><span class="badge badge-green">' + esc(r.status_aktif) + '</span></td>' +
+      '<td style="white-space:nowrap;"><button type="button" class="btn btn-outline btn-sm" onclick="openEditBumdesYearModal(\'' + esc(r.id_bumdes) + '\')">Ubah Tahun</button></td></tr>';
+  });
+  document.getElementById('tblRegistryBumdes').innerHTML = html + '</tbody>';
+}
+
+function openEditBumdesYearModal(idBumdes) {
+  const r = (STATE._registryCache && STATE._registryCache[idBumdes]) || {};
+  const curYr = parseInt(r.tahun_buku_aktif, 10) || 2026;
+  const html =
+    '<form onsubmit="handleSaveBumdesYear(event,\'' + esc(idBumdes) + '\')">' +
+      '<div class="alert-box alert-INFO">Ubah tahun buku awal untuk <strong>' + esc(r.nama_bumdes || idBumdes) + '</strong> (' + esc(r.nama_desa || '') + '). ' +
+      'Perubahan ini memperbarui <em>tb_registry_bumdes</em> dan rentang tahun buku pada <em>tb_kebijakan_bumdes</em> (01-01 s.d. 12-31).</div>' +
+      '<div class="form-group"><label>Tahun Buku Awal Baru (YYYY)</label>' +
+        '<input type="number" id="edBumdesYearInput" min="2015" max="2050" value="' + esc(curYr) + '" required></div>' +
+      '<button type="submit" class="btn btn-primary">Simpan Tahun Buku Awal</button>' +
+    '</form>';
+  openModal('Ubah Tahun Buku Awal BUMDesa', html);
+}
+
+async function handleSaveBumdesYear(ev, idBumdes) {
+  ev.preventDefault();
+  const yrVal = parseInt(document.getElementById('edBumdesYearInput').value, 10);
+  if (!yrVal || yrVal < 2015 || yrVal > 2050) {
+    return showToast('Masukkan tahun 4 digit yang valid (2015–2050).', 'warn');
+  }
+  showLoader('Memperbarui tahun buku awal BUMDesa...');
+  try {
+    await callServer('updateBumdesInitialYear', STATE.token, idBumdes, yrVal);
+    showToast('Tahun buku awal berhasil diubah menjadi ' + yrVal + '.');
+    closeModal();
+    await bootAuthenticatedApp();
+    const btns = document.querySelectorAll('#viewSuperAdmin .tab-bar .tab-btn');
+    if (btns[1]) switchSubTab('sa', 'list', btns[1]);
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+function populateSaUserBumdes(list) {
+  document.getElementById('saUserBumdes').innerHTML = list.map(function (r) {
+    return '<option value="' + esc(r.id_bumdes) + '|' + esc(r.kode_desa) + '">' + esc(r.nama_bumdes + ' (' + r.nama_kab_kota + ')') + '</option>';
+  }).join('');
+  if (list.length > 0) loadSaBumdesUnits();
+}
+
+async function handleCreateUser(ev, scope) {
+  ev.preventDefault();
+  showLoader('Membuat akun pengguna...');
+  try {
+    let payload = {};
+    if (scope === 'sa') {
+      const pair = document.getElementById('saUserBumdes').value.split('|');
+      const saRole = document.getElementById('saUserRole').value;
+      const saUnit = getSaUserUnitAccessValue(saRole);
+      if (saRole === 'PETUGAS_UNIT' && !saUnit) {
+        hideLoader();
+        return showToast('Centang minimal satu unit usaha (atau ALL) untuk PETUGAS_UNIT.', 'warn');
+      }
+      payload = {
+        id_bumdes: pair[0], kode_desa: pair[1],
+        role: saRole,
+        kode_unit_akses: saUnit,
+        nama_lengkap: document.getElementById('saUserNama').value,
+        username: document.getElementById('saUserUsername').value,
+        password: document.getElementById('saUserPass').value
+      };
+    } else {
+      const tnRole = document.getElementById('tnUserRole').value;
+      const tnUnitAccess = getTenantUserUnitAccessValue(tnRole);
+      if (tnRole === 'PETUGAS_UNIT' && !tnUnitAccess) {
+        hideLoader();
+        return showToast('Centang minimal satu unit usaha (atau centang ALL) untuk PETUGAS_UNIT.', 'warn');
+      }
+      payload = {
+        role: tnRole,
+        kode_unit_akses: tnUnitAccess,
+        nama_lengkap: document.getElementById('tnUserNama').value,
+        username: document.getElementById('tnUserUsername').value,
+        password: document.getElementById('tnUserPass').value
+      };
+    }
+    const confirmMsg =
+      'KONFIRMASI PEMBUATAN AKUN BARU\n' +
+      '(Username & password tidak dapat diedit setelah dibuat)\n\n' +
+      '• Nama Lengkap : ' + payload.nama_lengkap + '\n' +
+      '• Username     : ' + payload.username + '\n' +
+      '• Peran        : ' + payload.role + '\n' +
+      '• Unit Akses   : ' + payload.kode_unit_akses + '\n\n' +
+      'Lanjutkan membuat akun ini?';
+    if (!confirm(confirmMsg)) {
+      hideLoader();
+      return;
+    }
+    await callServer('createUserAccount', STATE.token, payload);
+    showToast('Akun pengguna baru berhasil dibuat.');
+    ev.target.reset();
+    if (scope === 'tn') onTenantUserRoleChange(); else onSaUserRoleChange();
+    const uRes = await callServer('listUsersForScope', STATE.token);
+    renderUsersTable(scope === 'sa' ? 'tblUsersSa' : 'tblUsersTenant', uRes.items || []);
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+function renderUsersTable(tableId, users) {
+  STATE._usersCache = STATE._usersCache || {};
+  let html = '<thead><tr><th>Username</th><th>Nama Lengkap</th><th>Peran</th><th>Unit Akses</th><th>Status</th><th>Login Terakhir</th><th>Aksi Aman</th></tr></thead><tbody>';
+  users.forEach(function (u) {
+    STATE._usersCache[u.user_id] = u;
+    const isActive = String(u.status_aktif).toUpperCase() === 'AKTIF';
+    const stBadge = isActive ? '<span class="badge badge-green">AKTIF</span>' : '<span class="badge badge-red">NONAKTIF</span>';
+    const nextSt = isActive ? 'NONAKTIF' : 'AKTIF';
+    const stBtnLabel = isActive ? 'Nonaktifkan' : 'Aktifkan';
+    const stBtnCls = isActive ? 'btn-danger' : 'btn-success';
+    html += '<tr><td><strong>' + esc(u.username) + '</strong></td>' +
+      '<td>' + esc(u.nama_lengkap) + '</td>' +
+      '<td><span class="badge badge-blue">' + esc(u.role) + '</span></td>' +
+      '<td>' + esc(u.kode_unit_akses) + '</td>' +
+      '<td>' + stBadge + '</td>' +
+      '<td>' + esc(u.last_login || '-') + '</td>' +
+      '<td style="white-space:nowrap;">' +
+        '<button type="button" class="btn btn-outline btn-sm" onclick="openEditUserScopeModal(\'' + esc(u.user_id) + '\',\'' + esc(tableId) + '\')">Ubah Peran/Unit</button> ' +
+        '<button type="button" class="btn btn-outline btn-sm" onclick="openResetUserPassModal(\'' + esc(u.user_id) + '\')">Reset Sandi</button> ' +
+        '<button type="button" class="btn ' + stBtnCls + ' btn-sm" onclick="handleToggleUserStatus(\'' + esc(u.user_id) + '\',\'' + nextSt + '\',\'' + esc(tableId) + '\')">' + stBtnLabel + '</button>' +
+      '</td></tr>';
+  });
+  document.getElementById(tableId).innerHTML = html + '</tbody>';
+}
+
+function openEditUserScopeModal(userId, tableId) {
+  const u = (STATE._usersCache && STATE._usersCache[userId]) || {};
+  const units = (STATE.bootstrap && STATE.bootstrap.units) || [];
+  const curUnits = String(u.kode_unit_akses || '').split(',').map(function (s) { return s.trim().toUpperCase(); });
+  const isAll = curUnits.indexOf('ALL') !== -1;
+
+  let unitChecks = '<label style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-weight:700;">' +
+    '<input type="checkbox" id="edUnitAll" value="ALL"' + (isAll ? ' checked' : '') + ' style="width:auto;"> ALL (Semua Unit Usaha)</label>';
+  if (units.length > 0) {
+    unitChecks += units.map(function (un) {
+      const checked = (!isAll && curUnits.indexOf(String(un.kode_unit).toUpperCase()) !== -1) ? ' checked' : '';
+      return '<label style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">' +
+        '<input type="checkbox" class="ed-unit-chk" value="' + esc(un.kode_unit) + '"' + checked + ' style="width:auto;">' +
+        '<span>' + esc(un.kode_unit + ' — ' + un.nama_unit) + '</span></label>';
+    }).join('');
+  } else {
+    unitChecks += '<div style="font-size:11.5px;color:#64748B;">Ketik kode unit jika perlu: <input type="text" id="edUnitManual" value="' + esc(u.kode_unit_akses || 'ALL') + '" style="margin-top:4px;"></div>';
+  }
+
+  const roles = ['BENDAHARA', 'SEKRETARIS', 'PENGAWAS', 'PENASIHAT', 'PETUGAS_UNIT'];
+  if (STATE.profile && STATE.profile.role === 'SUPER_ADMIN') roles.unshift('DIREKTUR');
+
+  const html =
+    '<form onsubmit=\"handleSaveUserScope(event,\'' + esc(userId) + '\',\'' + esc(tableId) + '\')\">' +
+      '<div class="alert-box alert-INFO">Username (<strong>' + esc(u.username || '') + '</strong>) dikunci demi keutuhan jejak audit. Anda dapat memperbaiki Nama, Peran, atau Unit Akses.</div>' +
+      '<div class="form-group"><label>Nama Lengkap</label><input type="text" id="edUserNama" value="' + esc(u.nama_lengkap || '') + '" required></div>' +
+      '<div class="form-group"><label>Peran</label><select id="edUserRole">' +
+        roles.map(function (r) { return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + r + '</option>'; }).join('') +
+      '</select></div>' +
+      '<div class="form-group"><label>Unit Usaha yang Diizinkan (Khusus PETUGAS_UNIT)</label>' +
+        '<div style="border:1px solid #CBD5E1;border-radius:6px;padding:8px;background:#F8FAFC;">' + unitChecks + '</div>' +
+      '</div>' +
+      '<button type="submit" class="btn btn-primary">Simpan Perubahan Peran &amp; Unit</button>' +
+    '</form>';
+  openModal('Perbaiki Peran / Unit Akses Akun', html);
+}
+
+async function handleSaveUserScope(ev, userId, tableId) {
+  ev.preventDefault();
+  const role = document.getElementById('edUserRole').value;
+  let unitVal = 'ALL';
+  if (role === 'PETUGAS_UNIT') {
+    const allEl = document.getElementById('edUnitAll');
+    const manEl = document.getElementById('edUnitManual');
+    if (manEl) {
+      unitVal = manEl.value;
+    } else if (allEl && allEl.checked) {
+      unitVal = 'ALL';
+    } else {
+      const picked = [];
+      document.querySelectorAll('.ed-unit-chk:checked').forEach(function (c) { picked.push(c.value); });
+      unitVal = picked.join(',');
+    }
+    if (!unitVal) return showToast('Centang minimal satu unit usaha atau ALL untuk PETUGAS_UNIT.', 'warn');
+  }
+
+  showLoader('Menyimpan perubahan akun...');
+  try {
+    await callServer('updateUserAccountScope', STATE.token, {
+      user_id: userId,
+      nama_lengkap: document.getElementById('edUserNama').value,
+      role: role,
+      kode_unit_akses: unitVal
+    });
+    showToast('Peran / unit akses berhasil diperbarui.');
+    closeModal();
+    const uRes = await callServer('listUsersForScope', STATE.token);
+    renderUsersTable(tableId, uRes.items || []);
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+function openResetUserPassModal(userId) {
+  const u = (STATE._usersCache && STATE._usersCache[userId]) || {};
+  const html =
+    '<form onsubmit=\"handleResetUserPass(event,\'' + esc(userId) + '\')\">' +
+      '<div class="alert-box alert-WARNING">Reset sandi untuk akun <strong>' + esc(u.username || '') + '</strong>. Pengguna akan diminta mengganti sandi saat login berikutnya.</div>' +
+      '<div class="form-group"><label>Password Sementara Baru (min 8 karakter, huruf + angka)</label><input type="password" id="rstPassInput" required></div>' +
+      '<button type="submit" class="btn btn-primary">Tetapkan Password Sementara</button>' +
+    '</form>';
+  openModal('Reset Password Pengguna', html);
+}
+
+async function handleResetUserPass(ev, userId) {
+  ev.preventDefault();
+  showLoader('Mereset password pengguna...');
+  try {
+    await callServer('resetUserPasswordByAdmin', STATE.token, userId, document.getElementById('rstPassInput').value);
+    showToast('Password sementara berhasil ditetapkan.');
+    closeModal();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleToggleUserStatus(userId, nextStatus, tableId) {
+  const u = (STATE._usersCache && STATE._usersCache[userId]) || {};
+  const label = nextStatus === 'NONAKTIF' ? 'menonaktifkan' : 'mengaktifkan kembali';
+  if (!confirm('Yakin ingin ' + label + ' akun "' + (u.username || userId) + '"? (Data akun tidak dihapus, hanya status aksesnya diubah).')) return;
+  showLoader('Memperbarui status akun...');
+  try {
+    await callServer('setUserAccountStatus', STATE.token, userId, nextStatus);
+    showToast('Status akun diperbarui menjadi ' + nextStatus + '.');
+    const uRes = await callServer('listUsersForScope', STATE.token);
+    renderUsersTable(tableId, uRes.items || []);
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function loadSaBumdesUnits() {
+  const raw = document.getElementById('saUserBumdes').value || '';
+  const idBumdes = raw.split('|')[0];
+  let units = [];
+  if (idBumdes) {
+    try {
+      const r = await callServer('getBumdesUnitsForAdmin', STATE.token, idBumdes);
+      units = r.units || [];
+    } catch (e) { units = []; }
+  }
+  const box = document.getElementById('saUserUnitBox');
+  if (!box) return;
+  let html = '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-bottom:4px;font-weight:700;">' +
+    '<input type="checkbox" id="saUnitAllChk" value="ALL" checked onchange="onSaUnitAllChange(this)" style="width:auto;"> ALL (Semua Unit)</label>';
+  if (units.length > 0) {
+    html += units.map(function (u) {
+      return '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-bottom:3px;">' +
+        '<input type="checkbox" class="sa-unit-chk" value="' + esc(u.kode_unit) + '" onchange="onSaSpecificUnitChange()" style="width:auto;">' +
+        '<span>' + esc(u.kode_unit + ' — ' + u.nama_unit) + '</span></label>';
+    }).join('');
+  }
+  box.innerHTML = html;
+  onSaUserRoleChange();
+}
+
+function onSaUnitAllChange(el) {
+  if (el.checked) document.querySelectorAll('.sa-unit-chk').forEach(function (c) { c.checked = false; });
+  updateSaUnitHint();
+}
+
+function onSaSpecificUnitChange() {
+  const any = Array.prototype.some.call(document.querySelectorAll('.sa-unit-chk'), function (c) { return c.checked; });
+  const allEl = document.getElementById('saUnitAllChk');
+  if (any && allEl) allEl.checked = false;
+  updateSaUnitHint();
+}
+
+function onSaUserRoleChange() {
+  const roleEl = document.getElementById('saUserRole');
+  const box = document.getElementById('saUserUnitBox');
+  if (!roleEl || !box) return;
+  const isPetugas = (roleEl.value === 'PETUGAS_UNIT');
+  box.style.opacity = isPetugas ? '1' : '0.6';
+  box.querySelectorAll('input[type="checkbox"]').forEach(function (c) {
+    c.disabled = !isPetugas;
+    if (!isPetugas) c.checked = (c.id === 'saUnitAllChk');
+  });
+  updateSaUnitHint();
+}
+
+function getSaUserUnitAccessValue(role) {
+  if (role !== 'PETUGAS_UNIT') return 'ALL';
+  const allEl = document.getElementById('saUnitAllChk');
+  if (allEl && allEl.checked) return 'ALL';
+  const picked = [];
+  document.querySelectorAll('.sa-unit-chk:checked').forEach(function (c) { picked.push(String(c.value).trim().toUpperCase()); });
+  return picked.join(',');
+}
+
+function updateSaUnitHint() {
+  const roleEl = document.getElementById('saUserRole');
+  const hint = document.getElementById('saUserUnitHint');
+  if (!roleEl || !hint) return;
+  if (roleEl.value !== 'PETUGAS_UNIT') {
+    hint.textContent = 'Otomatis ALL untuk peran selain PETUGAS_UNIT.';
+    return;
+  }
+  const v = getSaUserUnitAccessValue('PETUGAS_UNIT');
+  hint.textContent = v ? ('Akses terpilih: ' + v) : 'Centang unit yang terdaftar di BUMDesa tersebut atau ALL.';
+}
+
+async function loadSystemStorageConfig() {
+  const box = document.getElementById('saSystemStatusBox');
+  const trigBox = document.getElementById('saTriggerListBox');
+  if (!box) return;
+  box.textContent = 'Memuat konfigurasi Drive & Trigger...';
+  try {
+    const res = await callServer('getSystemStorageConfig', STATE.token);
+    box.className = 'alert-box alert-SUCCESS';
+    box.innerHTML =
+      '<strong>Root Folder Aktif:</strong> ' + esc(res.root_folder_name || '-') + ' (<code>' + esc(res.root_folder_id || '-') + '</code>)<br>' +
+      '<span style="font-size:11.5px;">Master DB ID: <code>' + esc(res.master_db_id || '-') + '</code> | ' +
+      'Folder DB: <code>' + esc(res.folder_db_id || '-') + '</code> | ' +
+      'Backup: <code>' + esc(res.folder_backup_id || '-') + '</code></span>';
+    if (trigBox) {
+      const trigs = res.triggers || [];
+      trigBox.innerHTML = trigs.length === 0
+        ? '<div class="alert-box alert-WARNING">Belum ada trigger otomatis aktif. Klik tombol "Pasang / Reset Trigger" di atas.</div>'
+        : '<div class="alert-box alert-INFO"><strong>Trigger Aktif (' + trigs.length + '):</strong> ' +
+            trigs.map(function (t) { return '<code>' + esc(t.handler) + '</code>'; }).join(', ') + '</div>';
+    }
+  } catch (err) {
+    box.className = 'alert-box alert-DANGER';
+    box.textContent = err.message;
+  }
+}
+
+async function handleUpdateRootFolder(ev) {
+  ev.preventDefault();
+  const folderInp = document.getElementById('saNewRootFolderInput').value;
+  if (!confirm('PERHATIAN: Mengubah ROOT_FOLDER_ID akan mengalihkan lokasi penyimpanan Drive utama aplikasi. Pastikan izin akses folder tujuan sudah benar. Lanjutkan?')) return;
+  showLoader('Memperbarui ROOT_FOLDER_ID di ScriptProperties...');
+  try {
+    const res = await callServer('updateRootFolderConfig', STATE.token, {
+      folder_input: folderInp,
+      ensure_subfolders: !!(document.getElementById('saEnsureSubfolders') && document.getElementById('saEnsureSubfolders').checked),
+      use_existing_master_in_folder: !!(document.getElementById('saUseExistingMaster') && document.getElementById('saUseExistingMaster').checked)
+    });
+    showToast(res.message || 'ROOT_FOLDER_ID diperbarui.');
+    ev.target.reset();
+    await loadSystemStorageConfig();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+async function handleInstallMaintenanceTriggers() {
+  showLoader('Memasang trigger pemeliharaan mingguan & akrual bulanan...');
+  try {
+    const res = await callServer('installMaintenanceTriggersAdmin', STATE.token);
+    showToast(res.message || 'Trigger berhasil dipasang.');
+    await loadSystemStorageConfig();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+/* ==================== TENANT DROPDOWNS & DASHBOARD ==================== */
+</script>

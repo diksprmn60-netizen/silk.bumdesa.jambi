@@ -1,0 +1,169 @@
+<script>
+/**
+ * ============================================================================
+ * SILK BUMDesa — Modul Bantuan Kontekstual, Panduan & Kamus Istilah (Help.js)
+ * Berjalan 100% di sisi browser (tanpa membebani kuota server Apps Script).
+ * ============================================================================
+ */
+
+const HELP_GLOSSARY = [
+  { term: 'AD / ART', full: 'Anggaran Dasar / Anggaran Rumah Tangga', cat: 'REGULASI', desc: 'Aturan main utama BUMDesa (AD disahkan lewat Musdes/Perdes; ART lewat Perkades) yang mengatur modal, jabatan pengurus, pembagian laba, dan tata kelola.' },
+  { term: 'Aging Piutang', full: 'Analisis Umur Piutang', cat: 'AKUNTANSI', desc: 'Pengelompokan tagihan/piutang yang belum dibayar berdasarkan lama tunggakan (Lancar, Kurang Lancar, Diragukan, Macet) untuk menghitung penyisihan piutang tak tertagih.' },
+  { term: 'AHU', full: 'Administrasi Hukum Umum (Kemenkumham)', cat: 'REGULASI', desc: 'Nomor sertifikat resmi Kemenkumham sebagai bukti sah bahwa BUMDesa telah berstatus Badan Hukum.' },
+  { term: 'Akrual (Basis Akrual)', full: 'Accrual Basis', cat: 'AKUNTANSI', desc: 'Aturan wajib Kepmendesa 136/2022: pendapatan dan beban dicatat saat kejadian/hak/kewajiban timbul, bukan hanya saat uang kas masuk atau keluar.' },
+  { term: 'Akumulasi Penyusutan', full: 'Accumulated Depreciation', cat: 'AKUNTANSI', desc: 'Total penyusutan aset tetap dari awal disusutkan (garis lurus tanpa nilai residu, mulai bulan berikutnya sejak tanggal perolehan/siap pakai).' },
+  { term: 'AoI', full: 'Area of Improvement', cat: 'TATA KELOLA', desc: 'Catatan celah pengendalian atau dokumen wajib yang belum ada, sedang disusun, hilang, atau kedaluwarsa beserta rencana tindak lanjut, PIC, dan target waktu.' },
+  { term: 'Audit Trail', full: 'Jejak Audit Append-Only', cat: 'AUDIT', desc: 'Catatan kronologis aktivitas penting pengguna dan sistem (login, posting jurnal, approval, koreksi, impor, backup/rollback, dan perubahan dokumen legal).' },
+  { term: 'Beban Operasional', full: 'Biaya Usaha & Administrasi Rutin (Golongan 6)', cat: 'AKUNTANSI', desc: 'Biaya rutin agar usaha dan kantor BUMDesa berjalan, seperti gaji/honor, listrik, ATK, BBM, pemeliharaan, dan penyusutan.' },
+  { term: 'Beban Non-Operasional', full: 'Beban Lain-lain & Pajak (Golongan 7.2 & 7.3)', cat: 'AKUNTANSI', desc: 'Biaya di luar kegiatan usaha utama atau insidental, seperti biaya administrasi bank, bunga pinjaman, pajak, atau rugi pelepasan aset.' },
+  { term: 'BPKP_DEV', full: 'Peran Pengembang / Pembina BPKP', cat: 'SISTEM', desc: 'Peran khusus pembina/pengembang yang dapat memilih Kabupaten/Kota dan Desa/BUMDesa serta mensimulasikan peran tinjauan melalui bilah konteks di topbar.' },
+  { term: 'CaLK', full: 'Catatan atas Laporan Keuangan', cat: 'LAPORAN', desc: 'Penjelasan naratif dan rincian kebijakan akuntansi, dasar penyusunan, KDP, dan aset ekstrakomptabel desa yang menyertai laporan keuangan utama.' },
+  { term: 'Collection Ratio', full: 'Rasio Penagihan Tagihan Rutin', cat: 'BILLING', desc: 'Persentase realisasi pembayaran tagihan PAM/WiFi dibanding total tagihan yang diterbitkan pada periode tertentu.' },
+  { term: 'Control Account', full: 'Akun Pengendali Buku Besar', cat: 'AKUNTANSI', desc: 'Akun di Buku Besar (seperti Piutang PAM 1.1.03.06 dan Piutang WiFi 1.1.03.07) yang saldonya direkonsiliasi terhadap rincian sub-ledger pelanggan.' },
+  { term: 'Deferral & Amortisasi', full: 'Penangguhan & Pengakuan Bertahap', cat: 'AKUNTANSI', desc: 'Pengakuan bertahap per bulan atas beban/pendapatan dibayar atau diterima di muka yang masa manfaatnya lebih dari 1 bulan.' },
+  { term: 'Double-Entry', full: 'Pencatatan Berpasangan (Debit = Kredit)', cat: 'AKUNTANSI', desc: 'Setiap transaksi minimal memengaruhi dua sisi dengan total Debit sama dengan total Kredit agar persamaan akuntansi selalu seimbang.' },
+  { term: 'Ekstrakomptabel Desa', full: 'Aset Desa Pinjam Pakai / Sewa', cat: 'ASET', desc: 'Aset milik Pemerintah Desa yang dipinjampakaikan atau disewakan ke BUMDesa; dicatat di daftar inventaris ekstrakomptabel di luar Neraca BUMDesa.' },
+  { term: 'Eliminasi RK', full: 'Eliminasi Rekening Koran Internal', cat: 'KONSOLIDASI', desc: 'Penghapusan saldo timbal balik antara RK Unit (1.1.99.xx) dan RK Kantor Pusat (3.8.01.01) saat menyusun laporan gabungan/konsolidasian.' },
+  { term: 'HPP', full: 'Harga Pokok Penjualan / Produksi (Golongan 5)', cat: 'AKUNTANSI', desc: 'Biaya pokok barang yang terjual (rata-rata bergerak pada usaha dagang, atau akumulasi bahan baku, tenaga kerja, dan overhead pada batch produksi).' },
+  { term: 'Jurnal Koreksi / Pembalik', full: 'Jurnal Pembalik (No Hard Delete)', cat: 'AUDIT', desc: 'Jurnal berlawanan untuk membalik/mengoreksi jurnal yang sudah POSTED tanpa menghapus data historis secara permanen.' },
+  { term: 'KDP', full: 'Konstruksi Dalam Pengerjaan (1.3.06.01)', cat: 'ASET', desc: 'Akumulasi biaya pembangunan gedung/fasilitas yang belum selesai/siap pakai, sebelum dikapitalisasi ke aset tetap setelah selesai.' },
+  { term: 'LKD', full: 'Lembaga Keuangan Desa / BUMDesma LKD', cat: 'SEKTOR', desc: 'Pengelolaan pinjaman eks-PNPM (SPP/UEP) atau unit jasa keuangan sesuai ketentuan yang berlaku dengan akun piutang 1.1.03.04 / 1.1.03.05.' },
+  { term: 'Mode Pemula', full: 'Antarmuka Sederhana & Panduan Kontekstual', cat: 'SISTEM', desc: 'Switch di topbar yang memperbesar ukuran huruf/kontrol dan menampilkan panduan langkah kerja serta contoh praktis sesuai halaman yang dibuka.' },
+  { term: 'Musdes', full: 'Musyawarah Desa', cat: 'TATA KELOLA', desc: 'Forum musyawarah tertinggi di desa untuk menetapkan/mengesahkan AD, RPKA, kerja sama/pinjaman sesuai batas, serta laporan pertanggungjawaban tahunan.' },
+  { term: 'NRW', full: 'Non-Revenue Water', cat: 'BILLING', desc: 'Selisih air terproduksi pada meter induk dibanding pemakaian tercatat pelanggan (hanya relevan untuk PAM 100% bermeter).' },
+  { term: 'Pendapatan Operasional', full: 'Pendapatan Usaha Utama (Golongan 4)', cat: 'AKUNTANSI', desc: 'Pendapatan dari kegiatan usaha utama BUMDesa seperti tagihan air PAM, iuran WiFi, penjualan barang dagang/produksi, atau jasa usaha.' },
+  { term: 'Pendapatan Non-Operasional', full: 'Pendapatan Lain-lain (Golongan 7.1)', cat: 'AKUNTANSI', desc: 'Pendapatan sampingan atau di luar usaha utama, seperti bunga/jasa giro bank atau keuntungan pelepasan aset.' },
+  { term: 'RK (Rekening Koran)', full: 'Hubungan Pendanaan Pusat & Unit', cat: 'KONSOLIDASI', desc: 'Akun penghubung antara Kantor Pusat (PST) dan Unit Usaha untuk memantau setoran maupun penyaluran dana internal.' },
+  { term: 'Rollback Snapshot', full: 'Pemulihan Data ke Titik Backup', cat: 'SISTEM', desc: 'Mengembalikan data tabel target ke kondisi snapshot yang tersimpan sebelum impor apabila terjadi kesalahan atau duplikasi data.' },
+  { term: 'Soft-Close', full: 'Penguncian Sementara Periode Bulanan', cat: 'PENGENDALIAN', desc: 'Pembatasan input transaksi pada bulan yang sudah direview agar mutasi bulan berjalan tidak berubah tanpa izin.' },
+  { term: 'WIP', full: 'Work in Process / Barang Dalam Proses', cat: 'MANUFAKTUR', desc: 'Akun 1.1.05.03 untuk menampung biaya bahan baku, tenaga kerja, dan overhead selama siklus produksi/budi daya berlangsung sebelum menjadi barang jadi.' }
+];
+
+const HELP_ROLES = [
+  ['BPKP_DEV', 'Tim Pengembang / Pembina', 'Lintas desa, pilih konteks Kab/Desa & simulasi peran, audit & uji coba', 'Akses dikontrol via sesi & audit trail'],
+  ['SUPER_ADMIN', 'Admin Portal Pembina', 'Registrasi BUMDesa baru, daftar registry, & pembuatan/pengelolaan akun', 'Tidak mengelola transaksi operasional harian desa'],
+  ['DIREKTUR', 'Direktur / Pelaksana Operasional', 'Persetujuan jurnal pending, kebijakan/profil, tutup buku tahunan, & telaah laporan', 'Menjaga pemisahan tugas & tata kelola'],
+  ['BENDAHARA', 'Bendahara BUMDesa', 'Saldo awal, transaksi kas/bank/utang/RK, dagang, akrual, & penyusunan laporan', 'Jurnal bernilai/ketentuan tertentu menunggu persetujuan Direktur'],
+  ['SEKRETARIS', 'Sekretaris BUMDesa', 'Profil dasar, SDM/pengurus, unit/mitra, publikasi 578/2026, & dokumen legal/AoI', 'Fokus administrasi & tata kelola'],
+  ['PENGAWAS', 'Pengawas BUMDesa', 'Membaca laporan keuangan, buku pembantu, audit trail, & memantau kepatuhan/AoI', 'Mode baca/telaah'],
+  ['PENASIHAT', 'Penasihat (Kepala Desa)', 'Menelaah kinerja usaha, laporan semesteran/tahunan, & kepatuhan tata kelola', 'Mode baca/telaah'],
+  ['PETUGAS_UNIT', 'Petugas Unit / Kolektor', 'Catat meter/tagihan, pembayaran pelanggan, stok/transaksi unit sesuai unit akses', 'Terbatas pada kode_unit_akses yang diizinkan']
+];
+
+const HELP_FAQ = [
+  ['Bagaimana membedakan Pendapatan/Beban Operasional vs Non-Operasional?', 'Usaha utama sehari-hari (iuran PAM/WiFi, jualan toko/LPG, hasil panen, gaji, listrik, ATK, pemeliharaan) masuk Operasional (4.x / 6.x). Sampingan/insidental di luar usaha utama (bunga/admin bank, pajak, untung/rugi aset bekas) masuk Non-Operasional (7.x).'],
+  ['Bagaimana cara mengunduh template dan mengimpor data Excel/CSV tanpa crash?', 'Buka menu "Import / Export Data", klik "Unduh Template Excel (.xlsx)" atau "Unduh Template CSV", isi data tanpa mengubah nama header kolom, pilih bagian data yang ingin diimpor, lalu klik "Upload & Import Data". Sistem membuat snapshot backup otomatis dan mendukung Rollback.'],
+  ['Bagaimana menginput rincian Aset Tetap jika total nilai aset sudah ada di Saldo Awal?', 'Pada menu "Import / Export Data" (atau saat menginput rincian aset yang saldonya sudah masuk di Saldo Awal), gunakan mode "Hanya Daftar Aset (Tanpa Jurnal)" agar nilai aset di Neraca tidak terhitung ganda (double-entry).'],
+  ['Bagaimana mencatat dokumen legal yang belum ada, sedang disusun, atau hilang?', 'Buka menu "Kepatuhan & AoI", pilih jenis dokumen dan statusnya (BELUM_ADA, SEDANG_DISUSUN, atau HILANG), isi PIC, target selesai, dan rencana tindak lanjut. Sistem otomatis memasukkannya ke Matriks AoI serta menjaga riwayat revisi/penggantian/pencabutan.'],
+  ['Bagaimana menampilkan Logo BUMDesa, timestamp, dan versi generator di laporan?', 'Unggah logo BUMDesa pada "Profil 5 Tab & Akun > 5. Publikasi (578/2026)" lalu simpan. Saat laporan ditampilkan atau di-export ke Word (.doc) / Cetak PDF, logo, waktu WIB, dan versi aplikasi otomatis disertakan.']
+];
+
+function openHelpModal(defaultTab) {
+  const activeTab = defaultTab || 'guide';
+  const html =
+    '<div class="tab-bar" style="margin-bottom:12px;">' +
+      '<button type="button" class="tab-btn ' + (activeTab === 'guide' ? 'active' : '') + '" id="htab-guide" onclick="switchHelpTab(\'guide\')">Panduan Cepat</button>' +
+      '<button type="button" class="tab-btn ' + (activeTab === 'glossary' ? 'active' : '') + '" id="htab-glossary" onclick="switchHelpTab(\'glossary\')">Kamus Istilah (' + HELP_GLOSSARY.length + ')</button>' +
+      '<button type="button" class="tab-btn ' + (activeTab === 'roles' ? 'active' : '') + '" id="htab-roles" onclick="switchHelpTab(\'roles\')">Hak Akses Peran</button>' +
+      '<button type="button" class="tab-btn ' + (activeTab === 'faq' ? 'active' : '') + '" id="htab-faq" onclick="switchHelpTab(\'faq\')">Tanya Jawab (FAQ)</button>' +
+    '</div>' +
+    '<div id="hpanel-guide"></div>' +
+    '<div id="hpanel-glossary" class="hidden"></div>' +
+    '<div id="hpanel-roles" class="hidden"></div>' +
+    '<div id="hpanel-faq" class="hidden"></div>';
+
+  openModal('Pusat Bantuan & Kamus Istilah — SILK BUMDesa', html);
+  renderHelpGuide();
+  renderHelpGlossary();
+  renderHelpRoles();
+  renderHelpFaq();
+  switchHelpTab(activeTab);
+}
+
+function switchHelpTab(tabKey) {
+  ['guide', 'glossary', 'roles', 'faq'].forEach(function (k) {
+    const btn = document.getElementById('htab-' + k);
+    const pnl = document.getElementById('hpanel-' + k);
+    if (btn) btn.classList.toggle('active', k === tabKey);
+    if (pnl) pnl.classList.toggle('hidden', k !== tabKey);
+  });
+}
+
+function renderHelpGuide() {
+  const el = document.getElementById('hpanel-guide');
+  if (!el) return;
+  el.innerHTML =
+    '<div class="alert-box alert-INFO">' +
+      '<strong>Alur Kerja Praktis BUMDesa:</strong><br>' +
+      '1. <strong>Profil &amp; Unit Usaha:</strong> Lengkapi identitas BUMDesa, pengurus/SDM, kebijakan akuntansi, dan unit usaha aktif.<br>' +
+      '2. <strong>Kepatuhan &amp; AoI:</strong> Catat dokumen legal/BA Musdes berversi serta tindak lanjut dokumen yang belum ada, sedang disusun, atau hilang.<br>' +
+      '3. <strong>Saldo Awal &amp; Impor Data:</strong> Isi saldo awal neraca atau gunakan <em>Import / Export Data</em> (dengan backup snapshot &amp; rollback).<br>' +
+      '4. <strong>Transaksi Harian &amp; Sektor:</strong> Catat penerimaan, beban, utang/piutang, mutasi kas/RK, dagang, PAM/WiFi, produksi, atau LKD.<br>' +
+      '5. <strong>Laporan &amp; Export:</strong> Tinjau 5 laporan keuangan, cetak PDF, atau export ke Word (.doc) lengkap dengan logo, timestamp, dan versi.' +
+    '</div>' +
+    '<div style="font-size:12px;color:var(--muted);">Pintasan keyboard: tekan <strong>F1</strong> untuk membuka bantuan ini, dan <strong>Esc</strong> untuk menutup jendela modal.</div>';
+}
+
+function renderHelpGlossary() {
+  const pnl = document.getElementById('hpanel-glossary');
+  if (!pnl) return;
+  pnl.innerHTML =
+    '<div class="form-group"><input type="text" id="helpGlossarySearch" placeholder="Cari istilah akuntansi, regulasi, atau fitur..." oninput="filterHelpGlossaryList()"></div>' +
+    '<div id="helpGlossaryList"></div>';
+  filterHelpGlossaryList();
+}
+
+function filterHelpGlossaryList() {
+  const q = String((document.getElementById('helpGlossarySearch') && document.getElementById('helpGlossarySearch').value) || '').toLowerCase().trim();
+  const listEl = document.getElementById('helpGlossaryList');
+  if (!listEl) return;
+  const rows = HELP_GLOSSARY.filter(function (item) {
+    if (!q) return true;
+    return (item.term + ' ' + item.full + ' ' + item.cat + ' ' + item.desc).toLowerCase().indexOf(q) !== -1;
+  });
+  if (rows.length === 0) {
+    listEl.innerHTML = '<div class="alert-box alert-INFO">Tidak ada istilah yang cocok dengan kata kunci tersebut.</div>';
+    return;
+  }
+  listEl.innerHTML = rows.map(function (it) {
+    return '<div class="card" style="padding:10px 12px;margin-bottom:8px;background:var(--bg);">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+        '<div><strong style="color:var(--navy);">' + esc(it.term) + '</strong> <span style="font-size:12px;color:var(--muted);">— ' + esc(it.full) + '</span></div>' +
+        '<span class="badge badge-blue">' + esc(it.cat) + '</span>' +
+      '</div>' +
+      '<div style="font-size:12.5px;margin-top:4px;">' + esc(it.desc) + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function renderHelpRoles() {
+  const pnl = document.getElementById('hpanel-roles');
+  if (!pnl) return;
+  let html = '<div class="table-wrap"><table><thead><tr><th>Peran</th><th>Jabatan / Fungsi</th><th>Cakupan Tugas &amp; Menu</th><th>Batasan</th></tr></thead><tbody>';
+  HELP_ROLES.forEach(function (r) {
+    html += '<tr><td><span class="badge badge-blue">' + esc(r[0]) + '</span></td><td><strong>' + esc(r[1]) + '</strong></td><td>' + esc(r[2]) + '</td><td>' + esc(r[3]) + '</td></tr>';
+  });
+  pnl.innerHTML = html + '</tbody></table></div>';
+}
+
+function renderHelpFaq() {
+  const pnl = document.getElementById('hpanel-faq');
+  if (!pnl) return;
+  pnl.innerHTML = HELP_FAQ.map(function (f) {
+    return '<div class="card" style="padding:11px 13px;margin-bottom:8px;background:var(--bg);">' +
+      '<div style="font-weight:700;color:var(--navy);font-size:13px;margin-bottom:4px;">' + esc(f[0]) + '</div>' +
+      '<div style="font-size:12.5px;">' + esc(f[1]) + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+window.addEventListener('keydown', function (ev) {
+  if (ev.key === 'F1') {
+    ev.preventDefault();
+    openHelpModal('guide');
+  } else if (ev.key === 'Escape') {
+    const bd = document.getElementById('modalBackdrop');
+    if (bd && bd.style.display === 'flex') closeModal();
+  }
+});
+</script>

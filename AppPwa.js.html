@@ -1,0 +1,491 @@
+<script>
+/**
+ * ============================================================================
+ * SILK BUMDesa — Modul PWA & Offline-First Lapangan (Pencatat & Penagih)
+ * ============================================================================
+ */
+
+const SILK_IDB_NAME = 'SILK_BUMDES_PWA_DB';
+const SILK_IDB_STORE = 'offline_files';
+const SILK_MEM_FILES = {};
+let DEFERRED_INSTALL_PROMPT = null;
+
+/* ==================== 1. MANIFEST DINAMIS & INSTALL PWA ==================== */
+
+function getPwaSvgIconUrl_() {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">' +
+    '<rect width="192" height="192" rx="38" fill="#1B365D"/>' +
+    '<rect x="18" y="18" width="156" height="156" rx="28" fill="none" stroke="#38BDF8" stroke-width="6"/>' +
+    '<text x="96" y="106" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="64" fill="#FFFFFF">SB</text>' +
+    '<text x="96" y="142" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="22" fill="#BAE6FD">BUMDesa</text>' +
+    '</svg>';
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+function initPwaManifestAndEvents_() {
+  const iconUrl = getPwaSvgIconUrl_();
+  const iconEl = document.getElementById('pwaAppIcon');
+  const appleIconEl = document.getElementById('pwaAppleIcon');
+  if (iconEl) iconEl.href = iconUrl;
+  if (appleIconEl) appleIconEl.href = iconUrl;
+
+  const manifestLink = document.getElementById('pwaManifestLink');
+  if (manifestLink && !manifestLink.getAttribute('href')) {
+    const manifestObj = {
+      name: 'SILK BUMDesa — Kasir & Penagihan Desa',
+      short_name: 'SILK BUMDesa',
+      description: 'Aplikasi pencatatan transaksi harian dan penagihan pelanggan BUMDesa (Offline-Ready).',
+      start_url: '.',
+      display: 'standalone',
+      background_color: '#F4F7FA',
+      theme_color: '#1B365D',
+      lang: 'id',
+      icons: [{ src: iconUrl, sizes: '192x192 512x512', type: 'image/svg+xml', purpose: 'any maskable' }]
+    };
+    manifestLink.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifestObj));
+  }
+}
+
+window.addEventListener('beforeinstallprompt', function (e) {
+  e.preventDefault();
+  DEFERRED_INSTALL_PROMPT = e;
+  const btn = document.getElementById('btnInstallPwa');
+  if (btn) {
+    btn.classList.remove('hidden');
+    btn.textContent = '📲 Pasang Aplikasi';
+  }
+});
+
+window.addEventListener('appinstalled', function () {
+  DEFERRED_INSTALL_PROMPT = null;
+  showToast('Aplikasi SILK BUMDesa berhasil dipasang di perangkat!');
+});
+
+async function openPwaInstallModal() {
+  if (DEFERRED_INSTALL_PROMPT) {
+    DEFERRED_INSTALL_PROMPT.prompt();
+    try {
+      const choice = await DEFERRED_INSTALL_PROMPT.userChoice;
+      if (choice && choice.outcome === 'accepted') {
+        DEFERRED_INSTALL_PROMPT = null;
+        return;
+      }
+    } catch (e) {}
+  }
+
+  const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || !!window.navigator.standalone;
+  const statusBanner = isStandalone
+    ? '<div class="alert-box alert-SUCCESS"><strong>Sudah Berjalan Sebagai Aplikasi!</strong> Saat ini SILK BUMDesa aktif dalam tampilan layar penuh (Standalone PWA).</div>'
+    : '<div class="alert-box alert-INFO"><strong>Gunakan Seperti Aplikasi HP (Tanpa Play Store):</strong> Simpan pintasan SILK BUMDesa ke layar utama HP agar petugas catat kas &amp; penagih lapangan bisa membukanya dalam 1 ketukan.</div>';
+
+  const html =
+    statusBanner +
+    '<div class="grid-2" style="margin-bottom:12px;">' +
+      '<div class="card" style="margin:0;padding:12px;background:var(--bg);">' +
+        '<div style="font-weight:700;color:var(--navy);margin-bottom:6px;">🤖 Android (Chrome / Edge)</div>' +
+        '<div style="font-size:12.5px;line-height:1.55;">' +
+          '1. Ketuk ikon titik tiga (<strong>⋮</strong>) di pojok kanan atas browser.<br>' +
+          '2. Pilih <strong>Tambahkan ke layar utama</strong> / <strong>Install App</strong>.<br>' +
+          '3. Ketuk <strong>Tambahkan</strong> — ikon akan muncul di menu HP.' +
+        '</div>' +
+      '</div>' +
+      '<div class="card" style="margin:0;padding:12px;background:var(--bg);">' +
+        '<div style="font-weight:700;color:var(--navy);margin-bottom:6px;">🍎 iPhone / iPad (Safari)</div>' +
+        '<div style="font-size:12.5px;line-height:1.55;">' +
+          '1. Ketuk ikon <strong>Bagikan (Share ⬆️)</strong> di bar bawah Safari.<br>' +
+          '2. Gulir dan pilih <strong>Tambahkan ke Layar Utama (Add to Home Screen)</strong>.<br>' +
+          '3. Ketuk <strong>Tambah</strong> di pojok kanan atas.' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="alert-box alert-WARNING" style="font-size:12px;margin-bottom:12px;">' +
+      '<strong>Catatan Mode Offline Lapangan (Google Apps Script):</strong><br>' +
+      '• Saat di lapangan dengan sinyal lemah, biarkan tab/aplikasi tetap terbuka — seluruh catatan kas, jual barang, catat meter, &amp; penagihan warga tetap tersimpan aman di memori HP.<br>' +
+      '• Jika butuh pembukaan awal (<em>cold start</em>) saat benar-benar 0 sinyal dengan tombol install native Android WebAPK, unggah folder <code>pwa-shell/</code> ke hosting statis gratis (Cloudflare Pages / GitHub Pages / Firebase Hosting).' +
+    '</div>' +
+    '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+      '<button type="button" class="btn btn-outline" onclick="openOfflineQueueModal()">Lihat Antrean Offline Saat Ini</button>' +
+      '<button type="button" class="btn btn-primary" onclick="closeModal()">Tutup</button>' +
+    '</div>';
+  openModal('Pasang SILK BUMDesa di HP (PWA)', html);
+}
+
+/* ==================== 2. PENYIMPANAN LAMPIRAN OFFLINE (INDEXEDDB) ==================== */
+
+function openOfflineIdb_() {
+  return new Promise(function (resolve, reject) {
+    if (typeof indexedDB === 'undefined') return resolve(null);
+    try {
+      const req = indexedDB.open(SILK_IDB_NAME, 1);
+      req.onupgradeneeded = function (ev) {
+        const db = ev.target.result;
+        if (!db.objectStoreNames.contains(SILK_IDB_STORE)) {
+          db.createObjectStore(SILK_IDB_STORE, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { resolve(null); };
+    } catch (e) { resolve(null); }
+  });
+}
+
+async function putOfflineBlob_(blobObj) {
+  const id = 'OFLF-' + Date.now() + '-' + Math.random().toString(36).substring(2, 8);
+  const rec = Object.assign({ id: id }, blobObj);
+  SILK_MEM_FILES[id] = rec;
+  const db = await openOfflineIdb_();
+  if (!db) return id;
+  return new Promise(function (resolve) {
+    try {
+      const tx = db.transaction(SILK_IDB_STORE, 'readwrite');
+      tx.objectStore(SILK_IDB_STORE).put(rec);
+      tx.oncomplete = function () { resolve(id); };
+      tx.onerror = function () { resolve(id); };
+    } catch (e) { resolve(id); }
+  });
+}
+
+async function getOfflineBlob_(id) {
+  if (!id) return null;
+  if (SILK_MEM_FILES[id]) return SILK_MEM_FILES[id];
+  const db = await openOfflineIdb_();
+  if (!db) return null;
+  return new Promise(function (resolve) {
+    try {
+      const tx = db.transaction(SILK_IDB_STORE, 'readonly');
+      const req = tx.objectStore(SILK_IDB_STORE).get(id);
+      req.onsuccess = function () { resolve(req.result || null); };
+      req.onerror = function () { resolve(null); };
+    } catch (e) { resolve(null); }
+  });
+}
+
+async function deleteOfflineBlob_(id) {
+  if (!id) return;
+  delete SILK_MEM_FILES[id];
+  const db = await openOfflineIdb_();
+  if (!db) return;
+  return new Promise(function (resolve) {
+    try {
+      const tx = db.transaction(SILK_IDB_STORE, 'readwrite');
+      tx.objectStore(SILK_IDB_STORE).delete(id);
+      tx.oncomplete = function () { resolve(); };
+      tx.onerror = function () { resolve(); };
+    } catch (e) { resolve(); }
+  });
+}
+
+function prepareUploadPayload_(fileInputId, noBuktiHint, subFolderOpt) {
+  const input = document.getElementById(fileInputId);
+  if (!input || !input.files || input.files.length === 0) return Promise.resolve(null);
+  const file = input.files[0];
+
+  return new Promise(function (resolve, reject) {
+    if (file.type === 'application/pdf') {
+      if (file.size > 5 * 1024 * 1024) {
+        return reject(new Error('Ukuran file PDF maksimal 5 MB.'));
+      }
+      const reader = new FileReader();
+      reader.onload = function () {
+        resolve({
+          dataUrl: reader.result,
+          fileName: file.name,
+          mimeType: 'application/pdf',
+          noBuktiHint: noBuktiHint || 'DOC',
+          subFolderOpt: subFolderOpt || ''
+        });
+      };
+      reader.onerror = function () { reject(new Error('Gagal membaca file PDF.')); };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function (ev) {
+      const img = new Image();
+      img.onload = function () {
+        const maxW = 1000;
+        let w = img.width, h = img.height;
+        if (w > maxW) { h = Math.round(h * (maxW / w)); w = maxW; }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve({
+          dataUrl: canvas.toDataURL('image/jpeg', 0.72),
+          fileName: file.name,
+          mimeType: 'image/jpeg',
+          noBuktiHint: noBuktiHint || 'IMG',
+          subFolderOpt: subFolderOpt || ''
+        });
+      };
+      img.onerror = function () { reject(new Error('Gagal membaca file gambar.')); };
+      img.src = ev.target.result;
+    };
+    reader.onerror = function () { reject(new Error('Gagal membaca file foto.')); };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ==================== 3. ANTREAN OFFLINE UNIFIED (TRANSAKSI + PENAGIH) ==================== */
+
+function getOfflineQueueList_() {
+  try {
+    return JSON.parse(localStorage.getItem(getOfflineKey()) || '[]');
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveOfflineQueueList_(list) {
+  localStorage.setItem(getOfflineKey(), JSON.stringify(list || []));
+  updateOfflineBadge();
+}
+
+function isNetworkFailure_(err) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  const msg = String((err && (err.rawMessage || err.message)) || err || '').toLowerCase();
+  return msg.indexOf('network') !== -1 ||
+    msg.indexOf('failed to fetch') !== -1 ||
+    msg.indexOf('offline') !== -1 ||
+    msg.indexOf('connection') !== -1 ||
+    msg.indexOf('timeout') !== -1 ||
+    msg.indexOf('script error') !== -1;
+}
+
+function updateNetworkStatusUi() {
+  const isOnline = (typeof navigator === 'undefined') ? true : (navigator.onLine !== false);
+  const pill = document.getElementById('netStatusPill');
+  if (pill) {
+    pill.textContent = isOnline ? '🟢 Online' : '🔴 Offline (Simpan Lokal)';
+    pill.className = 'badge ' + (isOnline ? 'badge-green' : 'badge-red');
+    pill.title = isOnline ? 'Perangkat terhubung ke server' : 'Tidak ada internet — catatan disimpan otomatis ke antrean HP';
+  }
+  const qLen = getOfflineQueueList_().length;
+  const mobBadge = document.getElementById('mobQueueBadge');
+  if (mobBadge) {
+    mobBadge.textContent = qLen > 0 ? String(qLen) : (isOnline ? '✓' : '!');
+    mobBadge.className = 'mob-nav-badge ' + (qLen > 0 ? 'warn' : (isOnline ? 'ok' : 'off'));
+  }
+}
+
+async function submitWithOfflineQueue_(fnName, payload, opts) {
+  const o = opts || {};
+  const label = o.label || fnName;
+  const fileInputId = o.fileInputId || '';
+  const noBuktiHint = o.noBuktiHint || 'DOC';
+  const subFolderOpt = o.subFolderOpt || '';
+
+  let preparedFile = null;
+  if (fileInputId) {
+    preparedFile = await prepareUploadPayload_(fileInputId, noBuktiHint, subFolderOpt);
+  }
+
+  const queueNow = async function () {
+    let offlineFileId = '';
+    if (preparedFile) {
+      offlineFileId = await putOfflineBlob_(preparedFile);
+    }
+    const q = getOfflineQueueList_();
+    q.push({
+      queue_id: 'Q-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+      fnName: fnName,
+      payload: payload,
+      label: label,
+      file_ref_id: offlineFileId,
+      saved_at: new Date().toISOString()
+    });
+    saveOfflineQueueList_(q);
+    return { ok: true, offline_queued: true, no_bukti: 'ANTREAN-OFFLINE', queue_count: q.length };
+  };
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return await queueNow();
+  }
+
+  try {
+    if (preparedFile) {
+      const upRes = await callServer(
+        'uploadPrivateEvidence',
+        STATE.token,
+        preparedFile.dataUrl,
+        preparedFile.fileName,
+        preparedFile.mimeType,
+        preparedFile.noBuktiHint,
+        preparedFile.subFolderOpt
+      );
+      payload.url_bukti_dukung = upRes.file_id;
+    }
+    return await callServer(fnName, STATE.token, payload);
+  } catch (err) {
+    if (isNetworkFailure_(err)) {
+      return await queueNow();
+    }
+    throw err;
+  }
+}
+
+async function openOfflineQueueModal() {
+  const q = getOfflineQueueList_();
+  const isOnline = (typeof navigator === 'undefined') ? true : (navigator.onLine !== false);
+  let body =
+    '<div class="alert-box ' + (isOnline ? 'alert-INFO' : 'alert-WARNING') + '" style="margin-bottom:10px;">' +
+      'Status Koneksi: <strong>' + (isOnline ? '🟢 Terhubung ke Internet' : '🔴 Offline (Belum Ada Sinyal)') + '</strong><br>' +
+      '<span style="font-size:12px;">Catatan yang disimpan saat offline tetap aman di perangkat ini dan tidak akan ganda karena dilengkapi ID unik.</span>' +
+    '</div>';
+
+  if (q.length === 0) {
+    body +=
+      '<div class="silk-empty-state">' +
+        '<div class="silk-empty-title">Tidak Ada Antrean Offline</div>' +
+        '<div class="silk-empty-desc">Semua catatan transaksi dan penagihan lapangan Anda sudah terkirim ke server.</div>' +
+      '</div>';
+  } else {
+    body += '<div class="table-wrap"><table><thead><tr><th>Waktu Simpan</th><th>Catatan Aksi</th><th>Lampiran</th><th>Aksi</th></tr></thead><tbody>';
+    q.forEach(function (item, idx) {
+      const dtDisp = item.saved_at ? String(item.saved_at).replace('T', ' ').substring(0, 16) : '-';
+      const hasFile = item.file_ref_id ? '<span class="badge badge-blue">📎 Foto/PDF</span>' : '-';
+      body += '<tr><td style="font-size:11.5px;">' + esc(dtDisp) + '</td><td><strong>' + esc(item.label || item.fnName) +
+        '</strong></td><td>' + hasFile + '</td><td><button type="button" class="btn btn-outline btn-sm" onclick="removeOfflineQueueItem(' + idx + ')">Hapus</button></td></tr>';
+    });
+    body += '</tbody></table></div>';
+  }
+
+  body +=
+    '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;">' +
+      '<button type="button" class="btn btn-outline" onclick="closeModal()">Tutup</button>' +
+      (q.length > 0 ? '<button type="button" class="btn btn-success" onclick="closeModal(); syncOfflineQueue();">🔄 Sinkronkan Sekarang (' + q.length + ')</button>' : '') +
+    '</div>';
+  openModal('Pusat Antrean Offline & Sinkronisasi', body);
+}
+
+async function removeOfflineQueueItem(idx) {
+  const q = getOfflineQueueList_();
+  if (idx < 0 || idx >= q.length) return;
+  const removed = q.splice(idx, 1)[0];
+  if (removed && removed.file_ref_id) {
+    await deleteOfflineBlob_(removed.file_ref_id);
+  }
+  saveOfflineQueueList_(q);
+  openOfflineQueueModal();
+}
+
+/* ==================== 4. CACHE TAGIHAN & KUITANSI WA OFFLINE PENAGIH ==================== */
+
+function getBillingCacheKey_(unit, periode) {
+  const idB = (STATE.profile && STATE.profile.id_bumdes) || 'DEFAULT';
+  return 'SILK_CACHE_BILL_' + idB + '_' + String(unit || 'ALL') + '_' + String(periode || '');
+}
+
+function cacheBillingSnapshot_(unit, periode, ws, meterRes) {
+  try {
+    localStorage.setItem(getBillingCacheKey_(unit, periode), JSON.stringify({
+      saved_at: new Date().toISOString(),
+      ws: ws,
+      meter_items: (meterRes && meterRes.items) || []
+    }));
+  } catch (e) {}
+}
+
+function loadBillingSnapshot_(unit, periode) {
+  try {
+    const raw = localStorage.getItem(getBillingCacheKey_(unit, periode));
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function getLocallyPaidTagihanMap_() {
+  const m = {};
+  getOfflineQueueList_().forEach(function (item) {
+    if (item && item.fnName === 'submitPembayaranPelanggan' && item.payload && item.payload.id_tagihan) {
+      m[String(item.payload.id_tagihan)] = true;
+    }
+  });
+  return m;
+}
+
+function buildOfflineWaReceipt_(idTagihan, nominalBayar, metodeBayar) {
+  const ws = STATE.billingData || {};
+  const tag = (ws.tagihans_belum_lunas || []).find(function (t) { return String(t.id_tagihan) === String(idTagihan); }) || {};
+  const pel = (ws.pelanggans || []).find(function (p) { return String(p.id_pelanggan) === String(tag.id_pelanggan); }) || {};
+  const bumdesName = (STATE.profile && STATE.profile.nama_bumdes) || 'BUM Desa';
+  const noWa = String(pel.no_wa || '').replace(/[^0-9]/g, '');
+  let waPhone = '';
+  if (noWa) {
+    waPhone = noWa.indexOf('0') === 0 ? ('62' + noWa.substring(1)) : (noWa.indexOf('62') === 0 ? noWa : ('62' + noWa));
+  }
+
+  const txt =
+    '*KUITANSI PEMBAYARAN (SEMENTARA - OFFLINE)*\n' +
+    bumdesName + '\n' +
+    '-----------------------------\n' +
+    'Pelanggan : ' + (tag.nama_pelanggan || '-') + ' (' + (tag.no_sambungan || '-') + ')\n' +
+    'Periode   : ' + (tag.periode_tagih || '-') + '\n' +
+    'Tanggal   : ' + todayIso() + '\n' +
+    'Metode    : ' + (metodeBayar || 'KOLEKTOR') + '\n' +
+    'Dibayar   : ' + fmtRp(nominalBayar) + '\n' +
+    'Status    : LUNAS (Menunggu sinkronisasi sinyal)\n' +
+    'Terima kasih atas pembayaran tepat waktu.';
+
+  const url = waPhone ? ('https://wa.me/' + waPhone + '?text=' + encodeURIComponent(txt)) : '';
+  return { text: txt, url: url };
+}
+
+/* ==================== 5. BOTTOM NAV MOBILE & AUTO-SYNC ==================== */
+
+function updateMobileBottomNav_() {
+  const nav = document.getElementById('mobileBottomNav');
+  if (!nav) return;
+  const isTenantVisible = document.getElementById('viewTenant') && !document.getElementById('viewTenant').classList.contains('hidden');
+  if (!isTenantVisible) {
+    nav.classList.add('hidden');
+    return;
+  }
+  nav.classList.remove('hidden');
+
+  const effRole = typeof getEffectiveRole_ === 'function' ? getEffectiveRole_() : ((STATE.profile && STATE.profile.role) || '');
+  const isReadOnly = (effRole === 'PENGAWAS' || effRole === 'PENASIHAT');
+  const ff = (STATE.bootstrap && STATE.bootstrap.feature_flags) || {};
+  const cur = STATE.currentPage || 'dashboard';
+
+  let midBtn = '<button type="button" class="mob-nav-btn ' + (cur === 'riwayat' ? 'active' : '') + '" onclick="navigateTenant(\'riwayat\')"><span>🧾</span><span>Riwayat</span></button>';
+  if (!isReadOnly && ff.jasa_pelanggan) {
+    midBtn = '<button type="button" class="mob-nav-btn ' + (cur === 'billing' ? 'active' : '') + '" onclick="navigateTenant(\'billing\')"><span>💧</span><span>Tagih Warga</span></button>';
+  } else if (!isReadOnly && (ff.dagang || ff.manufaktur)) {
+    midBtn = '<button type="button" class="mob-nav-btn ' + (cur === 'dagang' ? 'active' : '') + '" onclick="navigateTenant(\'dagang\')"><span>🛒</span><span>Dagang</span></button>';
+  }
+
+  const leftActBtn = isReadOnly
+    ? '<button type="button" class="mob-nav-btn ' + (cur === 'laporan' ? 'active' : '') + '" onclick="navigateTenant(\'laporan\')"><span>📊</span><span>Laporan</span></button>'
+    : '<button type="button" class="mob-nav-btn ' + (cur === 'transaksi' ? 'active' : '') + '" onclick="openQuickTx(\'terima\')"><span>💰</span><span>Catat Kas</span></button>';
+
+  nav.innerHTML =
+    '<button type="button" class="mob-nav-btn ' + (cur === 'dashboard' ? 'active' : '') + '" onclick="navigateTenant(\'dashboard\')"><span>🏠</span><span>Beranda</span></button>' +
+    leftActBtn +
+    midBtn +
+    '<button type="button" class="mob-nav-btn" onclick="openOfflineQueueModal()"><span>📶</span><span>Antrean</span><span id="mobQueueBadge" class="mob-nav-badge ok">✓</span></button>';
+
+  updateNetworkStatusUi();
+}
+
+window.addEventListener('online', function () {
+  updateNetworkStatusUi();
+  const q = getOfflineQueueList_();
+  if (q.length > 0 && STATE.token) {
+    showToast('Sinyal kembali! Memulai sinkronisasi ' + q.length + ' antrean offline...', 'ok');
+    if (typeof syncOfflineQueue === 'function') syncOfflineQueue();
+  } else {
+    showToast('Koneksi internet tersambung kembali.');
+  }
+});
+
+window.addEventListener('offline', function () {
+  updateNetworkStatusUi();
+  showToast('Koneksi terputus — masuk Mode Offline (data aman disimpan di HP).', 'warn');
+});
+
+initPwaManifestAndEvents_();
+</script>

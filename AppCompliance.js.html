@@ -1,0 +1,266 @@
+<script>
+STATE.complianceData = null;
+
+async function loadComplianceWorkspace() {
+  showLoader('Memuat Kepatuhan Dokumen & Area of Improvement (AoI)...');
+  try {
+    const res = await callServer('getComplianceDashboardData', STATE.token);
+    STATE.complianceData = res;
+    populateComplianceDocSelect_(res.catalog || []);
+    renderComplianceKpis_(res.summary || {});
+    renderComplianceAoiTable_(res.aoi_list || []);
+    renderComplianceRepoTable_(res.documents || []);
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+function populateComplianceDocSelect_(catalog) {
+  const sel = document.getElementById('cmpJenisDok');
+  if (!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = (catalog || []).map(function (c) {
+    return '<option value="' + esc(c.kode) + '">' + esc('[' + c.kategori + '] ' + c.nama) + '</option>';
+  }).join('');
+  if (cur) sel.value = cur;
+  onComplianceStatusChange();
+}
+
+function onComplianceStatusChange() {
+  const st = (document.getElementById('cmpStatusDok') && document.getElementById('cmpStatusDok').value) || 'BERLAKU';
+  const isActive = (st === 'BERLAKU');
+  toggleEl('cmpAoiActionPanel', !isActive);
+  const fileLbl = document.getElementById('cmpFileLabel');
+  if (fileLbl) {
+    fileLbl.textContent = isActive
+      ? 'Unggah File Dokumen Resmi (PDF/JPG/PNG, maks 5 MB — WAJIB)'
+      : 'Unggah Draf / BA Kehilangan (Opsional, maks 5 MB)';
+  }
+}
+
+function renderComplianceKpis_(s) {
+  const el = document.getElementById('cmpKpis');
+  if (!el) return;
+  el.innerHTML =
+    '<div class="kpi-fin-card kpi-blue"><div class="kpi-label">Skor Kepatuhan Dokumen</div><div class="kpi-value">' + esc(s.skor_kepatuhan_persen || 0) + '%</div><div class="kpi-fin-sub">' + esc(s.count_berlaku || 0) + ' dari ' + esc(s.total_wajib || 14) + ' dokumen wajib berlaku</div></div>' +
+    '<div class="kpi-fin-card kpi-green"><div class="kpi-label">Dokumen Berlaku</div><div class="kpi-value">' + esc(s.count_berlaku || 0) + '</div><div class="kpi-fin-sub">Lengkap &amp; terarsip aman</div></div>' +
+    '<div class="kpi-fin-card kpi-teal"><div class="kpi-label">Sedang Disusun</div><div class="kpi-value">' + esc(s.count_disusun || 0) + '</div><div class="kpi-fin-sub">Dalam progres penyelesaian</div></div>' +
+    '<div class="kpi-fin-card kpi-red"><div class="kpi-label">Belum Ada / Hilang (AoI)</div><div class="kpi-value">' + esc((s.count_belum_ada || 0) + (s.count_hilang || 0)) + '</div><div class="kpi-fin-sub">Total AoI aktif: <strong>' + esc(s.aoi_count || 0) + '</strong></div></div>';
+}
+
+function renderComplianceAoiTable_(aoiList) {
+  const tbl = document.getElementById('tblComplianceAoi');
+  if (!tbl) return;
+  let html = '<thead><tr><th>Prioritas</th><th>Dokumen Wajib &amp; Regulasi</th><th>Status</th><th>Catatan Celah Pengendalian</th><th>Rekomendasi Tindak Lanjut</th><th>PIC &amp; Target</th><th>Aksi</th></tr></thead><tbody>';
+  if (!aoiList || aoiList.length === 0) {
+    html += '<tr><td colspan="7" style="text-align:center;color:var(--green);font-weight:700;">Seluruh 14 dokumen tata kelola wajib telah BERLAKU dan patuh regulasi!</td></tr>';
+  } else {
+    aoiList.forEach(function (a) {
+      const pCls = a.prioritas_aoi === 'TINGGI' ? 'badge-red' : 'badge-amber';
+      html += '<tr>' +
+        '<td><span class="badge ' + pCls + '">' + esc(a.prioritas_aoi) + '</span></td>' +
+        '<td><strong>' + esc(a.nama) + '</strong><div style="font-size:11px;color:var(--muted);">' + esc(a.regulasi + ' • Pengesah: ' + a.pengesah_wajib) + '</div></td>' +
+        '<td><span class="badge badge-blue">' + esc(a.status_terkini) + '</span></td>' +
+        '<td>' + esc(a.catatan_aoi) + '</td>' +
+        '<td>' + esc(a.rekomendasi) + '</td>' +
+        '<td>' + esc(a.penanggung_jawab || '-') + (a.target_selesai ? ('<br><small>Target: ' + esc(a.target_selesai) + '</small>') : '') + '</td>' +
+        '<td><button type="button" class="btn btn-primary btn-sm" onclick="prefillComplianceForm(\'' + esc(a.kode) + '\',\'REVISI\')">Tindak Lanjut</button></td>' +
+      '</tr>';
+    });
+  }
+  tbl.innerHTML = html + '</tbody>';
+}
+
+function renderComplianceRepoTable_(docs) {
+  const tbl = document.getElementById('tblComplianceRepo');
+  if (!tbl) return;
+  const filterMode = (document.getElementById('cmpRepoFilter') && document.getElementById('cmpRepoFilter').value) || 'AKTIF';
+  const list = (docs || []).filter(function (d) {
+    const st = String(d.status_dokumen || '').toUpperCase();
+    if (filterMode === 'AKTIF') return ['BERLAKU', 'SEDANG_DISUSUN', 'BELUM_ADA', 'HILANG'].indexOf(st) !== -1;
+    return true;
+  });
+
+  let html = '<thead><tr><th>Jenis Dokumen</th><th>Versi</th><th>Nomor &amp; Tgl</th><th>Pengesah</th><th>Status</th><th>Aksi &amp; Histori</th></tr></thead><tbody>';
+  if (list.length === 0) {
+    html += '<tr><td colspan="6" style="text-align:center;color:var(--muted);">Belum ada arsip dokumen yang tercatat.</td></tr>';
+  } else {
+    list.forEach(function (d) {
+      const st = String(d.status_dokumen || '').toUpperCase();
+      const bCls = st === 'BERLAKU' ? 'badge-green' : (st === 'SEDANG_DISUSUN' ? 'badge-amber' : (st === 'DIREVISI' || st === 'DIGANTI' ? 'badge-blue' : 'badge-red'));
+      let acts = '';
+      if (d.file_id_drive) {
+        acts += '<button type="button" class="btn btn-outline btn-sm" onclick="previewPrivateEvidence(\'' + esc(d.file_id_drive) + '\')">Lihat File</button> ';
+      }
+      acts += '<button type="button" class="btn btn-outline btn-sm" onclick="openDocHistoryModal(\'' + esc(d.jenis_dokumen) + '\')">Histori</button> ';
+      if (st === 'BERLAKU' || st === 'SEDANG_DISUSUN') {
+        acts += '<button type="button" class="btn btn-primary btn-sm" onclick="prefillComplianceForm(\'' + esc(d.jenis_dokumen) + '\',\'REVISI\')">Revisi/Ganti</button> ';
+      }
+      if (st === 'BERLAKU') {
+        acts += '<button type="button" class="btn btn-danger btn-sm" onclick="handleCabutDokumen(\'' + esc(d.id_dokumen) + '\',\'' + esc(d.jenis_dokumen) + '\')">Cabut</button>';
+      }
+      html += '<tr>' +
+        '<td><strong>' + esc(d.jenis_dokumen) + '</strong><div style="font-size:11px;color:var(--muted);">' + esc(d.perihal_ringkas || '-') + '</div></td>' +
+        '<td>v' + esc(d.versi_ke || 1) + '</td>' +
+        '<td>' + esc(d.nomor_dokumen || '-') + '<div style="font-size:11px;color:var(--muted);">' + esc(d.tgl_ditetapkan || '-') + '</div></td>' +
+        '<td>' + esc(d.pejabat_pengesah || '-') + '</td>' +
+        '<td><span class="badge ' + bCls + '">' + esc(st) + '</span></td>' +
+        '<td style="white-space:nowrap;">' + acts + '</td>' +
+      '</tr>';
+    });
+  }
+  tbl.innerHTML = html + '</tbody>';
+}
+
+function prefillComplianceForm(kodeJenis, modeAksi) {
+  const jSel = document.getElementById('cmpJenisDok');
+  const mSel = document.getElementById('cmpModeAksi');
+  if (jSel) jSel.value = kodeJenis;
+  if (mSel) mSel.value = modeAksi || 'BARU';
+  const formEl = document.getElementById('formComplianceDoc');
+  if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  showToast('Formulir diarahkan ke ' + kodeJenis + ' (' + (modeAksi || 'BARU') + ').');
+}
+
+async function handleSaveComplianceDoc(ev) {
+  ev.preventDefault();
+  const jenis = document.getElementById('cmpJenisDok').value;
+  const statusDok = document.getElementById('cmpStatusDok').value;
+  const fileInp = document.getElementById('cmpFileDok');
+  if (statusDok === 'BERLAKU' && (!fileInp || !fileInp.files || fileInp.files.length === 0)) {
+    return showToast('Untuk status BERLAKU, wajib mengunggah file PDF/JPG/PNG dokumen resmi.', 'warn');
+  }
+
+  showLoader('Menyimpan dokumen & memperbarui matriks AoI...');
+  try {
+    let fileId = '';
+    let fileName = '';
+    let mimeType = '';
+    if (fileInp && fileInp.files && fileInp.files.length > 0) {
+      fileName = fileInp.files[0].name;
+      mimeType = fileInp.files[0].type || 'application/pdf';
+      fileId = await compressAndUploadFile('cmpFileDok', 'LEGAL_' + jenis, 'DOKUMEN_LEGAL');
+    }
+    const res = await callServer('saveDokumenKepatuhan', STATE.token, {
+      jenis_dokumen: jenis,
+      mode_aksi: document.getElementById('cmpModeAksi').value,
+      status_dokumen: statusDok,
+      nomor_dokumen: document.getElementById('cmpNomorDok').value,
+      tgl_ditetapkan: document.getElementById('cmpTglTetap').value,
+      tgl_berakhir_opsional: document.getElementById('cmpTglAkhir').value,
+      pejabat_pengesah: document.getElementById('cmpPengesah').value,
+      perihal_ringkas: document.getElementById('cmpPerihal').value,
+      alasan_perubahan_atau_cabut: document.getElementById('cmpAlasan').value,
+      target_selesai: document.getElementById('cmpTargetSelesai').value,
+      penanggung_jawab: document.getElementById('cmpPic').value,
+      rencana_tindak_lanjut: document.getElementById('cmpRencana').value,
+      file_id_drive: fileId,
+      nama_file: fileName,
+      mime_type: mimeType
+    });
+    showToast('Dokumen ' + jenis + ' v' + res.versi_ke + ' (' + res.status_dokumen + ') tersimpan.');
+    ev.target.reset();
+    onComplianceStatusChange();
+    await loadComplianceWorkspace();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+function handleCabutDokumen(idDok, jenisDok) {
+  const html =
+    '<form id="formModalCabutDok" onsubmit="submitModalCabutDokumen_(event, \'' + esc(idDok) + '\')">' +
+      '<div class="alert-box alert-WARNING" style="margin-bottom:10px;">Dokumen yang dicabut tidak dihapus permanen, melainkan ditandai <strong>DICABUT</strong> untuk arsip audit.</div>' +
+      '<div class="form-group"><label for="mCabutAlasan">Alasan Pencabutan Dokumen ' + esc(jenisDok) + ' (Wajib)</label>' +
+        '<input type="text" id="mCabutAlasan" required placeholder="Contoh: Diganti hasil Musdes terbaru / salah unggah">' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">' +
+        '<button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+        '<button type="submit" class="btn btn-danger">Cabut Dokumen</button>' +
+      '</div>' +
+    '</form>';
+  openModal('Cabut Status Dokumen Legal', html);
+}
+
+async function submitModalCabutDokumen_(ev, idDok) {
+  ev.preventDefault();
+  const alasan = document.getElementById('mCabutAlasan').value.trim();
+  if (!alasan) return showToast('Alasan pencabutan wajib diisi.', 'warn');
+  closeModal();
+  showLoader('Mencabut dokumen & mencatat jejak audit...');
+  try {
+    await callServer('cabutDokumenKepatuhan', STATE.token, idDok, alasan);
+    showToast('Dokumen dicabut dan histori tetap tersimpan.');
+    await loadComplianceWorkspace();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+async function openDocHistoryModal(jenisDok) {
+  showLoader('Memuat histori versi ' + jenisDok + '...');
+  try {
+    const res = await callServer('getDokumenVersionHistory', STATE.token, jenisDok);
+    const items = (res && res.items) || [];
+    let html = '<div class="table-wrap"><table><thead><tr><th>Versi</th><th>Status</th><th>Nomor &amp; Tgl</th><th>Alasan / Catatan</th><th>Diunggah Oleh</th><th>File</th></tr></thead><tbody>';
+    if (items.length === 0) {
+      html += '<tr><td colspan="6">Belum ada histori versi.</td></tr>';
+    } else {
+      items.forEach(function (it) {
+        const fBtn = it.file_id_drive
+          ? '<button type="button" class="btn btn-outline btn-sm" onclick="previewPrivateEvidence(\'' + esc(it.file_id_drive) + '\')">Buka</button>'
+          : '-';
+        html += '<tr><td><strong>v' + esc(it.versi_ke) + '</strong></td><td>' + esc(it.status_dokumen) +
+          '</td><td>' + esc((it.nomor_dokumen || '-') + ' (' + (it.tgl_ditetapkan || '-') + ')') +
+          '</td><td>' + esc(it.alasan_perubahan_atau_cabut || it.rencana_tindak_lanjut || '-') +
+          '</td><td>' + esc((it.diunggah_oleh || '-') + ' • ' + String(it.created_at || '').substring(0, 10)) +
+          '</td><td>' + fBtn + '</td></tr>';
+      });
+    }
+    html += '</tbody></table></div>';
+    openModal('Histori Versi Dokumen: ' + jenisDok, html);
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+function exportAoiToWord() {
+  const data = STATE.complianceData;
+  if (!data) return showToast('Muat data kepatuhan terlebih dahulu.', 'warn');
+  const ent = (STATE.profile && STATE.profile.nama_bumdes) || 'BUMDesa';
+  const sum = data.summary || {};
+  const rows = (data.aoi_list || []).map(function (a, i) {
+    return '<tr><td>' + (i + 1) + '</td><td><strong>' + esc(a.nama) + '</strong><br><small>' + esc(a.regulasi) + '</small></td>' +
+      '<td>' + esc(a.status_terkini) + '</td><td>' + esc(a.prioritas_aoi) + '</td>' +
+      '<td>' + esc(a.catatan_aoi) + '</td><td>' + esc(a.rekomendasi) + '</td><td>' + esc((a.penanggung_jawab || '-') + (a.target_selesai ? (' / ' + a.target_selesai) : '')) + '</td></tr>';
+  }).join('');
+
+  const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
+    '<head><meta charset="utf-8"><title>Matriks AoI ' + esc(ent) + '</title>' +
+    '<style>body{font-family:Calibri,Arial,sans-serif;font-size:10.5pt;} table{width:100%;border-collapse:collapse;} th,td{border:1px solid #94A3B8;padding:5pt;text-align:left;} th{background:#1B365D;color:#fff;}</style></head><body>' +
+    '<h3 style="color:#1B365D;">MATRIKS AREA OF IMPROVEMENT (AoI) TATA KELOLA — ' + esc(ent) + '</h3>' +
+    '<p>Skor Kepatuhan Dokumen Wajib: <strong>' + esc(sum.skor_kepatuhan_persen || 0) + '%</strong> (' + esc(sum.count_berlaku || 0) + '/' + esc(sum.total_wajib || 14) + ' berlaku) | Dicetak: ' + esc(nowWibFormatted()) + '</p>' +
+    '<table><thead><tr><th>No</th><th>Dokumen Wajib</th><th>Status</th><th>Prioritas</th><th>Celah Pengendalian</th><th>Rekomendasi Perbaikan</th><th>PIC / Target</th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="7">Tidak ada Area of Improvement aktif.</td></tr>') +
+    '</tbody></table></body></html>';
+
+  const blob = new Blob(['﻿', html], { type: 'application/msword;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'Matriks_AoI_' + String(ent).replace(/[^a-zA-Z0-9_-]/g, '_') + '_' + todayIso() + '.doc';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  showToast('Matriks AoI berhasil di-export ke Word (.doc).');
+}
+</script>

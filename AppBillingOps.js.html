@@ -1,0 +1,1070 @@
+<script>
+async function loadBillingWorkspace() {
+  const unit = document.getElementById('billUnitSelect').value;
+  const periode = document.getElementById('billPeriode').value || currentMonthIso();
+  if (!unit) return;
+
+  const applyWsData_ = function (ws, meterItems, isOfflineCache, savedAt) {
+    STATE.billingData = ws;
+    renderTarifTable(ws.tarifs || []);
+    renderPelangganTable(ws.pelanggans || [], ws.tarifs || []);
+    renderCatatMeterTable(meterItems || []);
+    renderTagihanBelumLunas();
+    renderKolektorTable(ws.pembayaran_di_kolektor || []);
+
+    const activeTarifs = (ws.tarifs || []).filter(function (t) { return t.status_aktif === 'AKTIF'; });
+    document.getElementById('plgTarif').innerHTML = activeTarifs.map(function (t) {
+      return '<option value="' + esc(t.id_tarif) + '">' + esc(t.kelompok_pelanggan + ' — ' + t.nama_paket + ' [' + t.metode_hitung + ']') + '</option>';
+    }).join('');
+    if (document.getElementById('trfBlokRows').children.length === 0) {
+      addTarifBlokRow(0, 10, 2000);
+      addTarifBlokRow(10, 20, 3000);
+      addTarifBlokRow(20, '', 4500);
+    }
+    if (isOfflineCache) {
+      const ts = savedAt ? String(savedAt).replace('T', ' ').substring(0, 16) : '';
+      showToast('Mode Offline: memakai daftar pelanggan & tagihan tersimpan (' + ts + ').', 'warn');
+    }
+  };
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false && typeof loadBillingSnapshot_ === 'function') {
+    const snap = loadBillingSnapshot_(unit, periode);
+    if (snap && snap.ws) {
+      applyWsData_(snap.ws, snap.meter_items, true, snap.saved_at);
+      return;
+    }
+  }
+
+  showLoader('Memuat workspace pelanggan...');
+  try {
+    const [ws, meterRes] = await Promise.all([
+      callServer('getBillingWorkspaceData', STATE.token, unit),
+      callServer('getDaftarCatatMeter', STATE.token, unit, periode)
+    ]);
+    if (typeof cacheBillingSnapshot_ === 'function') {
+      cacheBillingSnapshot_(unit, periode, ws, meterRes);
+    }
+    applyWsData_(ws, (meterRes && meterRes.items) || [], false);
+  } catch (err) {
+    const snap = typeof loadBillingSnapshot_ === 'function' ? loadBillingSnapshot_(unit, periode) : null;
+    if (typeof isNetworkFailure_ === 'function' && isNetworkFailure_(err) && snap && snap.ws) {
+      applyWsData_(snap.ws, snap.meter_items, true, snap.saved_at);
+    } else {
+      showToast(err.message, 'error');
+    }
+  } finally { hideLoader(); }
+}
+
+function addTarifBlokRow(bawah, atas, tarif) {
+  const div = document.createElement('div');
+  div.className = 'grid-4 trf-blok-row';
+  div.style.marginBottom = '6px';
+  div.innerHTML =
+    '<input type="number" class="tb-bawah" placeholder="Batas Bawah m3" value="' + esc(bawah !== undefined ? bawah : '') + '">' +
+    '<input type="number" class="tb-atas" placeholder="Batas Atas (kosong=dst)" value="' + esc(atas !== undefined ? atas : '') + '">' +
+    '<input type="number" class="tb-harga" placeholder="Tarif Rp/m3" value="' + esc(tarif !== undefined ? tarif : '') + '">' +
+    '<button type="button" class="btn btn-outline btn-sm" onclick="this.parentElement.remove()">Hapus</button>';
+  document.getElementById('trfBlokRows').appendChild(div);
+}
+
+async function handleSaveTarif(ev) {
+  ev.preventDefault();
+  const metode = document.getElementById('trfMetode').value;
+  const bloks = [];
+  if (metode === 'METER_PROGRESIF') {
+    document.querySelectorAll('.trf-blok-row').forEach(function (r) {
+      bloks.push({
+        batas_bawah_m3: Number(r.querySelector('.tb-bawah').value || 0),
+        batas_atas_m3: r.querySelector('.tb-atas').value === '' ? '' : Number(r.querySelector('.tb-atas').value),
+        tarif_per_m3: Number(r.querySelector('.tb-harga').value || 0)
+      });
+    });
+  }
+  showLoader('Menyimpan layer tarif...');
+  try {
+    await callServer('saveGolonganTarif', STATE.token, {
+      kode_unit: document.getElementById('billUnitSelect').value,
+      kelompok_pelanggan: document.getElementById('trfKelompok').value,
+      nama_paket: document.getElementById('trfNama').value,
+      spesifikasi_layanan: document.getElementById('trfSpek').value,
+      metode_hitung: metode,
+      tarif_dasar_atau_flat: parseRp(document.getElementById('trfDasar').value),
+      biaya_beban_tetap: parseRp(document.getElementById('trfBeban').value),
+      min_pakai_m3: Number(document.getElementById('trfMin').value || 0),
+      blok_progresif: bloks
+    });
+    showToast('Layer tarif tersimpan.');
+    ev.target.reset();
+    loadBillingWorkspace();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+function renderTarifTable(tarifs) {
+  let html = '<thead><tr><th>Golongan</th><th>Paket &amp; Spek</th><th>Metode</th><th class="num">Tarif Dasar</th><th class="num">Beban Tetap</th><th>Status</th></tr></thead><tbody>';
+  tarifs.forEach(function (t) {
+    html += '<tr><td>' + esc(t.kelompok_pelanggan) + '</td><td><strong>' + esc(t.nama_paket) + '</strong> ' + esc(t.spesifikasi_layanan) +
+      '</td><td><span class="badge badge-blue">' + esc(t.metode_hitung) + '</span></td><td class="num">' + fmtRp(t.tarif_dasar_atau_flat) +
+      '</td><td class="num">' + fmtRp(t.biaya_beban_tetap) + '</td><td>' + esc(t.status_aktif) +
+      (t.terkunci_historis === 'TRUE' ? ' <span class="badge badge-amber">Terkunci</span>' : '') + '</td></tr>';
+  });
+  document.getElementById('tblTarifs').innerHTML = html + '</tbody>';
+}
+
+async function handleSavePelanggan(ev) {
+  ev.preventDefault();
+  showLoader('Mendaftarkan pelanggan...');
+  try {
+    await callServer('savePelanggan', STATE.token, {
+      kode_unit: document.getElementById('billUnitSelect').value,
+      no_sambungan: document.getElementById('plgNo').value,
+      nama_pelanggan: document.getElementById('plgNama').value,
+      no_wa: document.getElementById('plgWa').value,
+      alamat_rt_rw: document.getElementById('plgAlamat').value,
+      id_tarif: document.getElementById('plgTarif').value,
+      meter_awal_pasang: Number(document.getElementById('plgMeter').value || 0),
+      biaya_pemasangan: parseRp(document.getElementById('plgPasang').value),
+      deposit_awal: parseRp(document.getElementById('plgDeposit').value),
+      kode_akun_kas: document.getElementById('plgKas').value
+    });
+    showToast('Pelanggan berhasil terdaftar.');
+    ev.target.reset();
+    loadBillingWorkspace();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+function renderPelangganTable(list, tarifs) {
+  const tMap = {};
+  tarifs.forEach(function (t) { tMap[t.id_tarif] = t.nama_paket; });
+  let html = '<thead><tr><th>No. Sambungan</th><th>Nama</th><th>Alamat</th><th>Paket Tarif</th><th class="num">Meter Akhir</th><th class="num">Deposit</th><th>Status</th></tr></thead><tbody>';
+  list.forEach(function (p) {
+    html += '<tr><td>' + esc(p.no_sambungan) + '</td><td><strong>' + esc(p.nama_pelanggan) + '</strong><br><small>' + esc(p.no_wa) +
+      '</small></td><td>' + esc(p.alamat_rt_rw) + '</td><td>' + esc(tMap[p.id_tarif] || p.id_tarif) + '</td><td class="num">' +
+      esc(p.meter_akhir_tercatat) + '</td><td class="num">' + fmtRp(p.saldo_deposit) + '</td><td><span class="badge badge-green">' + esc(p.status_layanan) + '</span></td></tr>';
+  });
+  document.getElementById('tblPelanggan').innerHTML = html + '</tbody>';
+}
+
+function renderCatatMeterTable(items) {
+  let html = '<thead><tr><th>Sambungan</th><th>Pelanggan</th><th class="num">Meter Awal</th><th>Input Meter Akhir (m³)</th><th>Rata2 3 Bln</th><th>Status</th></tr></thead><tbody>';
+  if (items.length === 0) {
+    html += '<tr><td colspan="6" style="text-align:center;color:#64748B;">Tidak ada pelanggan bermeter pada unit ini (gunakan tombol Generate Tagihan Flat).</td></tr>';
+  }
+  items.forEach(function (p) {
+    const dis = p.sudah_ditagih_periode_ini ? ' disabled' : '';
+    html += '<tr class="meter-row" data-id="' + esc(p.id_pelanggan) + '" data-awal="' + esc(p.meter_awal) + '" data-avg="' + esc(p.rata_rata_3bln_m3) + '">' +
+      '<td>' + esc(p.no_sambungan) + '</td><td><strong>' + esc(p.nama_pelanggan) + '</strong><br><small>' + esc(p.nama_paket) + '</small></td>' +
+      '<td class="num">' + esc(p.meter_awal) + '</td>' +
+      '<td><input type="number" class="m-akhir" min="' + esc(p.meter_awal) + '" placeholder=">= ' + esc(p.meter_awal) + '"' + dis + ' oninput="checkMeterAnomaly(this)">' +
+      '<div class="m-warn" style="font-size:11px;"></div></td>' +
+      '<td>' + esc(p.rata_rata_3bln_m3) + ' m³</td>' +
+      '<td>' + (p.sudah_ditagih_periode_ini ? '<span class="badge badge-green">Sudah Terbit</span>' : '<span class="badge badge-amber">Belum</span>') + '</td></tr>';
+  });
+  document.getElementById('tblCatatMeter').innerHTML = html + '</tbody>';
+}
+
+function checkMeterAnomaly(inp) {
+  const tr = inp.closest('tr');
+  const awal = Number(tr.getAttribute('data-awal') || 0);
+  const avg = Number(tr.getAttribute('data-avg') || 0);
+  const warnEl = tr.querySelector('.m-warn');
+  if (inp.value === '') { warnEl.textContent = ''; return; }
+  const akhir = Number(inp.value);
+  if (akhir < awal) {
+    warnEl.textContent = 'Meter akhir < meter awal!';
+    warnEl.style.color = '#B91C1C';
+  } else if (avg > 0 && (akhir - awal) > avg * 2) {
+    warnEl.textContent = 'Peringatan: ' + (akhir - awal) + ' m³ (>200% rata-rata ' + avg + ' m³)';
+    warnEl.style.color = '#B45309';
+  } else {
+    warnEl.textContent = 'Pakai: ' + (akhir - awal) + ' m³';
+    warnEl.style.color = '#137333';
+  }
+}
+
+async function handleRunBillingFlat() {
+  const unit = document.getElementById('billUnitSelect').value;
+  const periode = document.getElementById('billPeriode').value;
+  const layanan = document.getElementById('billServiceType').value;
+  if (!confirm('Terbitkan tagihan akrual serentak untuk seluruh pelanggan FLAT unit ' + unit + ' periode ' + periode + '?')) return;
+  showLoader('Menerbitkan tagihan flat & jurnal rekap akrual...');
+  try {
+    const res = await callServer('runBillingBulananBatch', STATE.token, {
+      kode_unit: unit, periode_tagih: periode, jenis_layanan: layanan, mode: 'FLAT_SEMUA'
+    });
+    showToast('Terbit ' + res.tagihan_terbit + ' tagihan (Total ' + fmtRp(res.total_tagihan) + ').');
+    loadBillingWorkspace();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleSubmitMeterBatch(saveOfflineOnly) {
+  const bacaan = [];
+  let hasInvalid = false;
+  document.querySelectorAll('.meter-row').forEach(function (tr) {
+    const inp = tr.querySelector('.m-akhir');
+    if (inp && !inp.disabled && inp.value !== '') {
+      const awal = Number(tr.getAttribute('data-awal') || 0);
+      const akhir = Number(inp.value);
+      if (akhir < awal) hasInvalid = true;
+      bacaan.push({ id_pelanggan: tr.getAttribute('data-id'), meter_akhir: akhir });
+    }
+  });
+  if (hasInvalid) return showToast('Perbaiki angka meter akhir yang lebih kecil dari meter awal.', 'error');
+  if (bacaan.length === 0) return showToast('Belum ada angka meter baru yang diisi.', 'warn');
+
+  const payload = {
+    kode_unit: document.getElementById('billUnitSelect').value,
+    periode_tagih: document.getElementById('billPeriode').value,
+    jenis_layanan: document.getElementById('billServiceType').value,
+    mode: 'INPUT_METER',
+    bacaan_meter: bacaan
+  };
+
+  if (saveOfflineOnly || !navigator.onLine) {
+    enqueueOfflineAction('runBillingBulananBatch', payload, 'Catat Meter (' + bacaan.length + ' plg)');
+    showToast('Tersimpan di Antrean Offline HP (' + bacaan.length + ' bacaan). Klik badge kuning saat sinyal normal.');
+    return;
+  }
+
+  showLoader('Menerbitkan tagihan meter & jurnal akrual...');
+  try {
+    const res = await callServer('runBillingBulananBatch', STATE.token, payload);
+    showToast('Terbit ' + res.tagihan_terbit + ' tagihan meter (Total ' + fmtRp(res.total_tagihan) + ').');
+    if (res.anomali_pemakaian && res.anomali_pemakaian.length > 0) {
+      showServerWarnings_(res, 'Peringatan Anomali Pemakaian');
+    }
+    loadBillingWorkspace();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+function renderTagihanBelumLunas() {
+  const q = (document.getElementById('paySearch').value || '').toLowerCase();
+  const localPaidMap = typeof getLocallyPaidTagihanMap_ === 'function' ? getLocallyPaidTagihanMap_() : {};
+  const list = ((STATE.billingData && STATE.billingData.tagihans_belum_lunas) || []).filter(function (t) {
+    return !q || String(t.nama_pelanggan).toLowerCase().includes(q) || String(t.no_sambungan).toLowerCase().includes(q);
+  });
+  let html = '<thead><tr><th>Periode</th><th>Pelanggan</th><th>Golongan</th><th class="num">Total</th><th class="num">Sisa Piutang</th><th>Aksi</th></tr></thead><tbody>';
+  if (list.length === 0) html += '<tr><td colspan="6" style="text-align:center;color:#64748B;">Tidak ada tagihan belum lunas.</td></tr>';
+  list.forEach(function (t) {
+    const isQueuedPaid = !!localPaidMap[String(t.id_tagihan)];
+    const actHtml = isQueuedPaid
+      ? '<span class="badge badge-amber">⏳ Menunggu Sync (Lunas HP)</span>'
+      : ('<button class="btn btn-success btn-sm" onclick="handlePayTagihan(\'' + esc(t.id_tagihan) + '\',' + Number(t.sisa_piutang) + ',false)">Bayar Lunas</button> ' +
+         '<button class="btn btn-outline btn-sm" onclick="handlePayTagihan(\'' + esc(t.id_tagihan) + '\',' + Number(t.sisa_piutang) + ',true)">Simpan Offline</button>');
+    html += '<tr><td>' + esc(t.periode_tagih) + '</td><td><strong>' + esc(t.nama_pelanggan) + '</strong><br><small>' + esc(t.no_sambungan) +
+      '</small></td><td>' + esc(t.kelompok_snapshot) + '</td><td class="num">' + fmtRp(t.total_tagihan) + '</td><td class="num"><strong>' +
+      fmtRp(t.sisa_piutang) + '</strong></td><td style="white-space:nowrap;">' + actHtml + '</td></tr>';
+  });
+  document.getElementById('tblTagihanUnpaid').innerHTML = html + '</tbody>';
+}
+
+async function handlePayTagihan(idTagihan, sisaPiutang, saveOffline) {
+  const metode = document.getElementById('payMetode').value;
+  const payload = {
+    client_uuid: genClientUuid(),
+    id_tagihan: idTagihan,
+    nominal_bayar: sisaPiutang,
+    nominal_denda: 0,
+    metode_bayar: metode,
+    kode_akun_bank: document.getElementById('payBank').value,
+    jenis_layanan: document.getElementById('billServiceType').value,
+    tgl_bayar: todayIso()
+  };
+
+  const showOfflinePaidFlow_ = function () {
+    enqueueOfflineAction('submitPembayaranPelanggan', payload, 'Tagih ' + idTagihan + ' (' + fmtRp(sisaPiutang) + ')');
+    renderTagihanBelumLunas();
+    showToast('Pembayaran dicatat offline di HP & siap kirim WA.', 'warn');
+    if (typeof buildOfflineWaReceipt_ === 'function') {
+      const draft = buildOfflineWaReceipt_(idTagihan, sisaPiutang, metode);
+      const waBtn = draft.url
+        ? '<a class="btn btn-success" target="_blank" rel="noopener" href="' + esc(draft.url) + '">Kirim Kuitansi Sementara via WhatsApp</a>'
+        : '<span class="badge badge-amber">No. WA pelanggan belum diisi</span>';
+      openModal('Kuitansi Sementara (Mode Offline)',
+        '<div class="alert-box alert-WARNING" style="margin-bottom:10px;font-size:12px;">Data pembayaran sudah tersimpan di HP dan akan dikirim otomatis ke server saat sinyal normal.</div>' +
+        '<pre style="background:var(--bg);padding:12px;border-radius:8px;white-space:pre-wrap;font-size:12.5px;">' + esc(draft.text) + '</pre>' +
+        '<div style="margin-top:10px;">' + waBtn + '</div>');
+    }
+  };
+
+  if (saveOffline || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    showOfflinePaidFlow_();
+    return;
+  }
+
+  showLoader('Memproses pelunasan & kuitansi...');
+  try {
+    const res = await callServer('submitPembayaranPelanggan', STATE.token, payload);
+    showToast('Pembayaran LUNAS (' + res.id_bayar + ').');
+    const waBtn = res.wa_receipt_url
+      ? '<a class="btn btn-success" target="_blank" rel="noopener" href="' + esc(res.wa_receipt_url) + '">Kirim Kuitansi ke WhatsApp Pelanggan</a>'
+      : '<span class="badge badge-amber">No. WA pelanggan belum diisi</span>';
+    openModal('Kuitansi Pembayaran Resmi',
+      '<pre style="background:#F8FAFC;padding:12px;border-radius:8px;white-space:pre-wrap;font-size:12.5px;">' + esc(res.wa_receipt_text) + '</pre>' +
+      '<div style="margin-top:10px;">' + waBtn + '</div>');
+    loadBillingWorkspace();
+  } catch (err) {
+    if (typeof isNetworkFailure_ === 'function' && isNetworkFailure_(err)) {
+      showOfflinePaidFlow_();
+    } else {
+      showToast(err.message, 'error');
+    }
+  }
+  finally { hideLoader(); }
+}
+
+function renderKolektorTable(list) {
+  let html = '<thead><tr><th>Pilih</th><th>Tgl Bayar</th><th>No. Kuitansi</th><th>Pelanggan</th><th>Penagih</th><th class="num">Total Kas</th></tr></thead><tbody>';
+  if (list.length === 0) html += '<tr><td colspan="6" style="text-align:center;color:#64748B;">Tidak ada kas tertahan di kolektor.</td></tr>';
+  list.forEach(function (k) {
+    const tot = Number(k.nominal_bayar || 0) + Number(k.nominal_denda || 0);
+    html += '<tr><td><input type="checkbox" class="kol-chk" value="' + esc(k.id_bayar) + '" checked style="width:auto;"></td><td>' +
+      esc(k.tgl_bayar) + '</td><td>' + esc(k.id_bayar) + '</td><td>' + esc(k.nama_pelanggan) + '</td><td>' + esc(k.petugas_penagih) +
+      '</td><td class="num"><strong>' + fmtRp(tot) + '</strong></td></tr>';
+  });
+  document.getElementById('tblKolektorPending').innerHTML = html + '</tbody>';
+}
+
+async function handleSetorKolektor() {
+  const ids = [];
+  document.querySelectorAll('.kol-chk:checked').forEach(function (c) { ids.push(c.value); });
+  if (ids.length === 0) return showToast('Pilih minimal 1 kuitansi kolektor.', 'warn');
+  showLoader('Memverifikasi setoran kolektor...');
+  try {
+    const res = await callServer('submitSetoranKolektor', STATE.token, {
+      id_bayar_list: ids,
+      kode_akun_tujuan: document.getElementById('kolTujuan').value,
+      tgl_setor: todayIso()
+    });
+    showToast('Setoran kolektor diterima: ' + res.jumlah_kuitansi + ' kuitansi (' + fmtRp(res.total_setor) + ').');
+    loadBillingWorkspace();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function loadBillingKpi() {
+  showLoader('Menghitung rekonsiliasi, collection ratio, & NRW...');
+  try {
+    const res = await callServer(
+      'getRekonsiliasiDanKpiPelanggan',
+      STATE.token,
+      document.getElementById('billUnitSelect').value,
+      document.getElementById('billPeriode').value,
+      document.getElementById('kpiMeterInduk').value
+    );
+    const rek = res.rekonsiliasi;
+    let html = '<div class="grid-4" style="margin-bottom:12px;">' +
+      '<div class="kpi-box"><div class="kpi-label">Rekonsiliasi Akun ' + esc(rek.akun_kontrol) + '</div><div class="kpi-value" style="color:' + (rek.is_reconciled ? '#137333' : '#B91C1C') + ';">' + (rek.is_reconciled ? 'KLOP (Selisih 0)' : 'SELISIH ' + fmtRp(rek.selisih)) + '</div></div>' +
+      '<div class="kpi-box"><div class="kpi-label">Collection Ratio</div><div class="kpi-value">' + esc(res.collection_ratio_persen) + '%</div></div>' +
+      '<div class="kpi-box"><div class="kpi-label">Kas di Kolektor</div><div class="kpi-value">' + fmtRp(res.kas_tertahan_di_kolektor) + '</div>' +
+      (res.kontrol_kolektor && res.kontrol_kolektor.status_waspada ? '<div style="margin-top:4px;"><span class="badge badge-red">Waspada: ' + esc(res.kontrol_kolektor.jumlah_transaksi_lewat_7_hari) + ' trx &gt;7 hr (maks ' + esc(res.kontrol_kolektor.max_hari_mengendap) + ' hr)</span></div>' : '') + '</div>' +
+      '<div class="kpi-box"><div class="kpi-label">NRW (Kehilangan Air)</div><div class="kpi-value" style="font-size:14px;">' + (res.nrw.berlaku ? esc(res.nrw.nrw_persen + '% (' + res.nrw.status + ')') : esc(res.nrw.status)) + '</div></div></div>';
+
+    const bh = (res.aging_piutang && res.aging_piutang.batas_hari) || { lancar: 60, kurang_lancar: 120, diragukan: 360 };
+    html += '<div class="grid-2"><div><strong>Aging Piutang (Selaras Kebijakan Akuntansi):</strong><table>' +
+      '<tr><td>Lancar (0–' + esc(bh.lancar) + ' hari)</td><td class="num">' + fmtRp(res.aging_piutang.lancar_0_30) + '</td></tr>' +
+      '<tr><td>Kurang Lancar (&gt;' + esc(bh.lancar) + '–' + esc(bh.kurang_lancar) + ' hari)</td><td class="num">' + fmtRp(res.aging_piutang.kl_31_60) + '</td></tr>' +
+      '<tr><td>Diragukan (&gt;' + esc(bh.kurang_lancar) + '–' + esc(bh.diragukan) + ' hari)</td><td class="num">' + fmtRp(res.aging_piutang.diragukan_61_90) + '</td></tr>' +
+      '<tr><td>Macet (&gt;' + esc(bh.diragukan) + ' hari)</td><td class="num">' + fmtRp(res.aging_piutang.macet_90plus) + '</td></tr></table></div>';
+
+    html += '<div><strong>Daftar Peringatan Isolir (&gt;= 2 Bulan Menunggak):</strong><table><thead><tr><th>Sambungan</th><th>Nama</th><th class="num">Tunggakan</th></tr></thead><tbody>';
+    if ((res.daftar_peringatan_isolir || []).length === 0) html += '<tr><td colspan="3">Tidak ada pelanggan menunggak &gt;= 2 bulan.</td></tr>';
+    (res.daftar_peringatan_isolir || []).forEach(function (iso) {
+      html += '<tr><td>' + esc(iso.no_sambungan) + '</td><td>' + esc(iso.nama_pelanggan) + '</td><td class="num"><span class="badge badge-red">' + esc(iso.bulan_menunggak) + ' bln</span></td></tr>';
+    });
+    html += '</tbody></table></div></div>';
+    document.getElementById('kpiBillingResult').innerHTML = html;
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+/* ==================== ANTREAN OFFLINE LOCALSTORAGE ==================== */
+
+function getOfflineKey() {
+  return 'SILK_OFFLINE_Q_' + ((STATE.profile && STATE.profile.id_bumdes) || 'DEFAULT');
+}
+
+function enqueueOfflineAction(fnName, payload, label) {
+  const q = JSON.parse(localStorage.getItem(getOfflineKey()) || '[]');
+  q.push({ fnName: fnName, payload: payload, label: label, saved_at: new Date().toISOString() });
+  localStorage.setItem(getOfflineKey(), JSON.stringify(q));
+  updateOfflineBadge();
+}
+
+function updateOfflineBadge() {
+  const q = JSON.parse(localStorage.getItem(getOfflineKey()) || '[]');
+  const badge = document.getElementById('offlineBadge');
+  if (badge) {
+    if (q.length > 0) {
+      badge.textContent = '⏳ Antrean Offline: ' + q.length;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
+  if (typeof updateNetworkStatusUi === 'function') updateNetworkStatusUi();
+}
+
+async function syncOfflineQueue() {
+  const q = JSON.parse(localStorage.getItem(getOfflineKey()) || '[]');
+  if (q.length === 0) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return showToast('Perangkat masih offline. Coba lagi saat sinyal tersedia.', 'warn');
+  }
+  if (!STATE.token) {
+    return showToast('Silakan masuk (login) terlebih dahulu untuk menyinkronkan antrean offline.', 'warn');
+  }
+  if (STATE._syncingOffline) return;
+  STATE._syncingOffline = true;
+  showLoader('Menyinkronkan ' + q.length + ' antrean offline...');
+  const remaining = [];
+  let synced = 0;
+  let authInterrupted = false;
+  try {
+    for (let i = 0; i < q.length; i++) {
+      if (authInterrupted) {
+        remaining.push(q[i]);
+        continue;
+      }
+      const item = q[i];
+      try {
+        if (item.file_ref_id && typeof getOfflineBlob_ === 'function') {
+          const blob = await getOfflineBlob_(item.file_ref_id);
+          if (blob && blob.dataUrl) {
+            const up = await callServer(
+              'uploadPrivateEvidence',
+              STATE.token,
+              blob.dataUrl,
+              blob.fileName,
+              blob.mimeType,
+              blob.noBuktiHint || 'DOC',
+              blob.subFolderOpt || ''
+            );
+            item.payload.url_bukti_dukung = up.file_id;
+          }
+        }
+        await callServer(item.fnName, STATE.token, item.payload);
+        if (item.file_ref_id && typeof deleteOfflineBlob_ === 'function') {
+          await deleteOfflineBlob_(item.file_ref_id);
+        }
+        synced++;
+      } catch (err) {
+        const raw = String((err && (err.rawMessage || err.message)) || err || '');
+        if (raw.indexOf('AUTH_') !== -1) {
+          authInterrupted = true;
+        }
+        remaining.push(item);
+      }
+    }
+    localStorage.setItem(getOfflineKey(), JSON.stringify(remaining));
+    updateOfflineBadge();
+    showToast(
+      authInterrupted
+        ? ('Sesi habis di tengah sinkronisasi (' + synced + ' terkirim, ' + remaining.length + ' aman tersisa di HP). Login lagi untuk melanjutkan.')
+        : ('Sinkronisasi selesai: ' + synced + ' terkirim, ' + remaining.length + ' tersisa.'),
+      remaining.length > 0 ? 'warn' : 'ok'
+    );
+    if (STATE.currentPage === 'billing') loadBillingWorkspace();
+  } finally {
+    STATE._syncingOffline = false;
+    hideLoader();
+  }
+}
+
+/* ==================== MANUFAKTUR, LKD, ASET, & RIWAYAT ==================== */
+
+async function loadBatchList() {
+  showLoader('Memuat batch produksi...');
+  try {
+    const res = await callServer('getBatchProduksiList', STATE.token);
+    let html = '<thead><tr><th>ID Batch</th><th>Nama Batch</th><th class="num">Total WIP</th><th class="num">Hasil Jadi</th><th class="num">HPP/Unit</th><th>Status</th><th>Aksi</th></tr></thead><tbody>';
+    (res.items || []).forEach(function (b) {
+      const actions = b.status_batch === 'DALAM_PROSES'
+        ? '<button class="btn btn-outline btn-sm" onclick="promptAddBiayaBatch(\'' + esc(b.id_batch) + '\')">+ Biaya</button> ' +
+          '<button class="btn btn-success btn-sm" onclick="promptFinishBatch(\'' + esc(b.id_batch) + '\')">Selesai</button>'
+        : '-';
+      html += '<tr><td>' + esc(b.id_batch) + '</td><td><strong>' + esc(b.nama_batch) + '</strong></td><td class="num">' + fmtRp(b.total_biaya_produksi) +
+        '</td><td class="num">' + esc(b.qty_hasil_jadi) + '</td><td class="num">' + fmtRp(b.hpp_per_unit) + '</td><td>' + esc(b.status_batch) + '</td><td>' + actions + '</td></tr>';
+    });
+    document.getElementById('tblBatch').innerHTML = html + '</tbody>';
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleCreateBatch(ev) {
+  ev.preventDefault();
+  showLoader('Membuat batch produksi...');
+  try {
+    await callServer('createBatchProduksi', STATE.token, {
+      kode_unit: document.getElementById('bchUnit').value,
+      nama_batch: document.getElementById('bchNama').value,
+      id_item_jadi: document.getElementById('bchItemJadi').value
+    });
+    showToast('Batch produksi dibuka.');
+    ev.target.reset();
+    loadBatchList();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+function promptAddBiayaBatch(idBatch) {
+  const items = (STATE.bootstrap && STATE.bootstrap.items) || [];
+  const bahanList = items.filter(function (i) { return String(i.jenis_item).toUpperCase() === 'BAHAN_BAKU'; });
+  const optItems = (bahanList.length > 0 ? bahanList : items).map(function (i) {
+    return '<option value="' + esc(i.id_item) + '">' + esc(i.nama_item + ' (Stok: ' + i.stok_akhir + ' ' + i.satuan + ')') + '</option>';
+  }).join('');
+
+  const html =
+    '<form id="formModalBatchBiaya" onsubmit="submitModalBiayaBatch_(event, \'' + esc(idBatch) + '\')">' +
+      '<div class="grid-2">' +
+        '<div class="form-group"><label for="mBatchUnsur">Jenis Biaya Produksi</label>' +
+          '<select id="mBatchUnsur" onchange="onModalBatchUnsurChange_()">' +
+            '<option value="TKL">Upah Tenaga Kerja Langsung (TKL)</option>' +
+            '<option value="OVERHEAD">Biaya Overhead (Listrik, Gas, Kemasan)</option>' +
+            '<option value="BAHAN_BAKU">Pemakaian Bahan Baku dari Stok</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="form-group"><label for="mBatchTgl">Tanggal</label><input type="date" id="mBatchTgl" value="' + esc(todayIso()) + '" required></div>' +
+      '</div>' +
+      '<div id="mBatchBahanWrap" class="grid-2 hidden">' +
+        '<div class="form-group"><label for="mBatchBahanId">Pilih Bahan Baku</label><select id="mBatchBahanId">' +
+          (optItems || '<option value="">-- Belum ada item bahan baku di Master Item --</option>') +
+        '</select></div>' +
+        '<div class="form-group"><label for="mBatchQty">Jumlah Dipakai</label><input type="number" step="0.01" min="0.01" id="mBatchQty" value="1"></div>' +
+      '</div>' +
+      '<div id="mBatchKasWrap" class="grid-2">' +
+        '<div class="form-group"><label for="mBatchNom">Nominal Biaya (Rp)</label><input type="text" id="mBatchNom" class="rp-input" value="100.000"></div>' +
+        '<div class="form-group"><label for="mBatchKet">Keterangan</label><input type="text" id="mBatchKet" placeholder="Upah pengolahan / bahan tambahan"></div>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">' +
+        '<button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+        '<button type="submit" class="btn btn-primary">Simpan Biaya</button>' +
+      '</div>' +
+    '</form>';
+  openModal('Tambah Biaya Batch Produksi', html);
+  attachRpFormatters();
+}
+
+function onModalBatchUnsurChange_() {
+  const u = (document.getElementById('mBatchUnsur') && document.getElementById('mBatchUnsur').value) || 'TKL';
+  const isBahan = (u === 'BAHAN_BAKU');
+  toggleEl('mBatchBahanWrap', isBahan);
+  const nomEl = document.getElementById('mBatchNom');
+  if (nomEl && nomEl.parentElement) nomEl.parentElement.classList.toggle('hidden', isBahan);
+}
+
+async function submitModalBiayaBatch_(ev, idBatch) {
+  ev.preventDefault();
+  const u = document.getElementById('mBatchUnsur').value;
+  const payload = {
+    id_batch: idBatch,
+    unsur_biaya: u,
+    tgl_transaksi: document.getElementById('mBatchTgl').value || todayIso(),
+    keterangan: (document.getElementById('mBatchKet').value || ('Biaya ' + u)).trim()
+  };
+  if (u === 'BAHAN_BAKU') {
+    const idBahan = document.getElementById('mBatchBahanId').value;
+    const qty = Number(document.getElementById('mBatchQty').value || 0);
+    if (!idBahan || qty <= 0) return showToast('Pilih bahan baku dan isi jumlah pakai > 0.', 'warn');
+    payload.id_item_bahan = idBahan;
+    payload.qty_pakai = qty;
+  } else {
+    const nom = parseRp(document.getElementById('mBatchNom').value);
+    if (nom <= 0) return showToast('Nominal biaya wajib lebih dari Rp0.', 'warn');
+    payload.nominal = nom;
+    payload.kode_akun_kredit = '1.1.01.01';
+  }
+  closeModal();
+  showLoader('Menambahkan biaya produksi...');
+  try {
+    await callServer('addBiayaBatchProduksi', STATE.token, payload);
+    showToast('Biaya produksi berhasil ditambahkan.');
+    loadBatchList();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+function promptFinishBatch(idBatch) {
+  const html =
+    '<form id="formModalFinishBatch" onsubmit="submitModalFinishBatch_(event, \'' + esc(idBatch) + '\')">' +
+      '<div class="grid-2">' +
+        '<div class="form-group"><label for="mFinQty">Jumlah Barang Jadi / Hasil Panen</label><input type="number" step="0.01" min="0.01" id="mFinQty" value="100" required></div>' +
+        '<div class="form-group"><label for="mFinTgl">Tanggal Selesai</label><input type="date" id="mFinTgl" value="' + esc(todayIso()) + '" required></div>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">' +
+        '<button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+        '<button type="submit" class="btn btn-success">Selesaikan Batch &amp; Hitung HPP</button>' +
+      '</div>' +
+    '</form>';
+  openModal('Selesaikan Batch Produksi / Panen', html);
+}
+
+async function submitModalFinishBatch_(ev, idBatch) {
+  ev.preventDefault();
+  const qty = Number(document.getElementById('mFinQty').value || 0);
+  const tgl = document.getElementById('mFinTgl').value || todayIso();
+  if (qty <= 0) return showToast('Jumlah hasil jadi harus > 0.', 'warn');
+  closeModal();
+  showLoader('Menyelesaikan batch & menghitung harga pokok...');
+  try {
+    const res = await callServer('finishBatchProduksi', STATE.token, { id_batch: idBatch, qty_hasil_jadi: qty, tgl_selesai: tgl });
+    showToast('Batch selesai! Harga pokok: ' + fmtRp(res.hpp_produksi_per_unit) + '/unit.');
+    loadBatchList();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function loadLkdList() {
+  showLoader('Memuat kartu pinjaman LKD...');
+  try {
+    const res = await callServer('getPinjamanLkdList', STATE.token);
+    STATE._lkdItems = res.items || [];
+    let html = '<thead><tr><th>ID</th><th>Jenis</th><th>Kelompok/Mitra</th><th class="num">Pokok</th><th class="num">Sisa Pokok</th><th>Status</th><th>Aksi</th></tr></thead><tbody>';
+    (res.items || []).forEach(function (p) {
+      const btn = p.status_pinjaman === 'AKTIF'
+        ? '<button class="btn btn-success btn-sm" onclick="promptAngsuranLkd(\'' + esc(p.id_pinjaman) + '\')">Terima Angsuran</button>' : '-';
+      html += '<tr><td>' + esc(p.id_pinjaman) + '</td><td>' + esc(p.jenis_pinjaman) + '</td><td><strong>' + esc(p.nama_mitra_kelompok) +
+        '</strong></td><td class="num">' + fmtRp(p.pokok_pinjaman) + '</td><td class="num">' + fmtRp(p.sisa_pokok) + '</td><td>' + esc(p.status_pinjaman) + '</td><td>' + btn + '</td></tr>';
+    });
+    document.getElementById('tblPinjamanLkd').innerHTML = html + '</tbody>';
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleCairLkd(ev) {
+  ev.preventDefault();
+  showLoader('Mencairkan pinjaman LKD...');
+  try {
+    await callServer('submitPencairanPinjamanLkd', STATE.token, {
+      tgl_cair: document.getElementById('lkdTgl').value,
+      kode_unit: document.getElementById('lkdUnit').value,
+      jenis_pinjaman: document.getElementById('lkdJenis').value,
+      id_mitra_kelompok: document.getElementById('lkdMitra').value,
+      pokok_pinjaman: parseRp(document.getElementById('lkdPokok').value),
+      tenor_bulan: Number(document.getElementById('lkdTenor').value),
+      persen_jasa_per_bulan: Number(document.getElementById('lkdJasa').value),
+      kode_akun_kas: document.getElementById('lkdKas').value
+    });
+    showToast('Pencairan pinjaman LKD tercatat.');
+    ev.target.reset();
+    loadLkdList();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+function promptAngsuranLkd(idPinj) {
+  const loan = (STATE._lkdItems || []).find(function (x) { return String(x.id_pinjaman) === String(idPinj); });
+  const infoBox = loan
+    ? ('<div class="alert-box alert-INFO" style="margin-bottom:10px;"><strong>' + esc(loan.nama_mitra_kelompok) +
+      '</strong> (' + esc(loan.jenis_pinjaman) + ') — Sisa Pokok: <strong>' + fmtRp(loan.sisa_pokok) + '</strong></div>')
+    : '';
+  const html =
+    infoBox +
+    '<form id="formModalAngsuranLkd" onsubmit="submitModalAngsuranLkd_(event, \'' + esc(idPinj) + '\')">' +
+      '<div class="grid-2">' +
+        '<div class="form-group"><label for="mLkdTgl">Tanggal Pembayaran</label><input type="date" id="mLkdTgl" value="' + esc(todayIso()) + '" required></div>' +
+        '<div class="form-group"><label for="mLkdPokok">Angsuran Pokok (Rp)</label><input type="text" id="mLkdPokok" class="rp-input" value="0" required></div>' +
+      '</div>' +
+      '<div class="grid-2">' +
+        '<div class="form-group"><label for="mLkdJasa">Setoran Jasa / Bunga (Rp)</label><input type="text" id="mLkdJasa" class="rp-input" value="0"></div>' +
+        '<div class="form-group"><label for="mLkdDenda">Denda Keterlambatan (Rp)</label><input type="text" id="mLkdDenda" class="rp-input" value="0"></div>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">' +
+        '<button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+        '<button type="submit" class="btn btn-success">Simpan Setoran Angsuran</button>' +
+      '</div>' +
+    '</form>';
+  openModal('Terima Angsuran Pinjaman LKD', html);
+  attachRpFormatters();
+}
+
+async function submitModalAngsuranLkd_(ev, idPinj) {
+  ev.preventDefault();
+  const pokok = parseRp(document.getElementById('mLkdPokok').value);
+  const jasa = parseRp(document.getElementById('mLkdJasa').value);
+  const denda = parseRp(document.getElementById('mLkdDenda').value);
+  if (pokok <= 0 && jasa <= 0) return showToast('Isi minimal Angsuran Pokok atau Setoran Jasa > Rp0.', 'warn');
+  const tgl = document.getElementById('mLkdTgl').value || todayIso();
+  closeModal();
+  showLoader('Mencatat angsuran LKD...');
+  try {
+    const res = await submitWithOfflineQueue_('submitAngsuranPinjamanLkd', {
+      client_uuid: genClientUuid(),
+      id_pinjaman: idPinj, tgl_bayar: tgl, angsuran_pokok: pokok, angsuran_jasa: jasa, angsuran_denda: denda
+    }, { label: 'Angsuran LKD ' + idPinj + ' (' + fmtRp(pokok + jasa + denda) + ')' });
+    if (res.offline_queued) {
+      showToast('Angsuran LKD disimpan ke Antrean Offline HP.');
+    } else {
+      showToast('Angsuran LKD berhasil diposting.');
+      loadLkdList();
+    }
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+function updateAsetConditionalFields() {
+  const katEl = document.getElementById('astKat');
+  const milikEl = document.getElementById('astMilik');
+  const tanahEl = document.getElementById('astTanah');
+  if (!katEl || !milikEl) return;
+
+  const kat = String(katEl.value || '').toUpperCase();
+  const milik = String(milikEl.value || '').toUpperCase();
+  const isLandOrBuilding = (kat === 'TANAH' || kat === 'BANGUNAN');
+  const isBangunan = (kat === 'BANGUNAN');
+  const isDesaRef = (milik === 'PINJAM_PAKAI_DESA' || milik === 'SEWA');
+
+  toggleEl('astLandBuildingPanel', isLandOrBuilding);
+  toggleEl('astKonstGroup', isBangunan);
+  toggleEl('astDesaRefGroup', isDesaRef);
+
+  const akhirLahanGrp = document.getElementById('astAkhirLahanGroup');
+  if (akhirLahanGrp) {
+    const tanahVal = tanahEl ? String(tanahEl.value || '').toUpperCase() : '';
+    const needAkhirLahan = isLandOrBuilding && (isDesaRef || tanahVal !== 'TANAH_MILIK_BUMDES');
+    toggleEl('astAkhirLahanGroup', needAkhirLahan);
+  }
+}
+
+async function loadAsetList() {
+  showLoader('Memuat daftar aset tetap...');
+  try {
+    const res = await callServer('getBukuPembantu', STATE.token, 'ASET_TETAP');
+    let h1 = '<thead><tr><th>Nama Aset (Milik BUMDesa)</th><th>Kategori</th><th>Status</th><th class="num">Perolehan</th><th class="num">Akum. Susut</th><th class="num">Nilai Buku</th><th>Aksi</th></tr></thead><tbody>';
+    (res.milik_bumdes || []).forEach(function (a) {
+      const btn = a.status_konstruksi === 'KDP_DALAM_PROSES'
+        ? '<button class="btn btn-success btn-sm" onclick="promptKapitalisasiKdp(\'' + esc(a.id_aset) + '\')">Kapitalisasi ke Gedung</button>' : '-';
+      h1 += '<tr><td><strong>' + esc(a.nama_aset) + '</strong><br><small>' + esc(a.status_tanah_berdiri) + '</small></td><td>' + esc(a.kategori_aset) +
+        '</td><td>' + esc(a.status_konstruksi) + '</td><td class="num">' + fmtRp(a.harga_perolehan) + '</td><td class="num">' + fmtRp(a.akum_penyusutan) +
+        '</td><td class="num"><strong>' + fmtRp(a.nilai_buku_akhir) + '</strong></td><td>' + btn + '</td></tr>';
+    });
+    document.getElementById('tblAsetMilik').innerHTML = h1 + '</tbody>';
+
+    let h2 = '<thead><tr><th>Aset Desa Ekstrakomptabel (Pinjam Pakai / Sewa — Di Luar Neraca)</th><th>Kode Barang Desa</th><th>Status</th><th>Berakhir Hak</th></tr></thead><tbody>';
+    (res.ekstrakomptabel_desa || []).forEach(function (a) {
+      h2 += '<tr><td>' + esc(a.nama_aset) + '</td><td>' + esc(a.kode_barang_aset_desa || '-') + '</td><td>' + esc(a.status_kepemilikan) + '</td><td>' + esc(a.tgl_akhir_hak_lahan || '-') + '</td></tr>';
+    });
+    document.getElementById('tblAsetDesa').innerHTML = h2 + '</tbody>';
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleSaveAset(ev) {
+  ev.preventDefault();
+  const harga = parseRp(document.getElementById('astHarga').value);
+  if (!confirmIfLarge(harga, 'Perolehan Aset Tetap')) return;
+  showLoader('Menyimpan aset tetap...');
+  try {
+    const res = await callServer('submitPerolehanAsetTetap', STATE.token, {
+      kode_unit: document.getElementById('astUnit').value,
+      nama_aset: document.getElementById('astNama').value,
+      kategori_aset: document.getElementById('astKat').value,
+      status_kepemilikan: document.getElementById('astMilik').value,
+      status_konstruksi: document.getElementById('astKonst').value,
+      kode_akun_lawan: document.getElementById('astLawan').value,
+      tgl_perolehan: document.getElementById('astTgl').value,
+      harga_perolehan: harga,
+      status_tanah_berdiri: document.getElementById('astTanah').value,
+      tgl_akhir_hak_lahan: document.getElementById('astAkhirLahan').value,
+      kode_barang_aset_desa: document.getElementById('astKodeDesa').value,
+      pemegang_alas_hak: document.getElementById('astPemegang').value,
+      dokumen_alas_hak: document.getElementById('astDok').value
+    });
+    showToast(res.ekstrakomptabel ? 'Aset Desa dicatat sebagai inventaris ekstrakomptabel.' : 'Aset tetap tercatat (masa manfaat ' + res.masa_manfaat_bulan + ' bln).');
+    showServerWarnings_(res);
+    ev.target.reset(); initDefaultDates();
+    updateAsetConditionalFields();
+    loadAsetList();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+function promptKapitalisasiKdp(idAset) {
+  const html =
+    '<form id="formModalKdpSelesai" onsubmit="submitModalKapitalisasiKdp_(event, \'' + esc(idAset) + '\')">' +
+      '<div class="form-group"><label for="mKdpBast">Nomor Berita Acara Selesai Pekerjaan (BAST)</label><input type="text" id="mKdpBast" placeholder="Contoh: BAST/01/2026" required></div>' +
+      '<div class="form-group"><label for="mKdpTgl">Tanggal Gedung Siap Pakai</label><input type="date" id="mKdpTgl" value="' + esc(todayIso()) + '" required></div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">' +
+        '<button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+        '<button type="submit" class="btn btn-primary">Selesaikan &amp; Pindahkan ke Aset Gedung</button>' +
+      '</div>' +
+    '</form>';
+  openModal('Selesaikan Pembangunan Gedung (Kapitalisasi KDP)', html);
+}
+
+async function submitModalKapitalisasiKdp_(ev, idAset) {
+  ev.preventDefault();
+  const noBast = document.getElementById('mKdpBast').value.trim();
+  const tgl = document.getElementById('mKdpTgl').value || todayIso();
+  closeModal();
+  showLoader('Memindahkan bangunan ke akun Aset Gedung...');
+  try {
+    await callServer('kapitalisasiKdpKeGedung', STATE.token, idAset, tgl, noBast);
+    showToast('Pembangunan selesai & resmi dicatat sebagai Gedung/Bangunan.');
+    loadAsetList();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function loadRecentJournals() {
+  showLoader('Memuat riwayat jurnal...');
+  try {
+    const status = document.getElementById('riwFilterStatus').value;
+    const res = await callServer('getRecentJournals', STATE.token, { status_posting: status, limit: 100 });
+    const isDir = STATE.profile && STATE.profile.role === 'DIREKTUR';
+    const isCanRev = STATE.profile && ['DIREKTUR', 'BENDAHARA'].includes(STATE.profile.role);
+
+    let html = '<thead><tr><th>Tanggal</th><th>No. Bukti</th><th>Unit</th><th>Jenis</th><th>Keterangan</th><th class="num">Nominal</th><th>Status</th><th>Aksi</th></tr></thead><tbody>';
+    (res.items || []).forEach(function (j) {
+      let acts = '';
+      if (j.url_bukti_dukung) {
+        acts += '<button class="btn btn-outline btn-sm" onclick="previewPrivateEvidence(\'' + esc(j.url_bukti_dukung) + '\')">Bukti</button> ';
+      }
+      if (j.status_posting === 'PENDING_APPROVAL' && isDir) {
+        acts += '<button class="btn btn-success btn-sm" onclick="handleApproveJournal(\'' + esc(j.id_jurnal) + '\')">Setujui</button> ';
+      }
+      if (j.status_posting === 'POSTED' && isCanRev && j.jenis_jurnal !== 'KOREKSI' && j.jenis_jurnal !== 'PENUTUP') {
+        acts += '<button class="btn btn-danger btn-sm" onclick="handleKoreksiJournal(\'' + esc(j.id_jurnal) + '\',\'' + esc(j.no_bukti) + '\')">Koreksi</button>';
+      }
+      const badgeCls = j.status_posting === 'POSTED' ? 'badge-green' : 'badge-amber';
+      html += '<tr><td>' + esc(j.tgl_transaksi) + '</td><td><strong>' + esc(j.no_bukti) + '</strong></td><td>' + esc(j.kode_unit) +
+        '</td><td>' + esc(j.jenis_jurnal) + '</td><td>' + esc(j.keterangan_umum) + '</td><td class="num">' + fmtRp(j.total_debit) +
+        '</td><td><span class="badge ' + badgeCls + '">' + esc(j.status_posting) + '</span></td><td style="white-space:nowrap;">' + (acts || '-') + '</td></tr>';
+    });
+    document.getElementById('tblRecentJournals').innerHTML = html + '</tbody>';
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function previewPrivateEvidence(fileId) {
+  showLoader('Mengambil bukti privat terenkripsi dari Drive...');
+  try {
+    const res = await callServer('getPrivateEvidenceBase64', STATE.token, fileId);
+    if (res.mime_type === 'application/pdf') {
+      openModal('Bukti Dukung: ' + res.file_name, '<iframe src="' + esc(res.data_uri) + '" style="width:100%;height:70vh;border:none;"></iframe>');
+    } else {
+      openModal('Bukti Dukung: ' + res.file_name, '<img src="' + esc(res.data_uri) + '" style="max-width:100%;border-radius:8px;">');
+    }
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleApproveJournal(idJurnal) {
+  if (!confirm('Setujui dan posting jurnal ini secara resmi?')) return;
+  showLoader('Menyetujui jurnal...');
+  try {
+    await callServer('approvePendingJournal', STATE.token, idJurnal);
+    showToast('Jurnal disetujui dan diposting.');
+    loadRecentJournals();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+function handleKoreksiJournal(idJurnal, noBukti) {
+  const html =
+    '<div class="alert-box alert-INFO" style="margin-bottom:10px;">Data yang sudah dicatat tidak dihapus. Sistem akan membuat <strong>catatan pembalik resmi</strong> agar nilai kesalahan kembali menjadi nol dan tetap tercatat untuk audit.</div>' +
+    '<form id="formModalKoreksiJurnal" onsubmit="submitModalKoreksiJournal_(event, \'' + esc(idJurnal) + '\')">' +
+      '<div class="form-group"><label for="mKorAlasan">Alasan Pembetulan untuk No. Bukti <code>' + esc(noBukti) + '</code> (Wajib)</label>' +
+        '<input type="text" id="mKorAlasan" required placeholder="Contoh: Salah nominal / salah pilih akun beban">' +
+      '</div>' +
+      '<div class="form-group"><label for="mKorTgl">Tanggal Efektif Catatan Pembalik</label>' +
+        '<input type="date" id="mKorTgl" value="' + esc(todayIso()) + '" required>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">' +
+        '<button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+        '<button type="submit" class="btn btn-danger">Buat Jurnal Pembalik</button>' +
+      '</div>' +
+    '</form>';
+  openModal('Batalkan / Koreksi Transaksi ' + noBukti, html);
+}
+
+async function submitModalKoreksiJournal_(ev, idJurnal) {
+  ev.preventDefault();
+  const alasan = document.getElementById('mKorAlasan').value.trim();
+  const tglKor = document.getElementById('mKorTgl').value.trim();
+  if (!alasan) return showToast('Alasan pembetulan wajib diisi.', 'warn');
+  closeModal();
+  showLoader('Membuat jurnal pembalik...');
+  try {
+    const res = await callServer('createJurnalKoreksi', STATE.token, idJurnal, alasan, tglKor);
+    showToast('Jurnal pembalik dibuat: ' + res.no_bukti + ' (' + res.status_posting + ').');
+    loadRecentJournals();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+/* ==================== ASISTEN AKRUAL & TUTUP BUKU ==================== */
+
+async function handleRunPenyusutan() {
+  const ym = document.getElementById('akrBulanDep').value;
+  if (!confirm('Jalankan penyusutan garis lurus tanpa residu untuk periode ' + ym + '?')) return;
+  showLoader('Menghitung penyusutan aset tetap...');
+  try {
+    const res = await callServer('runPenyusutanBulanan', STATE.token, ym);
+    showToast('Penyusutan selesai: ' + res.aset_disusutkan + ' aset diproses.');
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleRunDeferral() {
+  const ym = document.getElementById('akrBulanDef').value;
+  showLoader('Menjalankan amortisasi deferral...');
+  try {
+    const res = await callServer('runAmortisasiDeferralBulanan', STATE.token, ym);
+    showToast('Amortisasi selesai: ' + res.jadwal_diproses + ' jadwal diakui.');
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleLoadSuggestedPenyisihan() {
+  showLoader('Mengambil saldo piutang & aging sub-ledger...');
+  try {
+    const res = await callServer(
+      'getSuggestedPenyisihanPiutang',
+      STATE.token,
+      document.getElementById('pnyUnit').value,
+      document.getElementById('pnyAkun').value,
+      document.getElementById('pnyTgl').value
+    );
+    const sug = res.suggested || {};
+    document.getElementById('pnyLancar').value = Number(sug.lancar || 0).toLocaleString('id-ID');
+    document.getElementById('pnyKL').value = Number(sug.kurang_lancar || 0).toLocaleString('id-ID');
+    document.getElementById('pnyDiragukan').value = Number(sug.diragukan || 0).toLocaleString('id-ID');
+    document.getElementById('pnyMacet').value = Number(sug.macet || 0).toLocaleString('id-ID');
+    const infoEl = document.getElementById('pnySuggestInfo');
+    if (infoEl) {
+      infoEl.innerHTML = 'Sumber: <strong>' + esc(res.source_info || '-') + '</strong> | Saldo Piutang BB: <strong>' +
+        fmtRp(res.gl_piutang_bruto || 0) + '</strong> | Penyisihan Eksisting: <strong>' + fmtRp(res.gl_penyisihan_eksisting || 0) + '</strong>';
+    }
+    showToast('Saldo & pengelompokan umur piutang berhasil dimuat.');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+async function handleRunPenyisihan(ev) {
+  ev.preventDefault();
+  showLoader('Menghitung penyisihan piutang...');
+  try {
+    const res = await callServer('runPenyisihanPiutang', STATE.token, {
+      tgl_penilaian: document.getElementById('pnyTgl').value,
+      kode_akun_penyisihan: document.getElementById('pnyAkun').value,
+      kode_unit: document.getElementById('pnyUnit').value,
+      saldo_lancar: parseRp(document.getElementById('pnyLancar').value),
+      saldo_kurang_lancar: parseRp(document.getElementById('pnyKL').value),
+      saldo_diragukan: parseRp(document.getElementById('pnyDiragukan').value),
+      saldo_macet: parseRp(document.getElementById('pnyMacet').value)
+    });
+    showServerWarnings_(res);
+    showToast('Penyisihan selesai. Target: ' + fmtRp(res.target_penyisihan || 0) + ' | Dijurnal: ' + fmtRp(res.selisih_dijurnal || 0));
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleStokOpnameAtk(ev) {
+  ev.preventDefault();
+  showLoader('Mencatat penyesuaian sisa fisik ATK...');
+  try {
+    const res = await callServer('submitStokOpnameAtk', STATE.token,
+      document.getElementById('atkTgl').value,
+      document.getElementById('atkUnit').value,
+      parseRp(document.getElementById('atkSisa').value)
+    );
+    showToast('Penyesuaian sisa ATK diposting: ' + res.no_bukti);
+    ev.target.reset(); initDefaultDates();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleRunBatchPenyesuaianBulan() {
+  const ym = document.getElementById('akrBatchBulan').value || currentMonthIso();
+  if (!confirm('Jalankan seluruh penyesuaian akrual bulan ' + ym + ' (Penyusutan Aset + Amortisasi Deferral + Penyisihan Piutang Otomatis)?')) return;
+  showLoader('Menjalankan paket penyesuaian akrual bulan ' + ym + '...');
+  try {
+    const res = await callServer('runBatchPenyesuaianBulan', STATE.token, ym);
+    showToast(
+      'Penyesuaian ' + ym + ' selesai: Penyusutan (' + (res.penyusutan_count || 0) + ' aset), ' +
+      'Deferral (' + (res.deferral_count || 0) + ' jadwal), Penyisihan (' + (res.penyisihan_count || 0) + ' pos).'
+    );
+    await bootAuthenticatedApp();
+    navigateTenant('akrual');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+async function handleTutupBuku() {
+  showLoader('Memeriksa checklist kesiapan Tutup Buku Tahunan...');
+  let chkRes;
+  try {
+    chkRes = await callServer('getPreCloseChecklist', STATE.token);
+  } catch (err) {
+    hideLoader();
+    return showToast(err.message, 'error');
+  }
+  hideLoader();
+
+  const yr = chkRes.tahun_buku || '';
+  const items = chkRes.items || [];
+  const hasHardFail = !chkRes.can_close_hard;
+  const hasWarnings = !!chkRes.has_warnings;
+
+  let listHtml = '<div style="margin-bottom:10px;">' + items.map(function (it) {
+    const cls = it.passed ? 'alert-SUCCESS' : (it.severity === 'HARD' ? 'alert-DANGER' : 'alert-WARNING');
+    const badge = it.passed ? 'LULUS' : (it.severity === 'HARD' ? 'WAJIB DIPERBAIKI' : 'PERHATIAN AUDIT');
+    return '<div class="alert-box ' + cls + '" style="padding:7px 10px;margin-bottom:6px;">' +
+      '<strong>[' + badge + '] ' + esc(it.title) + '</strong><br>' +
+      '<span style="font-size:12px;">' + esc(it.detail) + '</span></div>';
+  }).join('') + '</div>';
+
+  listHtml += '<div style="margin:8px 0;"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">' +
+    '<input type="checkbox" id="tbOpenNextYearChk" checked style="width:auto;"> Sekaligus buka kebijakan Tahun Buku berikutnya (Tahun ' + esc(Number(yr) + 1) + ')' +
+    '</label></div>';
+
+  if (hasHardFail) {
+    openModal(
+      'Checklist Tutup Buku Tahun ' + yr + ' — Belum Siap',
+      listHtml +
+      '<div class="alert-box alert-DANGER">Terdapat syarat wajib yang belum terpenuhi. Selesaikan terlebih dahulu sebelum menutup tahun buku secara permanen.</div>'
+    );
+    return;
+  }
+
+  showTypingConfirmModal_({
+    title: 'Konfirmasi Ganda Tutup Buku Tahun ' + yr,
+    summaryHtml: listHtml,
+    expectedPhrase: 'TUTUP BUKU ' + yr,
+    checkboxText: hasWarnings
+      ? 'Saya selaku Direktur telah meninjau seluruh catatan perhatian akrual di atas dan tetap melanjutkan penutupan permanen Tahun Buku ' + yr + '.'
+      : 'Saya memahami bahwa setelah Tutup Buku dijalankan, transaksi pada Tahun Buku ' + yr + ' akan dikunci permanen.',
+    confirmBtnText: 'Kunci & Tutup Buku Permanen',
+    confirmBtnClass: 'btn-danger',
+    onConfirm: async function () {
+      const openNext = !!(document.getElementById('tbOpenNextYearChk') && document.getElementById('tbOpenNextYearChk').checked);
+      closeModal();
+      showLoader('Menjalankan Tutup Buku Tahunan ' + yr + '...');
+      try {
+        const res = await callServer('runTutupBukuTahunan', STATE.token, {
+          buka_tahun_berikutnya: openNext,
+          acknowledged_warnings: true
+        });
+        showToast('Tutup buku ' + res.tahun_ditutup + ' selesai! Laba/Rugi ditutup: ' + fmtRp(res.laba_rugi_ditutup));
+        await bootAuthenticatedApp();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        hideLoader();
+      }
+    }
+  });
+}
+
+/* ==================== 5 LAPORAN KEUANGAN & POSTER 578/2026 ==================== */
+</script>

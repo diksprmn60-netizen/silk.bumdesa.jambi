@@ -1,0 +1,619 @@
+<script>
+async function loadImportWorkspace() {
+  if (!STATE.token) return;
+  await checkImportExistingDataWarning();
+  await refreshImportSnapshots();
+}
+
+function getSelectedImportTargets_() {
+  const picked = [];
+  document.querySelectorAll('.imp-target-chk:checked').forEach(function (c) {
+    picked.push(String(c.value || '').toUpperCase());
+  });
+  return picked;
+}
+
+async function checkImportExistingDataWarning() {
+  const warnBox = document.getElementById('importExistingWarningBox');
+  if (!warnBox || !STATE.token) return;
+  const targets = getSelectedImportTargets_();
+  if (targets.length === 0) {
+    warnBox.className = 'alert-box alert-WARNING';
+    warnBox.innerHTML = '<strong>Pilih minimal satu bagian data</strong> yang ingin diimpor.';
+    return;
+  }
+  try {
+    const res = await callServer('inspectImportTargetTables', STATE.token, targets);
+    if (res && res.has_existing_data && res.warnings && res.warnings.length > 0) {
+      warnBox.className = 'alert-box alert-WARNING';
+      warnBox.innerHTML =
+        '<strong>Notifikasi Data Eksisting &amp; Risiko Duplikasi:</strong><br>' +
+        res.warnings.map(esc).join('<br>') +
+        '<div style="margin-top:4px;font-size:11.5px;">Sistem akan membuat <em>snapshot backup</em> otomatis sebelum impor sehingga Anda dapat melakukan <strong>Rollback</strong> jika ada data yang keliru atau duplikat.</div>';
+    } else {
+      warnBox.className = 'alert-box alert-WARNING hidden';
+      warnBox.textContent = '';
+    }
+  } catch (e) { /* abaikan saat belum login penuh */ }
+}
+
+async function refreshImportSnapshots() {
+  const sel = document.getElementById('importSnapshotSelect');
+  if (!sel || !STATE.token) return;
+  try {
+    const res = await callServer('listImportSnapshots', STATE.token);
+    const items = (res && res.items) || [];
+    if (items.length === 0) {
+      sel.innerHTML = '<option value="">(Belum ada snapshot backup tersimpan)</option>';
+      return;
+    }
+    sel.innerHTML = items.map(function (it) {
+      return '<option value="' + esc(it.snapshot_id) + '">' +
+        esc(it.snapshot_id + ' — ' + (it.created_at_wib || '') + ' (' + (it.keterangan || '') + ')') +
+        '</option>';
+    }).join('');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function handleManualSnapshotBackup() {
+  showLoader('Menyimpan snapshot backup data...');
+  try {
+    const res = await callServer('createImportSnapshotBackup', STATE.token, 'Backup manual sebelum import');
+    showToast('Backup tersimpan (' + res.snapshot_id + ').');
+    await refreshImportSnapshots();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+async function handleRollbackSnapshot(overrideSnapId) {
+  const sel = document.getElementById('importSnapshotSelect');
+  const snapId = overrideSnapId || (sel ? sel.value : '');
+  if (!snapId) {
+    return showToast('Pilih snapshot backup terlebih dahulu untuk melakukan rollback.', 'warn');
+  }
+  const snapLabel = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].textContent : snapId;
+  showTypingConfirmModal_({
+    title: 'Konfirmasi Ganda Rollback Data',
+    summaryHtml:
+      '<div class="alert-box alert-WARNING">' +
+        '<strong>PERINGATAN ROLLBACK SNAPSHOT:</strong><br>' +
+        'Seluruh tabel Profil, Unit, SDM, Mitra, Aset Tetap, Jurnal, Persediaan, dan Pelanggan akan dikembalikan ke kondisi snapshot <strong>' + esc(snapLabel) + '</strong>.<br>' +
+        'Perubahan setelah waktu snapshot tersebut akan tertimpa.' +
+      '</div>',
+    expectedPhrase: 'ROLLBACK',
+    checkboxText: 'Saya telah memeriksa ID snapshot yang dipilih dan menyetujui pemulihan data.',
+    confirmBtnText: 'Jalankan Rollback Sekarang',
+    confirmBtnClass: 'btn-danger',
+    onConfirm: async function () {
+      closeModal();
+      showLoader('Melakukan rollback data ke snapshot ' + snapId + '...');
+      try {
+        const res = await callServer('rollbackImportSnapshot', STATE.token, snapId);
+        showToast(res.message || 'Rollback selesai.');
+        await refreshImportSnapshots();
+        await checkImportExistingDataWarning();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        hideLoader();
+      }
+    }
+  });
+}
+
+function crc32Table_() {
+  const tbl = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    tbl[i] = c >>> 0;
+  }
+  return tbl;
+}
+const CRC32_TBL = crc32Table_();
+
+function crc32Bytes_(u8) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) {
+    c = CRC32_TBL[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  }
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function xmlEsc_(s) {
+  return String(s === null || s === undefined ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+function colLetter_(idx0) {
+  let s = '';
+  let n = idx0 + 1;
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    s = String.fromCharCode(65 + rem) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+function buildWorksheetXml_(rows) {
+  let xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
+  rows.forEach(function (r, rIdx) {
+    xml += '<row r="' + (rIdx + 1) + '">';
+    r.forEach(function (val, cIdx) {
+      const ref = colLetter_(cIdx) + (rIdx + 1);
+      if (typeof val === 'number' && !isNaN(val)) {
+        xml += '<c r="' + ref + '"><v>' + val + '</v></c>';
+      } else {
+        xml += '<c r="' + ref + '" t="inlineStr"><is><t>' + xmlEsc_(val) + '</t></is></c>';
+      }
+    });
+    xml += '</row>';
+  });
+  xml += '</sheetData></worksheet>';
+  return xml;
+}
+
+function buildStoredZipBlob_(entries) {
+  const enc = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  entries.forEach(function (ent) {
+    const nameBytes = enc.encode(ent.name);
+    const dataBytes = enc.encode(ent.content);
+    const crc = crc32Bytes_(dataBytes);
+    const sz = dataBytes.length;
+
+    const lh = new Uint8Array(30 + nameBytes.length);
+    const dvL = new DataView(lh.buffer);
+    dvL.setUint32(0, 0x04034b50, true);
+    dvL.setUint16(4, 20, true);
+    dvL.setUint16(6, 0x0800, true);
+    dvL.setUint16(8, 0, true);
+    dvL.setUint16(10, 0, true);
+    dvL.setUint16(12, 0, true);
+    dvL.setUint32(14, crc, true);
+    dvL.setUint32(18, sz, true);
+    dvL.setUint32(22, sz, true);
+    dvL.setUint16(26, nameBytes.length, true);
+    dvL.setUint16(28, 0, true);
+    lh.set(nameBytes, 30);
+
+    localParts.push(lh, dataBytes);
+
+    const ch = new Uint8Array(46 + nameBytes.length);
+    const dvC = new DataView(ch.buffer);
+    dvC.setUint32(0, 0x02014b50, true);
+    dvC.setUint16(4, 20, true);
+    dvC.setUint16(6, 20, true);
+    dvC.setUint16(8, 0x0800, true);
+    dvC.setUint16(10, 0, true);
+    dvC.setUint16(12, 0, true);
+    dvC.setUint16(14, 0, true);
+    dvC.setUint32(16, crc, true);
+    dvC.setUint32(20, sz, true);
+    dvC.setUint32(24, sz, true);
+    dvC.setUint16(28, nameBytes.length, true);
+    dvC.setUint16(30, 0, true);
+    dvC.setUint16(32, 0, true);
+    dvC.setUint16(34, 0, true);
+    dvC.setUint16(36, 0, true);
+    dvC.setUint32(38, 0, true);
+    dvC.setUint32(42, offset, true);
+    ch.set(nameBytes, 46);
+
+    centralParts.push(ch);
+    offset += lh.length + dataBytes.length;
+  });
+
+  const centralSize = centralParts.reduce(function (acc, p) { return acc + p.length; }, 0);
+  const eocd = new Uint8Array(22);
+  const dvE = new DataView(eocd.buffer);
+  dvE.setUint32(0, 0x06054b50, true);
+  dvE.setUint16(4, 0, true);
+  dvE.setUint16(6, 0, true);
+  dvE.setUint16(8, entries.length, true);
+  dvE.setUint16(10, entries.length, true);
+  dvE.setUint32(12, centralSize, true);
+  dvE.setUint32(16, offset, true);
+  dvE.setUint16(20, 0, true);
+
+  return new Blob(localParts.concat(centralParts, [eocd]), {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  });
+}
+
+function getTemplateSheetsSpec_() {
+  return {
+    Petunjuk_Import: [
+      ['Sheet Tujuan', 'Kolom Wajib', 'Aturan Pengisian'],
+      ['Profil_BUMDesa', 'alamat_kedudukan, no_perdes_pendirian, no_sertifikat_ahu, npwp_bumdes, bank_rekening_resmi, no_rekening', 'Memperbarui identitas & legalitas profil BUMDesa.'],
+      ['Unit_Usaha', 'kode_unit, nama_unit, sektor_akuntansi, status_entitas_unit', 'sektor_akuntansi: DAGANG, JASA_UMUM, JASA_PELANGGAN, MANUFAKTUR_BUDIDAYA, PINJAMAN_LKD.'],
+      ['Pengurus_SDM', 'nama_lengkap, jabatan, kode_unit_tugas, status_aktif', 'jabatan: DIREKTUR_UTAMA, BENDAHARA, SEKRETARIS, PENGAWAS, PENASIHAT_KADES, MANAJER_UNIT, PEGAWAI_UNIT, KOLEKTOR.'],
+      ['Mitra', 'nama_mitra, peran', 'peran: KEDUANYA, DEBITUR, atau KREDITUR.'],
+      ['Daftar_Aset_Tetap', 'kode_unit, nama_aset, kategori_aset, status_kepemilikan, tgl_perolehan, jumlah_unit, harga_perolehan, masa_manfaat_bulan', 'Gunakan mode HANYA DAFTAR (REGISTER_ONLY) bila nilai total aset per akun sudah ada di Saldo_Awal agar tidak double-entry.'],
+      ['Saldo_Awal', 'kode_unit, tgl_saldo_awal, kode_akun, debit, kredit', 'Isi nominal positif pada salah satu sisi (debit ATAU kredit).'],
+      ['Jurnal_Umum', 'tgl_transaksi, kode_unit, keterangan_umum, kode_akun, debit, kredit', 'Baris dengan tgl_transaksi + kode_unit + keterangan_umum sama digabung menjadi 1 jurnal balance.'],
+      ['Master_Item_Stok', 'kode_unit, nama_item, jenis_item, satuan, stok_awal, hpp_rata_rata, harga_jual_default, stok_minimum', 'jenis_item: BARANG_DAGANG, BAHAN_BAKU, atau BARANG_JADI.'],
+      ['Pelanggan_PAM_WiFi', 'kode_unit, no_sambungan, nama_pelanggan, no_wa, alamat_rt_rw, nama_paket_tarif, meter_awal_pasang, biaya_pemasangan, deposit_awal', 'Pastikan kode_unit & paket tarif sudah tersedia.']
+    ],
+    Saldo_Awal: [
+      ['kode_unit', 'tgl_saldo_awal', 'kode_akun', 'debit', 'kredit', 'catatan'],
+      ['PST', '2026-01-01', '1.1.01.01', 5000000, 0, 'Kas Tunai Kantor Pusat'],
+      ['PST', '2026-01-01', '1.1.01.02', 20000000, 0, 'Kas di Bank Operasional'],
+      ['PST', '2026-01-01', '3.1.01.01', 0, 25000000, 'Penyertaan Modal Desa Awal']
+    ],
+    Jurnal_Umum: [
+      ['tgl_transaksi', 'kode_unit', 'keterangan_umum', 'kode_akun', 'debit', 'kredit'],
+      ['2026-01-10', 'PST', 'Pembayaran listrik kantor bulan Januari', '6.1.04.01', 350000, 0],
+      ['2026-01-10', 'PST', 'Pembayaran listrik kantor bulan Januari', '1.1.01.01', 0, 350000]
+    ],
+    Daftar_Aset_Tetap: [
+      ['kode_unit', 'nama_aset', 'kategori_aset', 'status_kepemilikan', 'tgl_perolehan', 'jumlah_unit', 'harga_perolehan', 'masa_manfaat_bulan'],
+      ['PST', 'Laptop Administrasi', 'PERALATAN_MESIN', 'MILIK_BUMDES', '2026-01-01', 1, 5000000, 60]
+    ],
+    Master_Item_Stok: [
+      ['kode_unit', 'nama_item', 'jenis_item', 'satuan', 'stok_awal', 'hpp_rata_rata', 'harga_jual_default', 'stok_minimum'],
+      ['TRK', 'Beras Premium 5 Kg', 'BARANG_DAGANG', 'Karung', 20, 60000, 68000, 5]
+    ],
+    Pelanggan_PAM_WiFi: [
+      ['kode_unit', 'no_sambungan', 'nama_pelanggan', 'no_wa', 'alamat_rt_rw', 'nama_paket_tarif', 'meter_awal_pasang', 'biaya_pemasangan', 'deposit_awal'],
+      ['PAM', 'PAM-001', 'Ahmad Fauzi', '081234567890', 'RT 02 / RW 01', 'PAM RT Meter', 0, 250000, 50000]
+    ]
+  };
+}
+
+function downloadImportTemplateExcel() {
+  const spec = getTemplateSheetsSpec_();
+  const names = Object.keys(spec);
+  const wbXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+    names.map(function (n, i) {
+      return '<sheet name="' + xmlEsc_(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>';
+    }).join('') +
+    '</sheets></workbook>';
+  const relsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    names.map(function (n, i) {
+      return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>';
+    }).join('') +
+    '</Relationships>';
+  const rootRelsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+    '</Relationships>';
+  const ctXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+    names.map(function (n, i) {
+      return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+    }).join('') +
+    '</Types>';
+
+  const entries = [
+    { name: '[Content_Types].xml', content: ctXml },
+    { name: '_rels/.rels', content: rootRelsXml },
+    { name: 'xl/workbook.xml', content: wbXml },
+    { name: 'xl/_rels/workbook.xml.rels', content: relsXml }
+  ];
+  names.forEach(function (n, i) {
+    entries.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', content: buildWorksheetXml_(spec[n]) });
+  });
+
+  const blob = buildStoredZipBlob_(entries);
+  triggerSafeFileDownload_(blob, 'Template_Import_SILK_BUMDesa.xlsx', '');
+  showToast('Template Excel (.xlsx) disiapkan.');
+}
+
+function triggerSafeFileDownload_(blob, filename, fallbackText) {
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+  } catch (e) { /* fallback handled below */ }
+
+  if (fallbackText) {
+    const dataUri = 'data:text/csv;charset=utf-8,' + encodeURIComponent(fallbackText);
+    openModal(
+      'Unduh / Salin Template: ' + filename,
+      '<div class="alert-box alert-INFO">Jika unduhan otomatis diblokir oleh sandbox iframe browser, klik tautan di bawah atau salin isi CSV ke Excel/Google Sheets.</div>' +
+      '<div style="margin-bottom:10px;"><a class="btn btn-primary btn-sm" href="' + esc(dataUri) + '" download="' + esc(filename) + '">Unduh ' + esc(filename) + '</a></div>' +
+      '<textarea id="tplCsvFallbackArea" rows="8" readonly style="font-family:monospace;font-size:11.5px;">' + esc(fallbackText) + '</textarea>' +
+      '<div style="margin-top:8px;"><button type="button" class="btn btn-outline btn-sm" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById(\'tplCsvFallbackArea\').value); showToast(\'Isi template CSV disalin ke clipboard.\');">Salin Isi CSV</button></div>'
+    );
+  }
+}
+
+function downloadImportTemplateCsv() {
+  const spec = getTemplateSheetsSpec_();
+  const ju = spec.Jurnal_Umum;
+  const csvStr = ju.map(function (r) {
+    return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(',');
+  }).join('\n');
+  const bomCsv = '\uFEFF' + csvStr;
+  const blob = new Blob([bomCsv], { type: 'text/csv;charset=utf-8' });
+  triggerSafeFileDownload_(blob, 'Template_Import_Jurnal_Umum_SILK_BUMDesa.csv', csvStr);
+  showToast('Template CSV disiapkan.');
+}
+
+function parseDelimitedText_(text) {
+  const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(function (l) { return l.trim() !== ''; });
+  if (lines.length < 2) return [];
+  const delim = lines[0].indexOf('\t') !== -1 ? '\t' : (lines[0].indexOf(';') !== -1 ? ';' : ',');
+  function splitRow(ln) {
+    const out = [];
+    let cur = '';
+    let inQ = false;
+    for (let i = 0; i < ln.length; i++) {
+      const ch = ln[i];
+      if (inQ) {
+        if (ch === '"' && ln[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') inQ = false;
+        else cur += ch;
+      } else {
+        if (ch === '"') inQ = true;
+        else if (ch === delim) { out.push(cur.trim()); cur = ''; }
+        else cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  }
+  const headers = splitRow(lines[0]).map(function (h) { return h.toLowerCase().trim(); });
+  const objs = [];
+  for (let r = 1; r < lines.length; r++) {
+    const vals = splitRow(lines[r]);
+    if (vals.every(function (v) { return v === ''; })) continue;
+    const o = {};
+    headers.forEach(function (h, c) { o[h] = vals[c] !== undefined ? vals[c] : ''; });
+    objs.push(o);
+  }
+  return objs;
+}
+
+function colRefToIdx0_(ref) {
+  const m = String(ref || '').match(/^([A-Z]+)/i);
+  if (!m) return 0;
+  const s = m[1].toUpperCase();
+  let n = 0;
+  for (let i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64);
+  return n - 1;
+}
+
+async function parseXlsxFileToSheets_(file) {
+  const ab = await file.arrayBuffer();
+  const u8 = new Uint8Array(ab);
+  const dv = new DataView(ab);
+  const dec = new TextDecoder('utf-8');
+  const filesMap = {};
+
+  let eocdPos = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocdPos = i; break; }
+  }
+  if (eocdPos === -1) throw new Error('File Excel (.xlsx) tidak valid atau rusak.');
+  const totalEntries = dv.getUint16(eocdPos + 10, true);
+  let cdPos = dv.getUint32(eocdPos + 16, true);
+
+  for (let e = 0; e < totalEntries; e++) {
+    if (dv.getUint32(cdPos, true) !== 0x02014b50) break;
+    const method = dv.getUint16(cdPos + 10, true);
+    const compSize = dv.getUint32(cdPos + 20, true);
+    const nameLen = dv.getUint16(cdPos + 28, true);
+    const extraLen = dv.getUint16(cdPos + 30, true);
+    const commentLen = dv.getUint16(cdPos + 32, true);
+    const localOff = dv.getUint32(cdPos + 42, true);
+    const name = dec.decode(u8.subarray(cdPos + 46, cdPos + 46 + nameLen));
+
+    if (method === 0 && !name.endsWith('/')) {
+      const lNameLen = dv.getUint16(localOff + 26, true);
+      const lExtraLen = dv.getUint16(localOff + 28, true);
+      const dStart = localOff + 30 + lNameLen + lExtraLen;
+      filesMap[name] = dec.decode(u8.subarray(dStart, dStart + compSize));
+    } else if (!name.endsWith('/') && method !== 0) {
+      throw new Error('Gunakan template Excel (.xlsx) yang diunduh dari tombol "Unduh Template Excel (.xlsx)" atau simpan sebagai CSV/TSV jika dikompresi.');
+    }
+    cdPos += 46 + nameLen + extraLen + commentLen;
+  }
+
+  const sharedStrings = [];
+  if (filesMap['xl/sharedStrings.xml']) {
+    const ssDoc = new DOMParser().parseFromString(filesMap['xl/sharedStrings.xml'], 'application/xml');
+    ssDoc.querySelectorAll('si').forEach(function (si) {
+      const texts = Array.prototype.map.call(si.querySelectorAll('t'), function (t) { return t.textContent || ''; });
+      sharedStrings.push(texts.join(''));
+    });
+  }
+
+  const sheetNameByTarget = {};
+  if (filesMap['xl/workbook.xml'] && filesMap['xl/_rels/workbook.xml.rels']) {
+    const wbDoc = new DOMParser().parseFromString(filesMap['xl/workbook.xml'], 'application/xml');
+    const relsDoc = new DOMParser().parseFromString(filesMap['xl/_rels/workbook.xml.rels'], 'application/xml');
+    const rIdToTarget = {};
+    relsDoc.querySelectorAll('Relationship').forEach(function (rel) {
+      const id = rel.getAttribute('Id');
+      const tgt = String(rel.getAttribute('Target') || '').replace(/^\/?xl\//, '');
+      if (id) rIdToTarget[id] = tgt;
+    });
+    wbDoc.querySelectorAll('sheet').forEach(function (sh) {
+      const sName = sh.getAttribute('name') || '';
+      const rId = sh.getAttribute('r:id') || '';
+      const tgt = rIdToTarget[rId];
+      if (tgt) sheetNameByTarget[tgt] = sName;
+    });
+  }
+
+  const result = {};
+  Object.keys(filesMap).forEach(function (fname) {
+    if (!/^xl\/worksheets\/sheet\d+\.xml$/i.test(fname)) return;
+    const sLabel = sheetNameByTarget[fname.replace(/^xl\//, '')] || fname;
+    const doc = new DOMParser().parseFromString(filesMap[fname], 'application/xml');
+    const matrix = [];
+    doc.querySelectorAll('row').forEach(function (rowEl) {
+      const rArr = [];
+      rowEl.querySelectorAll('c').forEach(function (cEl) {
+        const idx0 = colRefToIdx0_(cEl.getAttribute('r') || 'A1');
+        const tAttr = cEl.getAttribute('t') || '';
+        let val = '';
+        if (tAttr === 'inlineStr') {
+          const isEl = cEl.querySelector('is t');
+          val = isEl ? (isEl.textContent || '') : '';
+        } else {
+          const vEl = cEl.querySelector('v');
+          const rawV = vEl ? (vEl.textContent || '') : '';
+          if (tAttr === 's') {
+            val = sharedStrings[parseInt(rawV, 10)] || '';
+          } else {
+            val = rawV;
+          }
+        }
+        rArr[idx0] = val;
+      });
+      if (rArr.some(function (x) { return x !== undefined && String(x).trim() !== ''; })) {
+        matrix.push(rArr);
+      }
+    });
+    if (matrix.length >= 2) {
+      const hdrs = matrix[0].map(function (h) { return String(h || '').toLowerCase().trim(); });
+      const rowsObj = [];
+      for (let i = 1; i < matrix.length; i++) {
+        const o = {};
+        hdrs.forEach(function (h, c) {
+          if (h) o[h] = matrix[i][c] !== undefined ? matrix[i][c] : '';
+        });
+        if (Object.keys(o).some(function (k) { return String(o[k]).trim() !== ''; })) {
+          rowsObj.push(o);
+        }
+      }
+      result[sLabel] = rowsObj;
+    }
+  });
+  return result;
+}
+
+async function handleImportTemplateFile() {
+  const selectedTargets = getSelectedImportTargets_();
+  if (selectedTargets.length === 0) {
+    return showToast('Centang minimal satu bagian data yang ingin diimpor.', 'warn');
+  }
+  const inp = document.getElementById('importTemplateFile');
+  if (!inp || !inp.files || inp.files.length === 0) {
+    return showToast('Pilih file template (.xlsx / .csv) terlebih dahulu.', 'warn');
+  }
+
+  await checkImportExistingDataWarning();
+  const warnBox = document.getElementById('importExistingWarningBox');
+  if (warnBox && !warnBox.classList.contains('hidden')) {
+    const proceed = confirm(
+      'PERHATIAN DATA EKSISTING / DUPLIKASI:\n' +
+      warnBox.innerText + '\n\n' +
+      'Snapshot backup otomatis akan dibuat sebelum impor. Lanjutkan mengimpor data?'
+    );
+    if (!proceed) return;
+  }
+
+  const file = inp.files[0];
+  const lowerName = file.name.toLowerCase();
+  const asetModeEl = document.getElementById('impAsetMode');
+  showLoader('Membuat backup snapshot & memvalidasi file import...');
+  try {
+    const bundle = {
+      selected_targets: selectedTargets,
+      profil_bumdes: [],
+      unit_usaha: [],
+      pengurus_sdm: [],
+      mitra: [],
+      daftar_aset_tetap: [],
+      saldo_awal: [],
+      jurnal_umum: [],
+      master_item_stok: [],
+      pelanggan_pam_wifi: [],
+      import_aset_mode: asetModeEl ? asetModeEl.value : 'REGISTER_ONLY',
+      auto_balance_saldo_awal: !!(document.getElementById('impSaAutoBal') && document.getElementById('impSaAutoBal').checked)
+    };
+
+    if (lowerName.endsWith('.xlsx')) {
+      const sheetsObj = await parseXlsxFileToSheets_(file);
+      Object.keys(sheetsObj).forEach(function (sName) {
+        const lowS = sName.toLowerCase();
+        const rows = sheetsObj[sName] || [];
+        if (lowS.indexOf('profil') !== -1) bundle.profil_bumdes = bundle.profil_bumdes.concat(rows);
+        else if (lowS.indexOf('unit') !== -1) bundle.unit_usaha = bundle.unit_usaha.concat(rows);
+        else if (lowS.indexOf('sdm') !== -1 || lowS.indexOf('pengurus') !== -1) bundle.pengurus_sdm = bundle.pengurus_sdm.concat(rows);
+        else if (lowS.indexOf('mitra') !== -1) bundle.mitra = bundle.mitra.concat(rows);
+        else if (lowS.indexOf('aset') !== -1) bundle.daftar_aset_tetap = bundle.daftar_aset_tetap.concat(rows);
+        else if (lowS.indexOf('saldo') !== -1) bundle.saldo_awal = bundle.saldo_awal.concat(rows);
+        else if (lowS.indexOf('jurnal') !== -1) bundle.jurnal_umum = bundle.jurnal_umum.concat(rows);
+        else if (lowS.indexOf('item') !== -1 || lowS.indexOf('stok') !== -1) bundle.master_item_stok = bundle.master_item_stok.concat(rows);
+        else if (lowS.indexOf('pelanggan') !== -1 || lowS.indexOf('pam') !== -1 || lowS.indexOf('wifi') !== -1) bundle.pelanggan_pam_wifi = bundle.pelanggan_pam_wifi.concat(rows);
+      });
+    } else {
+      const txt = await file.text();
+      const rows = parseDelimitedText_(txt);
+      if (rows.length > 0) {
+        const firstKeys = Object.keys(rows[0]);
+        if (firstKeys.indexOf('nama_aset') !== -1) {
+          bundle.daftar_aset_tetap = rows;
+        } else if (firstKeys.indexOf('kode_akun') !== -1 && firstKeys.indexOf('keterangan_umum') !== -1) {
+          bundle.jurnal_umum = rows;
+        } else if (firstKeys.indexOf('kode_akun') !== -1 && firstKeys.indexOf('tgl_saldo_awal') !== -1) {
+          bundle.saldo_awal = rows;
+        } else if (firstKeys.indexOf('nama_item') !== -1) {
+          bundle.master_item_stok = rows;
+        } else if (firstKeys.indexOf('nama_pelanggan') !== -1) {
+          bundle.pelanggan_pam_wifi = rows;
+        } else {
+          bundle.jurnal_umum = rows;
+        }
+      }
+    }
+
+    const res = await callServer('importDataFromTemplateRows', STATE.token, bundle);
+    const box = document.getElementById('importResultBox');
+    let errHtml = '';
+    if (res.errors && res.errors.length > 0) {
+      errHtml = '<div class="alert-box alert-WARNING" style="margin-top:6px;"><strong>Catatan / Baris Dilewati (' + res.errors.length + '):</strong><br>' +
+        res.errors.map(esc).join('<br>') + '</div>';
+    }
+    if (box) {
+      const rbBtn = res.snapshot_id
+        ? ' <button type="button" class="btn btn-outline btn-sm" style="margin-left:6px;" onclick="handleRollbackSnapshot(\'' + esc(res.snapshot_id) + '\')">Rollback Snapshot (' + esc(res.snapshot_id) + ')</button>'
+        : '';
+      box.innerHTML = '<div class="alert-box alert-SUCCESS">Import selesai (Backup: <strong>' + esc(res.snapshot_id || '-') + '</strong>): ' +
+        'Profil (' + esc(res.profil_count || 0) + '), Unit (' + esc(res.unit_count || 0) + '), SDM (' + esc(res.sdm_count || 0) + '), Mitra (' + esc(res.mitra_count || 0) + '), ' +
+        'Aset (' + esc(res.aset_count || 0) + '), Saldo Awal (' + esc(res.saldo_awal_count) + ' baris), Jurnal Umum (' + esc(res.jurnal_umum_count) + ' jurnal), ' +
+        'Master Item (' + esc(res.item_stok_count) + ' item), Pelanggan (' + esc(res.pelanggan_count) + ' pelanggan).' + rbBtn + '</div>' + errHtml;
+    }
+    inp.value = '';
+    await refreshImportSnapshots();
+    await checkImportExistingDataWarning();
+    if ((res.unit_count || 0) > 0 || (res.profil_count || 0) > 0) {
+      await bootAuthenticatedApp();
+      navigateTenant('import');
+    }
+    showToast('Import data selesai.');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+</script>

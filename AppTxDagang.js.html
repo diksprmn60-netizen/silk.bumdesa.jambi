@@ -1,0 +1,848 @@
+<script>
+function formatCoaOptionLabel_(c, forceShowCode) {
+  const showCode = forceShowCode || !STATE.easyMode;
+  return showCode ? (c.kode_akun + ' — ' + c.nama_akun) : c.nama_akun;
+}
+
+function applyStaticCoaLabels_() {
+  document.querySelectorAll('option.coa-opt-label').forEach(function (opt) {
+    const easyLbl = opt.getAttribute('data-easy');
+    const fullLbl = opt.getAttribute('data-full') || opt.textContent;
+    if (STATE.easyMode && easyLbl) {
+      opt.textContent = easyLbl;
+    } else if (fullLbl) {
+      opt.textContent = fullLbl;
+    }
+  });
+}
+
+function buildSumberKasOptionsHtml_(coaDetail, includeAll) {
+  if (includeAll) {
+    return coaDetail.map(function (c) {
+      return '<option value="' + esc(c.kode_akun) + '">' + esc(formatCoaOptionLabel_(c, false)) + '</option>';
+    }).join('');
+  }
+  const lockedControl = ['1.1.03.06', '1.1.03.07'];
+  const groups = [
+    {
+      label: 'Pendapatan Usaha Utama',
+      match: function (c) {
+        return c.kode_akun.indexOf('4.') === 0 &&
+          c.sub_tipe !== 'KONTRA_PENDAPATAN' &&
+          !['4.2.01.98', '4.2.01.99', '4.3.01.04', '4.3.01.05'].includes(c.kode_akun);
+      }
+    },
+    {
+      label: 'Pelunasan Piutang Mitra',
+      match: function (c) {
+        return c.kode_akun.indexOf('1.1.03.') === 0 && !lockedControl.includes(c.kode_akun);
+      }
+    },
+    {
+      label: 'Setoran Modal Desa, Masyarakat, & Donasi',
+      match: function (c) {
+        return c.kode_akun.indexOf('3.1.') === 0 || c.kode_akun.indexOf('3.4.') === 0;
+      }
+    },
+    {
+      label: 'Pendapatan Lain-lain (Bunga Bank / Denda / Jasa Giro)',
+      match: function (c) {
+        return c.kode_akun.indexOf('7.1.') === 0;
+      }
+    },
+    {
+      label: 'Titipan / Uang Muka / Pinjaman Masuk',
+      match: function (c) {
+        return c.kode_akun.indexOf('2.1.05.') === 0 || c.kode_akun.indexOf('2.2.') === 0;
+      }
+    },
+    {
+      label: 'Penjualan / Pelepasan Investasi & Aset Tetap',
+      match: function (c) {
+        return c.kode_akun.indexOf('1.2.') === 0 ||
+          (c.kode_akun.indexOf('1.3.') === 0 && c.kode_akun.indexOf('1.3.07.') !== 0);
+      }
+    }
+  ];
+
+  let html = '';
+  groups.forEach(function (g) {
+    const matched = coaDetail.filter(g.match);
+    if (matched.length > 0) {
+      html += '<optgroup label="' + esc(g.label) + '">' +
+        matched.map(function (c) {
+          return '<option value="' + esc(c.kode_akun) + '">' + esc(formatCoaOptionLabel_(c, false)) + '</option>';
+        }).join('') +
+        '</optgroup>';
+    }
+  });
+  return html || coaDetail.map(function (c) {
+    return '<option value="' + esc(c.kode_akun) + '">' + esc(formatCoaOptionLabel_(c, false)) + '</option>';
+  }).join('');
+}
+
+function setSelectHtmlPreservingValue_(sel, html) {
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = html;
+  if (prev) {
+    const exists = Array.prototype.some.call(sel.options, function (o) { return o.value === prev; });
+    if (exists) sel.value = prev;
+  }
+}
+
+function populateCommonDropdowns(data) {
+  const units = data.units || [];
+  const coaDetail = (data.coa || []).filter(function (c) { return c.tipe_baris === 'DETAIL'; });
+  const mitra = data.mitra || [];
+  const items = data.items || [];
+
+  const unitOpts = units.map(function (u) {
+    return '<option value="' + esc(u.kode_unit) + '">' + esc(u.kode_unit + ' — ' + u.nama_unit) + '</option>';
+  }).join('');
+  document.querySelectorAll('.unit-select').forEach(function (s) { setSelectHtmlPreservingValue_(s, unitOpts); });
+  setSelectHtmlPreservingValue_(document.getElementById('repUnit'), '<option value="ALL">GABUNGAN / KONSOLIDASIAN BUMDesa</option>' + unitOpts);
+
+  const billingUnits = units.filter(function (u) { return u.sektor_akuntansi === 'JASA_PELANGGAN'; });
+  setSelectHtmlPreservingValue_(
+    document.getElementById('billUnitSelect'),
+    (billingUnits.length > 0 ? billingUnits : units).map(function (u) {
+      return '<option value="' + esc(u.kode_unit) + '">' + esc(u.kode_unit + ' — ' + u.nama_unit) + '</option>';
+    }).join('')
+  );
+
+  const kasOpts = coaDetail.filter(function (c) { return c.sub_tipe === 'KAS_BANK' || c.sub_tipe === 'SETARA_KAS'; })
+    .map(function (c) { return '<option value="' + esc(c.kode_akun) + '">' + esc(formatCoaOptionLabel_(c, false)) + '</option>'; }).join('');
+  document.querySelectorAll('.kas-select').forEach(function (s) { setSelectHtmlPreservingValue_(s, kasOpts); });
+
+  const showAllSumber = !!(document.getElementById('trmShowAllCoa') && document.getElementById('trmShowAllCoa').checked);
+  const sumberHtml = buildSumberKasOptionsHtml_(coaDetail, showAllSumber);
+  document.querySelectorAll('.sumber-kas-select').forEach(function (s) { setSelectHtmlPreservingValue_(s, sumberHtml); });
+
+  const allCoaOpts = coaDetail.map(function (c) {
+    return '<option value="' + esc(c.kode_akun) + '">' + esc(formatCoaOptionLabel_(c, false)) + '</option>';
+  }).join('');
+  document.querySelectorAll('.coa-detail-select').forEach(function (s) { setSelectHtmlPreservingValue_(s, allCoaOpts); });
+
+  const bebanOpts = coaDetail.filter(function (c) { return c.kode_akun.startsWith('6.') || c.kode_akun.startsWith('7.2.') || c.kode_akun.startsWith('7.3.'); })
+    .map(function (c) { return '<option value="' + esc(c.kode_akun) + '">' + esc(formatCoaOptionLabel_(c, false)) + '</option>'; }).join('');
+  document.querySelectorAll('.beban-select').forEach(function (s) { setSelectHtmlPreservingValue_(s, bebanOpts); });
+
+  const rkOpts = coaDetail.filter(function (c) { return c.kode_akun.startsWith('1.1.99.'); })
+    .map(function (c) { return '<option value="' + esc(c.kode_akun) + '">' + esc(formatCoaOptionLabel_(c, false)) + '</option>'; }).join('');
+  document.querySelectorAll('.rk-unit-select').forEach(function (s) { setSelectHtmlPreservingValue_(s, rkOpts); });
+
+  const pendDagangOpts = coaDetail.filter(function (c) { return c.kode_akun.startsWith('4.2.') || c.kode_akun.startsWith('4.3.'); })
+    .filter(function (c) { return c.sub_tipe !== 'KONTRA_PENDAPATAN'; })
+    .map(function (c) { return '<option value="' + esc(c.kode_akun) + '">' + esc(formatCoaOptionLabel_(c, false)) + '</option>'; }).join('');
+  document.querySelectorAll('.pend-dagang-select').forEach(function (s) { setSelectHtmlPreservingValue_(s, pendDagangOpts); });
+
+  applyStaticCoaLabels_();
+
+  const mitraOpts = '<option value="">- Tanpa Mitra -</option>' + mitra.map(function (m) {
+    return '<option value="' + esc(m.id_mitra) + '">' + esc(m.nama_mitra + ' (' + m.peran + ')') + '</option>';
+  }).join('');
+  document.querySelectorAll('.mitra-select').forEach(function (s) { setSelectHtmlPreservingValue_(s, mitraOpts); });
+
+  const itemOpts = items.map(function (i) {
+    return '<option value="' + esc(i.id_item) + '">' + esc(i.nama_item + ' [' + i.kode_unit + ' | Stok: ' + i.stok_akhir + ' ' + i.satuan + ']') + '</option>';
+  }).join('');
+  document.querySelectorAll('.item-select').forEach(function (s) { setSelectHtmlPreservingValue_(s, itemOpts); });
+
+  if (data.policy) {
+    const repM = document.getElementById('repMulai');
+    const repA = document.getElementById('repAkhir');
+    const saT = document.getElementById('saTgl');
+    if (repM && !repM.value) repM.value = data.policy.tgl_mulai_buku;
+    if (repA && !repA.value) repA.value = data.policy.tgl_akhir_buku;
+    if (saT && !saT.value) saT.value = data.policy.tgl_mulai_buku;
+  }
+
+  if (typeof renderTenantUnitCheckboxes === 'function') {
+    renderTenantUnitCheckboxes(units);
+  }
+  if (typeof renderJuStandardTemplates === 'function') {
+    renderJuStandardTemplates();
+  }
+}
+
+function renderTenantDashboard(data) {
+  const alertsHtml = (data.compliance_alerts || []).map(function (a) {
+    return '<div class="alert-box alert-' + esc(a.level) + '"><strong>' + esc(a.kode) + ':</strong> ' + esc(a.pesan) + '</div>';
+  }).join('');
+  document.getElementById('dashAlerts').innerHTML = alertsHtml;
+  toggleEl('dashSaldoAwalBanner', !data.has_saldo_awal);
+
+  const effRole = typeof getEffectiveRole_ === 'function' ? getEffectiveRole_() : ((STATE.profile && STATE.profile.role) || '');
+  const pendingCount = Number(data.pending_approval_count || 0);
+  const showDirBanner = (effRole === 'DIREKTUR' && pendingCount > 0);
+  toggleEl('dashPendingDirBanner', showDirBanner);
+  const pendEl = document.getElementById('dashPendingDirCount');
+  if (pendEl) pendEl.textContent = String(pendingCount);
+
+  const secSet = {};
+  (data.units || []).forEach(function (u) {
+    if (String(u.status_aktif || 'AKTIF').trim().toUpperCase() === 'AKTIF') {
+      secSet[String(u.sektor_akuntansi || '').trim().toUpperCase()] = true;
+    }
+  });
+  const ff = Object.assign({
+    dagang: !!secSet['DAGANG'],
+    jasa_umum: !!secSet['JASA_UMUM'],
+    jasa_pelanggan: !!secSet['JASA_PELANGGAN'],
+    manufaktur: !!secSet['MANUFAKTUR_BUDIDAYA'],
+    pinjaman_lkd: !!secSet['PINJAMAN_LKD']
+  }, data.feature_flags || {});
+  data.feature_flags = ff;
+  const isReadOnly = (effRole === 'PENGAWAS' || effRole === 'PENASIHAT');
+  toggleEl('dashQuickActionsCard', !isReadOnly);
+  toggleEl('qBtnDagang', !!(ff.dagang || ff.manufaktur));
+  toggleEl('qBtnBilling', !!ff.jasa_pelanggan);
+  toggleEl('qBtnManufaktur', !!ff.manufaktur);
+  toggleEl('qBtnLkd', !!ff.pinjaman_lkd);
+
+  const kpis = [
+    { lbl: 'Tahun Buku Aktif', val: (data.policy && data.policy.tahun_buku) || '-' },
+    { lbl: 'Unit Usaha Aktif', val: (data.units || []).length + ' Unit' },
+    { lbl: 'Pengurus / SDM Aktif', val: (data.pengurus || []).length + ' Orang' },
+    { lbl: 'Menunggu Approval Direktur', val: (data.pending_approval_count || 0) + ' Jurnal' }
+  ];
+  document.getElementById('dashKpis').innerHTML = kpis.map(function (k) {
+    return '<div class="kpi-box"><div class="kpi-label">' + esc(k.lbl) + '</div><div class="kpi-value">' + esc(k.val) + '</div></div>';
+  }).join('');
+  if (typeof renderOnboardingStepper_ === 'function') renderOnboardingStepper_();
+}
+
+/* ==================== WIZARD SALDO AWAL & JURNAL UMUM ==================== */
+
+function getAccountNormalSide_(kodeAkun) {
+  const code = String(kodeAkun || '').trim();
+  const coaList = (STATE.bootstrap && STATE.bootstrap.coa) || [];
+  const found = coaList.find(function (c) { return String(c.kode_akun) === code; });
+  const subTipe = found ? String(found.sub_tipe || '').toUpperCase() : '';
+  const nama = found ? String(found.nama_akun || '').toLowerCase() : '';
+  if (
+    subTipe.indexOf('KONTRA_ASET') !== -1 ||
+    subTipe.indexOf('AKUMULASI') !== -1 ||
+    subTipe.indexOf('PENYISIHAN') !== -1 ||
+    nama.indexOf('akumulasi penyusutan') !== -1 ||
+    nama.indexOf('penyisihan piutang') !== -1
+  ) {
+    return 'KREDIT';
+  }
+  const prefix1 = code.charAt(0);
+  if (prefix1 === '1' || prefix1 === '5' || prefix1 === '6' || prefix1 === '7') return 'DEBIT';
+  return 'KREDIT';
+}
+
+function updateSaRowHint_(rowEl) {
+  if (!rowEl) return;
+  const sel = rowEl.querySelector('.sa-akun');
+  const drVal = parseRp(rowEl.querySelector('.sa-dr').value);
+  const crVal = parseRp(rowEl.querySelector('.sa-cr').value);
+  const hintEl = rowEl.querySelector('.sa-meta-hint');
+  if (!sel || !hintEl) return;
+
+  const optText = (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].textContent) || sel.value;
+  const normSide = getAccountNormalSide_(sel.value);
+  let msg = 'Saldo normal akun: ' + normSide + ' (' + optText + ')';
+
+  if (drVal > 0 && crVal > 0) {
+    msg += ' • Isi salah satu saja (Debit ATAU Kredit) pada satu baris.';
+    hintEl.style.color = '#B91C1C';
+  } else if ((normSide === 'DEBIT' && crVal > 0 && drVal === 0) || (normSide === 'KREDIT' && drVal > 0 && crVal === 0)) {
+    msg += ' • Perhatian: terisi di sisi berlawanan dengan saldo normal (' + (drVal > 0 ? 'DEBIT' : 'KREDIT') + ').';
+    hintEl.style.color = '#B45309';
+  } else {
+    hintEl.style.color = '#64748B';
+  }
+  hintEl.textContent = msg;
+}
+
+function addSaldoAwalRow(defaultCode) {
+  const coaDetail = ((STATE.bootstrap && STATE.bootstrap.coa) || []).filter(function (c) {
+    return c.tipe_baris === 'DETAIL' && ['1', '2', '3'].includes(c.kode_akun[0]);
+  });
+  const opts = coaDetail.map(function (c) {
+    const sel = c.kode_akun === defaultCode ? ' selected' : '';
+    return '<option value="' + esc(c.kode_akun) + '"' + sel + '>' + esc(c.kode_akun + ' — ' + c.nama_akun) + '</option>';
+  }).join('');
+  const div = document.createElement('div');
+  div.className = 'sa-row-wrap sa-row';
+  div.innerHTML =
+    '<div class="grid-4">' +
+      '<select class="sa-akun" onchange="recalcSaBalance()">' + opts + '</select>' +
+      '<input type="text" class="rp-input sa-dr" placeholder="Debit (Aset/Kontra)" oninput="recalcSaBalance()">' +
+      '<input type="text" class="rp-input sa-cr" placeholder="Kredit (Utang/Modal)" oninput="recalcSaBalance()">' +
+      '<button type="button" class="btn btn-outline btn-sm" onclick="this.closest(\'.sa-row\').remove();recalcSaBalance();">Hapus</button>' +
+    '</div>' +
+    '<div class="sa-meta-hint"></div>';
+  document.getElementById('saRowsContainer').appendChild(div);
+  attachRpFormatters();
+  updateSaRowHint_(div);
+}
+
+function collectSaNonNormalWarnings_() {
+  const warnings = [];
+  document.querySelectorAll('.sa-row').forEach(function (r, idx) {
+    updateSaRowHint_(r);
+    const sel = r.querySelector('.sa-akun');
+    const dr = parseRp(r.querySelector('.sa-dr').value);
+    const cr = parseRp(r.querySelector('.sa-cr').value);
+    if (dr <= 0 && cr <= 0) return;
+    const normSide = getAccountNormalSide_(sel.value);
+    const label = (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].textContent) || sel.value;
+    if (dr > 0 && cr > 0) {
+      warnings.push('Baris #' + (idx + 1) + ' (' + label + ') memiliki nilai Debit dan Kredit sekaligus.');
+    } else if (normSide === 'DEBIT' && cr > 0) {
+      warnings.push('Baris #' + (idx + 1) + ' (' + label + ') bersaldo normal DEBIT, tetapi diisi di KREDIT (' + fmtRp(cr) + ').');
+    } else if (normSide === 'KREDIT' && dr > 0) {
+      warnings.push('Baris #' + (idx + 1) + ' (' + label + ') bersaldo normal KREDIT, tetapi diisi di DEBIT (' + fmtRp(dr) + ').');
+    }
+  });
+  return warnings;
+}
+
+function recalcSaBalance() {
+  let dr = 0, cr = 0;
+  document.querySelectorAll('.sa-row').forEach(function (r) {
+    dr += parseRp(r.querySelector('.sa-dr').value);
+    cr += parseRp(r.querySelector('.sa-cr').value);
+  });
+  const badge = document.getElementById('saBalanceBadge');
+  badge.textContent = 'Debit ' + fmtRp(dr) + ' | Kredit ' + fmtRp(cr) + (dr === cr ? ' (BALANCE)' : ' (Selisih ' + fmtRp(dr - cr) + ')');
+  badge.className = 'badge ' + (dr === cr ? 'badge-green' : 'badge-amber');
+
+  const warns = collectSaNonNormalWarnings_();
+  const warnBox = document.getElementById('saNormalWarning');
+  if (warnBox) {
+    if (warns.length > 0) {
+      warnBox.className = 'alert-box alert-WARNING';
+      warnBox.innerHTML = '<strong>Peringatan Posisi Saldo Normal:</strong><br>' + warns.map(esc).join('<br>');
+    } else {
+      warnBox.className = 'alert-box alert-WARNING hidden';
+      warnBox.textContent = '';
+    }
+  }
+}
+
+async function handleSubmitSaldoAwal(ev) {
+  ev.preventDefault();
+  const entries = [];
+  document.querySelectorAll('.sa-row').forEach(function (r) {
+    const dr = parseRp(r.querySelector('.sa-dr').value);
+    const cr = parseRp(r.querySelector('.sa-cr').value);
+    if (dr > 0 || cr > 0) entries.push({ kode_akun: r.querySelector('.sa-akun').value, debit: dr, kredit: cr });
+  });
+  if (entries.length === 0) {
+    return showToast('Isi minimal satu baris nominal saldo awal terlebih dahulu.', 'warn');
+  }
+  const warns = collectSaNonNormalWarnings_();
+  if (warns.length > 0) {
+    const ok = confirm(
+      'PERHATIAN SALDO NORMAL AKUN:\n' +
+      warns.join('\n') + '\n\n' +
+      'Pastikan hal ini memang disengaja (mis. akun kontra atau rugi/defisit historis). Lanjutkan menyimpan saldo awal?'
+    );
+    if (!ok) return;
+  }
+  showLoader('Memposting Saldo Awal...');
+  try {
+    const res = await callServer('submitWizardSaldoAwal', STATE.token, {
+      tgl_saldo_awal: document.getElementById('saTgl').value,
+      kode_unit: document.getElementById('saUnit').value,
+      auto_balance_ke_saldo_laba: document.getElementById('saAutoBal').checked,
+      entries: entries
+    });
+    showToast('Saldo Awal tersimpan (' + res.no_bukti + ' | ' + res.status_posting + ').');
+    await bootAuthenticatedApp();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+const JU_STANDARD_TEMPLATES = [
+  { code: 'PST-01', group: 'Jurnal Umum', unit: 'PST', title: '[PST-01] Penyertaan Modal Desa (Kas/Bank)', ket: 'Penerimaan Penyertaan Modal Desa ke Rekening Bank BUMDesa', lines: [['1.1.01.02', 'D'], ['3.1.01.01', 'K']], note: 'Wajib disalurkan ke rekening resmi BUMDesa (PP 11/2021 Ps. 43). Dilarang inbreng tanah/bangunan sebagai modal desa.' },
+  { code: 'PST-02', group: 'Jurnal Umum', unit: 'PST', title: '[PST-02] Mutasi Internal Kas ↔ Bank (Setor/Tarik)', ket: 'Mutasi Internal Kas Tunai ke Bank / Tarik Tunai Bank', lines: [['1.1.01.02', 'D'], ['1.1.01.01', 'K']], note: 'Mutasi kas internal; pada LAK metode langsung otomatis dikecualikan.' },
+  { code: 'PST-03', group: 'Jurnal Umum', unit: 'PST', title: '[PST-03] Transfer RK: Droping Modal Pusat ke Unit', ket: 'Droping Modal Kerja dari Kantor Pusat ke Unit Usaha', lines: [['1.1.99.01', 'D'], ['1.1.01.02', 'K']], note: 'Gunakan tab Kas↔Bank & RK agar jurnal pasangan di unit (3.8.01.01) otomatis terbentuk.' },
+  { code: 'PST-04', group: 'Jurnal Umum', unit: 'PST', title: '[PST-04] Transfer RK: Setoran Unit ke Pusat', ket: 'Penerimaan Setoran Dana dari Unit Usaha ke Kantor Pusat', lines: [['1.1.01.02', 'D'], ['1.1.99.01', 'K']], note: 'Gunakan tab Kas↔Bank & RK agar eliminasi RK Pusat-Unit tetap Rp0.' },
+  { code: 'PST-05', group: 'Jurnal Umum', unit: 'PST', title: '[PST-05] Pembayaran Beban Operasional Rutin', ket: 'Pembayaran Beban Operasional / Administrasi Rutin', lines: [['6.1.99.99', 'D'], ['1.1.01.01', 'K']], note: 'Sesuaikan akun beban (mis. 6.1.02.01 ATK, 6.1.04.01 Listrik).' },
+  { code: 'PST-06', group: 'Jurnal Umum', unit: 'PST', title: '[PST-06] Pembayaran Beban Dibayar Dimuka (>1 Bln)', ket: 'Pembayaran Sewa / Asuransi Dibayar Dimuka', lines: [['1.1.07.01', 'D'], ['1.1.01.02', 'K']], note: 'Untuk manfaat > 1 bulan; diamortisasi bulanan pada akhir periode.' },
+  { code: 'PST-07', group: 'Jurnal Umum', unit: 'PST', title: '[PST-07] Pendapatan / Beban Non-Operasional', ket: 'Penerimaan Jasa Giro / Biaya Administrasi Bank', lines: [['1.1.01.02', 'D'], ['7.1.01.02', 'K']], note: 'Pos non-operasional di luar usaha utama (golongan 7).' },
+  { code: 'PST-08', group: 'Jurnal Umum', unit: 'PST', title: '[PST-08] Perolehan Aset Tetap / KDP (Milik BUMDesa)', ket: 'Pembelian Peralatan / Aset Tetap Milik BUMDesa', lines: [['1.3.03.01', 'D'], ['1.1.01.02', 'K']], note: 'Sesuai batas kapitalisasi kebijakan. Untuk registrasi penyusutan otomatis, gunakan menu Aset Tetap & KDP.' },
+  { code: 'DG-01', group: 'Jurnal Umum', unit: 'LPG', title: '[DG-01] Usaha Dagang: Pembelian Stok Barang', ket: 'Pembelian Persediaan Barang Dagangan', lines: [['1.1.05.01', 'D'], ['1.1.01.01', 'K']], note: 'Gunakan menu Usaha Dagang -> Beli Stok agar kartu stok & HPP rata-rata bergerak ikut terhitung.' },
+  { code: 'DG-02', group: 'Jurnal Umum', unit: 'LPG', title: '[DG-02] Usaha Dagang: Penjualan Barang + HPP (4 Baris)', ket: 'Penjualan Barang Dagangan & Pengakuan HPP', lines: [['1.1.01.01', 'D'], ['4.2.01.01', 'K'], ['5.1.01.01', 'D'], ['1.1.05.01', 'K']], note: 'Baris 1-2: Omzet penjualan; Baris 3-4: HPP & pengurangan persediaan.' },
+  { code: 'DG-03', group: 'Jurnal Umum', unit: 'LPG', title: '[DG-03] Usaha Dagang: Retur Penjualan + Pemulihan Stok', ket: 'Retur Penjualan Barang Dagangan', lines: [['4.2.01.98', 'D'], ['1.1.01.01', 'K'], ['1.1.05.01', 'D'], ['5.1.01.01', 'K']], note: 'Mengoreksi omzet dan mengembalikan nilai persediaan barang yang layak jual kembali.' },
+  { code: 'PAM-01', group: 'Jurnal Umum', unit: 'PAM', title: '[PAM-01] PAM Desa: Pengakuan Tagihan Air (Akrual)', ket: 'Pengakuan Pendapatan Tagihan Air PAM Desa Bulanan', lines: [['1.1.03.06', 'D'], ['4.1.02.01', 'K']], note: 'Catatan: Akun kontrol 1.1.03.06 dikelola lewat menu Pelanggan PAM & WiFi -> Catat Meter / Billing.' },
+  { code: 'PAM-02', group: 'Jurnal Umum', unit: 'PAM', title: '[PAM-02] PAM Desa: Penerimaan Pembayaran Pelanggan', ket: 'Penerimaan Pembayaran Tagihan Air PAM Desa', lines: [['1.1.01.01', 'D'], ['1.1.03.06', 'K']], note: 'Gunakan menu Pelanggan PAM & WiFi -> Bayar & Kuitansi WA agar sub-ledger pelanggan lunas.' },
+  { code: 'WIF-01', group: 'Jurnal Umum', unit: 'WIFI', title: '[WIF-01] WiFi Desa: Pengakuan Tagihan Internet (Akrual)', ket: 'Pengakuan Pendapatan Layanan WiFi Bulanan', lines: [['1.1.03.07', 'D'], ['4.1.12.01', 'K']], note: 'Gunakan menu Pelanggan PAM & WiFi -> Generate Tagihan Flat Serentak.' },
+  { code: 'JSA-01', group: 'Jurnal Umum', unit: 'PST', title: '[JSA-01] Jasa Keagenan / PPOB (Net Method)', ket: 'Penerimaan Transaksi Keagenan (Pokok Titipan + Fee Bersih)', lines: [['1.1.01.01', 'D'], ['2.1.05.06', 'K'], ['4.1.05.01', 'K']], note: 'Dana pokok warga masuk titipan/deposit agen; hanya fee bersih yang masuk pendapatan.' },
+  { code: 'MNF-01', group: 'Jurnal Umum', unit: 'LELE', title: '[MNF-01] Budi Daya / Produksi: Biaya ke WIP', ket: 'Pembebanan Biaya Bibit/Pakan/Upah ke Barang Dalam Proses (WIP)', lines: [['1.1.05.03', 'D'], ['1.1.01.01', 'K']], note: 'Mengumpulkan biaya produksi/siklus budi daya ke akun WIP (1.1.05.03).' },
+  { code: 'MNF-02', group: 'Jurnal Umum', unit: 'LELE', title: '[MNF-02] Budi Daya / Produksi: Selesai Panen ke Barang Jadi', ket: 'Penyelesaian Siklus Budi Daya / Panen ke Persediaan Barang Jadi', lines: [['1.1.05.04', 'D'], ['1.1.05.03', 'K']], note: 'Memindahkan akumulasi biaya WIP menjadi persediaan barang jadi siap jual.' },
+  { code: 'LKD-01', group: 'Jurnal Umum', unit: 'PST', title: '[LKD-01] Pinjaman LKD: Angsuran Pokok & Jasa', ket: 'Penerimaan Angsuran Pokok dan Jasa Pinjaman SPP/UEP', lines: [['1.1.01.01', 'D'], ['1.1.03.04', 'K'], ['4.1.08.02', 'K']], note: 'Pisahkan pelunasan pokok piutang (1.1.03.04/05) dari pendapatan jasa (4.1.08.02/03).' },
+  { code: 'KHS-01', group: 'Khusus / Audit', unit: 'PAM', title: '[KHS-01] Penerimaan di Muka Lintas Periode (Tahunan)', ket: 'Penerimaan Pembayaran Layanan Tahunan Diterima di Muka', lines: [['1.1.01.01', 'D'], ['2.1.05.03', 'K']], note: 'Mencegah lonjakan laba semu; diakui bertahap per bulan via ADJ-03.' },
+  { code: 'KHS-02', group: 'Khusus / Audit', unit: 'LPG', title: '[KHS-02] Penghapusan Stok Rusak / Bocor / Hilang', ket: 'Penghapusan Persediaan Rusak / Bocor Berdasarkan Berita Acara', lines: [['6.1.99.99', 'D'], ['1.1.05.01', 'K']], note: 'Wajib didukung Berita Acara pemeriksaan fisik dan persetujuan Direktur.' },
+  { code: 'KHS-03', group: 'Khusus / Audit', unit: 'LPG', title: '[KHS-03] Distribusi Non-Komersial (Bantuan Desa/Sosial)', ket: 'Penyaluran Barang/Kas untuk Kegiatan Sosial / Bantuan Desa', lines: [['6.1.99.99', 'D'], ['1.1.05.01', 'K']], note: 'Dipisahkan dari HPP penjualan komersial agar margin laba kotor usaha tetap akurat.' },
+  { code: 'ADJ-01', group: 'Jurnal Penyesuaian', unit: 'PST', title: '[ADJ-01] Penyesuaian: Penyusutan Aset Tetap Bulanan', ket: 'Beban Penyusutan Aset Tetap Bulan Berjalan', lines: [['6.1.07.03', 'D'], ['1.3.07.02', 'K']], note: 'Garis lurus tanpa residu. Gunakan menu Akrual & Tutup Buku untuk hitung otomatis seluruh aset.' },
+  { code: 'ADJ-02', group: 'Jurnal Penyesuaian', unit: 'PST', title: '[ADJ-02] Penyesuaian: Amortisasi Beban Dibayar Dimuka', ket: 'Pengakuan Beban Sewa/Asuransi Dibayar Dimuka Bulan Berjalan', lines: [['6.1.99.99', 'D'], ['1.1.07.01', 'K']], note: 'Mengakui porsi beban bulanan dari aset dibayar dimuka.' },
+  { code: 'ADJ-03', group: 'Jurnal Penyesuaian', unit: 'PAM', title: '[ADJ-03] Penyesuaian: Amortisasi Pendapatan Diterima Dimuka', ket: 'Pengakuan Pendapatan Bulanan dari Penerimaan Diterima di Muka', lines: [['2.1.05.03', 'D'], ['4.1.02.01', 'K']], note: 'Mengakui porsi pendapatan yang sudah menjadi hak periode berjalan.' },
+  { code: 'ADJ-04', group: 'Jurnal Penyesuaian', unit: 'PST', title: '[ADJ-04] Penyesuaian: Akrual Beban Terutang Akhir Periode', ket: 'Pengakuan Beban Listrik / Operasional Terutang Akhir Bulan', lines: [['6.1.04.01', 'D'], ['2.1.01.01', 'K']], note: 'Mencatat beban yang sudah terjadi namun tagihannya baru dibayar bulan berikutnya.' },
+  { code: 'ADJ-05', group: 'Jurnal Penyesuaian', unit: 'PST', title: '[ADJ-05] Penyesuaian: Penyisihan Piutang Tak Tertagih', ket: 'Beban Penyisihan Piutang Tak Tertagih Akhir Periode', lines: [['6.1.07.01', 'D'], ['1.1.04.01', 'K']], note: 'Dijurnal sebesar selisih target penyisihan (berdasarkan aging) terhadap saldo penyisihan berjalan.' },
+  { code: 'ADJ-06', group: 'Jurnal Penyesuaian', unit: 'PST', title: '[ADJ-06] Penyesuaian: Kapitalisasi KDP ke Gedung', ket: 'Kapitalisasi Konstruksi Dalam Pengerjaan Selesai ke Gedung', lines: [['1.3.05.01', 'D'], ['1.3.06.01', 'K']], note: 'Dilakukan saat pembangunan selesai dan siap pakai (BAST).' },
+  { code: 'ADJ-07', group: 'Jurnal Penyesuaian', unit: 'PST', title: '[ADJ-07] Penyesuaian: Stok Opname Sisa Fisik ATK', ket: 'Penyesuaian Sisa Fisik Perlengkapan / ATK Akhir Tahun', lines: [['1.1.06.01', 'D'], ['6.1.02.01', 'K']], note: 'Opsional sesuai kebijakan akuntansi jika sisa fisik ATK akhir tahun dicatat sebagai aset lancar.' },
+  { code: 'CLS-01', group: 'Jurnal Penutup', unit: 'PST', title: '[CLS-01] Penutup: Menutup Akun Pendapatan ke Ikhtisar LR', ket: 'Penutupan Akun Pendapatan Akhir Tahun Buku', lines: [['4.1.02.01', 'D'], ['3.9.01.01', 'K']], note: 'Gunakan fitur Tutup Buku Tahunan pada menu Akrual & Tutup Buku agar seluruh akun nominal tertutup otomatis.' },
+  { code: 'CLS-02', group: 'Jurnal Penutup', unit: 'PST', title: '[CLS-02] Penutup: Menutup Akun HPP & Beban ke Ikhtisar LR', ket: 'Penutupan Akun HPP dan Beban Usaha Akhir Tahun Buku', lines: [['3.9.01.01', 'D'], ['6.1.99.99', 'K']], note: 'Menolkan seluruh saldo HPP, beban operasional, dan beban non-operasional per 31 Desember.' },
+  { code: 'CLS-03', group: 'Jurnal Penutup', unit: 'PST', title: '[CLS-03] Penutup: Pemindahan Laba Bersih ke Saldo Laba', ket: 'Pemindahan Saldo Ikhtisar Laba Rugi ke Saldo Laba Tidak Dicadangkan', lines: [['3.9.01.01', 'D'], ['3.3.01.01', 'K']], note: 'Jika mengalami rugi bersih, balik posisi (Dr 3.3.01.01 / Cr 3.9.01.01).' },
+  { code: 'REV-01', group: 'Jurnal Pembalik', unit: 'PST', title: '[REV-01] Pembalik: Membalik Akrual Beban Awal Tahun (1 Jan)', ket: 'Jurnal Pembalik Akrual Beban Terutang Awal Periode', lines: [['2.1.01.01', 'D'], ['6.1.04.01', 'K']], note: 'Opsional pada 1 Januari untuk membalik ADJ-04 jika pembayaran kas dicatat langsung ke beban.' },
+  { code: 'REV-02', group: 'Jurnal Pembalik', unit: 'PST', title: '[REV-02] Pembalik / Koreksi Kesalahan Posting (No Hard Delete)', ket: 'Jurnal Pembalik / Koreksi atas Kesalahan Pencatatan Sebelumnya', lines: [['1.1.01.01', 'D'], ['6.1.99.99', 'K']], note: 'Untuk jurnal POSTED, disarankan memakai tombol "Koreksi" pada menu Riwayat Jurnal agar ref_id_jurnal_asal tertaut otomatis.' }
+];
+
+function renderJuStandardTemplates() {
+  const grpEl = document.getElementById('juTplGroupFilter');
+  const selEl = document.getElementById('juTplSelect');
+  if (!selEl) return;
+  const grp = grpEl ? grpEl.value : 'ALL';
+  const filtered = JU_STANDARD_TEMPLATES.filter(function (t) {
+    return grp === 'ALL' || t.group === grp;
+  });
+  selEl.innerHTML = '<option value="">-- Pilih Skenario Jurnal Standar (' + filtered.length + ' opsi) --</option>' +
+    filtered.map(function (t) {
+      return '<option value="' + esc(t.code) + '">' + esc(t.title) + '</option>';
+    }).join('');
+  onJuTemplatePreview();
+}
+
+function onJuTemplatePreview() {
+  const selEl = document.getElementById('juTplSelect');
+  const noteEl = document.getElementById('juTplNoteBox');
+  if (!selEl || !noteEl) return;
+  const tpl = JU_STANDARD_TEMPLATES.find(function (t) { return t.code === selEl.value; });
+  if (!tpl) {
+    noteEl.textContent = 'Pilih skenario jurnal standar untuk mengisi pasangan akun Debit/Kredit secara otomatis.';
+    return;
+  }
+  const pairStr = tpl.lines.map(function (l) { return l[0] + ' (' + (l[1] === 'D' ? 'Debit' : 'Kredit') + ')'; }).join(' | ');
+  noteEl.innerHTML = '<strong>Pola Akun:</strong> ' + esc(pairStr) + '<br><strong>Catatan SAK EP:</strong> ' + esc(tpl.note);
+}
+
+function applyJuStandardTemplate() {
+  const selEl = document.getElementById('juTplSelect');
+  if (!selEl || !selEl.value) {
+    return showToast('Pilih salah satu template jurnal standar terlebih dahulu.', 'warn');
+  }
+  const tpl = JU_STANDARD_TEMPLATES.find(function (t) { return t.code === selEl.value; });
+  if (!tpl) return;
+
+  const unitEl = document.getElementById('juUnit');
+  if (unitEl && tpl.unit) {
+    const hasUnit = Array.prototype.some.call(unitEl.options, function (o) { return o.value === tpl.unit; });
+    if (hasUnit) unitEl.value = tpl.unit;
+  }
+  const ketEl = document.getElementById('juKet');
+  if (ketEl) ketEl.value = tpl.ket;
+
+  const container = document.getElementById('juLinesContainer');
+  if (container) {
+    container.innerHTML = '';
+    tpl.lines.forEach(function (pair) {
+      addJuLine(pair[0], pair[1]);
+    });
+    recalcJuBalance();
+  }
+  showToast('Template ' + tpl.code + ' diterapkan. Silakan isi nominal Debit dan Kredit yang seimbang.');
+}
+
+function addJuLine(defaultCode, defaultSide) {
+  const coaDetail = ((STATE.bootstrap && STATE.bootstrap.coa) || []).filter(function (c) { return c.tipe_baris === 'DETAIL'; });
+  const opts = coaDetail.map(function (c) {
+    const sel = (defaultCode && c.kode_akun === defaultCode) ? ' selected' : '';
+    return '<option value="' + esc(c.kode_akun) + '"' + sel + '>' + esc(c.kode_akun + ' — ' + c.nama_akun) + '</option>';
+  }).join('');
+  const drStyle = defaultSide === 'D' ? ' style="border-color:#2563EB;background:#EFF6FF;"' : '';
+  const crStyle = defaultSide === 'K' ? ' style="border-color:#16A34A;background:#F0FDF4;"' : '';
+  const div = document.createElement('div');
+  div.className = 'grid-4 ju-row';
+  div.style.marginBottom = '6px';
+  div.innerHTML =
+    '<select class="ju-akun">' + opts + '</select>' +
+    '<input type="text" class="rp-input ju-dr" placeholder="Debit (Rp)"' + drStyle + ' oninput="recalcJuBalance()">' +
+    '<input type="text" class="rp-input ju-cr" placeholder="Kredit (Rp)"' + crStyle + ' oninput="recalcJuBalance()">' +
+    '<button type="button" class="btn btn-outline btn-sm" onclick="this.parentElement.remove();recalcJuBalance();">Hapus</button>';
+  document.getElementById('juLinesContainer').appendChild(div);
+  attachRpFormatters();
+}
+
+function recalcJuBalance() {
+  let dr = 0, cr = 0;
+  document.querySelectorAll('.ju-row').forEach(function (r) {
+    dr += parseRp(r.querySelector('.ju-dr').value);
+    cr += parseRp(r.querySelector('.ju-cr').value);
+  });
+  document.getElementById('juTotalsText').textContent = 'Debit: ' + fmtRp(dr) + ' | Kredit: ' + fmtRp(cr);
+  const badge = document.getElementById('juBalanceBadge');
+  const ok = dr > 0 && dr === cr;
+  badge.textContent = ok ? 'SEIMBANG (BALANCE)' : 'Belum Seimbang';
+  badge.className = 'badge ' + (ok ? 'badge-green' : 'badge-red');
+}
+
+async function handleJurnalUmum(ev) {
+  ev.preventDefault();
+  const lines = [];
+  let tot = 0;
+  document.querySelectorAll('.ju-row').forEach(function (r) {
+    const dr = parseRp(r.querySelector('.ju-dr').value);
+    const cr = parseRp(r.querySelector('.ju-cr').value);
+    if (dr > 0 || cr > 0) {
+      lines.push({ kode_akun: r.querySelector('.ju-akun').value, debit: dr, kredit: cr });
+      tot += dr;
+    }
+  });
+  if (!confirmIfLarge(tot, 'Jurnal Umum')) return;
+  showLoader('Memvalidasi & memposting jurnal...');
+  try {
+    const res = await submitWithOfflineQueue_('submitJurnalUmum', {
+      client_uuid: genClientUuid(),
+      tgl_transaksi: document.getElementById('juTgl').value,
+      kode_unit: document.getElementById('juUnit').value,
+      keterangan_umum: document.getElementById('juKet').value,
+      tgl_jatuh_tempo_pinjaman: document.getElementById('juTempo').value,
+      url_bukti_dukung: '',
+      lines: lines
+    }, { label: 'Jurnal: ' + document.getElementById('juKet').value + ' (' + fmtRp(tot) + ')', fileInputId: 'juFile', noBuktiHint: 'JU' });
+    showToast(res.offline_queued ? 'Jurnal disimpan di Antrean Offline HP (akan dikirim saat sinyal normal).' : ('Jurnal ' + res.no_bukti + ' berhasil diposting.'));
+    showServerWarnings_(res);
+    ev.target.reset();
+    initDefaultDates();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+/* ==================== FORM BAHASA AWAM ==================== */
+
+async function handleTerimaKas(ev) {
+  ev.preventDefault();
+  const nominal = parseRp(document.getElementById('trmNominal').value);
+  if (!confirmIfLarge(nominal, 'Penerimaan Kas')) return;
+  showLoader('Menyimpan penerimaan & mengunggah bukti...');
+  try {
+    const ket = document.getElementById('trmKet').value;
+    const res = await submitWithOfflineQueue_('submitPenerimaanKas', {
+      client_uuid: genClientUuid(),
+      tgl_transaksi: document.getElementById('trmTgl').value,
+      kode_unit: document.getElementById('trmUnit').value,
+      kode_akun_kas: document.getElementById('trmKas').value,
+      kode_akun_sumber: document.getElementById('trmSumber').value,
+      id_mitra: document.getElementById('trmMitra').value,
+      nominal: nominal,
+      keterangan_umum: ket,
+      is_diterima_dimuka: document.getElementById('trmPrepaid').checked,
+      jumlah_bulan_manfaat: document.getElementById('trmBulan').value,
+      tgl_mulai_manfaat: document.getElementById('trmMulai').value,
+      url_bukti_dukung: ''
+    }, { label: 'Terima Kas ' + fmtRp(nominal) + ' — ' + ket, fileInputId: 'trmFile', noBuktiHint: 'TRM' });
+    showToast(res.offline_queued ? 'Penerimaan & bukti disimpan ke Antrean Offline HP.' : ('Penerimaan tercatat: ' + res.no_bukti));
+    showServerWarnings_(res);
+    ev.target.reset();
+    toggleEl('trmPrepaidBox', false);
+    initDefaultDates();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleBayarBeban(ev) {
+  ev.preventDefault();
+  const nominal = parseRp(document.getElementById('byrNominal').value);
+  if (!confirmIfLarge(nominal, 'Pengeluaran Beban')) return;
+  showLoader('Menyimpan pengeluaran beban...');
+  try {
+    const ket = document.getElementById('byrKet').value;
+    const res = await submitWithOfflineQueue_('submitPengeluaranBeban', {
+      client_uuid: genClientUuid(),
+      tgl_transaksi: document.getElementById('byrTgl').value,
+      kode_unit: document.getElementById('byrUnit').value,
+      kode_akun_kas: document.getElementById('byrKas').value,
+      kode_akun_beban: document.getElementById('byrAkun').value,
+      metode_pengadaan: document.getElementById('byrMetodePbj').value,
+      nominal: nominal,
+      keterangan_umum: ket,
+      is_dibayar_dimuka: document.getElementById('byrPrepaid').checked,
+      kode_akun_prepaid: document.getElementById('byrAkunPrepaid').value,
+      jumlah_bulan_manfaat: document.getElementById('byrBulan').value,
+      tgl_mulai_manfaat: document.getElementById('byrMulai').value,
+      url_bukti_dukung: ''
+    }, { label: 'Bayar Biaya ' + fmtRp(nominal) + ' — ' + ket, fileInputId: 'byrFile', noBuktiHint: 'BYR' });
+    showToast(res.offline_queued ? 'Pengeluaran & bukti disimpan ke Antrean Offline HP.' : ('Pengeluaran tercatat: ' + res.no_bukti));
+    showServerWarnings_(res);
+    ev.target.reset();
+    toggleEl('byrPrepaidBox', false);
+    initDefaultDates();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleTagihanUtang(ev) {
+  ev.preventDefault();
+  const nominal = parseRp(document.getElementById('utgNominal').value);
+  showLoader('Mencatat tagihan utang...');
+  try {
+    const ket = document.getElementById('utgKet').value;
+    const res = await submitWithOfflineQueue_('submitTagihanUtang', {
+      client_uuid: genClientUuid(),
+      tgl_transaksi: document.getElementById('utgTgl').value,
+      kode_unit: document.getElementById('utgUnit').value,
+      kode_akun_beban_atau_aset: document.getElementById('utgDebit').value,
+      kode_akun_utang: document.getElementById('utgAkun').value,
+      id_mitra: document.getElementById('utgMitra').value,
+      nominal: nominal,
+      keterangan_umum: ket
+    }, { label: 'Tagihan Utang ' + fmtRp(nominal) + ' — ' + ket });
+    showToast(res.offline_queued ? 'Tagihan utang disimpan ke Antrean Offline HP.' : ('Tagihan utang tercatat: ' + res.no_bukti));
+    showServerWarnings_(res);
+    ev.target.reset(); initDefaultDates();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleLunasUtang(ev) {
+  ev.preventDefault();
+  const nominal = parseRp(document.getElementById('lnsNominal').value);
+  if (!confirmIfLarge(nominal, 'Pelunasan Utang')) return;
+  showLoader('Mencatat pelunasan utang...');
+  try {
+    const ket = document.getElementById('lnsKet').value;
+    const res = await submitWithOfflineQueue_('submitPelunasanUtang', {
+      client_uuid: genClientUuid(),
+      tgl_transaksi: document.getElementById('lnsTgl').value,
+      kode_unit: document.getElementById('lnsUnit').value,
+      kode_akun_utang: document.getElementById('lnsAkun').value,
+      kode_akun_kas: document.getElementById('lnsKas').value,
+      id_mitra: document.getElementById('lnsMitra').value,
+      nominal: nominal,
+      keterangan_umum: ket
+    }, { label: 'Pelunasan Utang ' + fmtRp(nominal) + ' — ' + ket });
+    showToast(res.offline_queued ? 'Pelunasan utang disimpan ke Antrean Offline HP.' : ('Pelunasan utang tersimpan: ' + res.no_bukti));
+    showServerWarnings_(res);
+    ev.target.reset(); initDefaultDates();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handlePindahKas(ev) {
+  ev.preventDefault();
+  const nominal = parseRp(document.getElementById('pkNominal').value);
+  if (!confirmIfLarge(nominal, 'Mutasi Kas/Bank')) return;
+  showLoader('Memproses mutasi kas...');
+  try {
+    const ket = document.getElementById('pkKet').value;
+    const res = await submitWithOfflineQueue_('submitPindahKasBank', {
+      client_uuid: genClientUuid(),
+      tgl_transaksi: document.getElementById('pkTgl').value,
+      kode_unit: document.getElementById('pkUnit').value,
+      kode_akun_dari: document.getElementById('pkDari').value,
+      kode_akun_ke: document.getElementById('pkKe').value,
+      nominal: nominal,
+      keterangan_umum: ket
+    }, { label: 'Mutasi Kas/Bank ' + fmtRp(nominal) });
+    showToast(res.offline_queued ? 'Mutasi kas disimpan ke Antrean Offline HP.' : ('Mutasi kas tersimpan (bebas LAK): ' + res.no_bukti));
+    showServerWarnings_(res);
+    ev.target.reset(); initDefaultDates();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleTransferRk(ev) {
+  ev.preventDefault();
+  const nominal = parseRp(document.getElementById('rkNominal').value);
+  if (!confirmIfLarge(nominal, 'Transfer Internal RK')) return;
+  showLoader('Membuat pasangan jurnal Pusat & Unit...');
+  try {
+    const res = await submitWithOfflineQueue_('submitTransferInternalRK', {
+      tgl_transaksi: document.getElementById('rkTgl').value,
+      arah: document.getElementById('rkArah').value,
+      kode_unit: document.getElementById('rkUnit').value,
+      kode_akun_rk_unit: document.getElementById('rkAkunUnit').value,
+      kode_akun_kas_pusat: document.getElementById('rkKasPusat').value,
+      kode_akun_kas_unit: document.getElementById('rkKasUnit').value,
+      nominal: nominal,
+      keterangan_umum: document.getElementById('rkKet').value
+    }, { label: 'Transfer RK ' + fmtRp(nominal) });
+    showToast(res.offline_queued ? 'Transfer RK disimpan ke Antrean Offline HP.' : ('Transfer RK klop! Pusat: ' + res.jurnal_pusat.no_bukti + ' | Unit: ' + res.jurnal_unit.no_bukti));
+    ev.target.reset(); initDefaultDates();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleTransaksiAgen(ev) {
+  ev.preventDefault();
+  showLoader('Mencatat jasa keagenan (Net Method)...');
+  try {
+    const pokok = parseRp(document.getElementById('agnPokok').value);
+    const fee = parseRp(document.getElementById('agnFee').value);
+    const ket = document.getElementById('agnKet').value;
+    const res = await submitWithOfflineQueue_('submitTransaksiKeagenan', {
+      client_uuid: genClientUuid(),
+      tgl_transaksi: document.getElementById('agnTgl').value,
+      kode_unit: document.getElementById('agnUnit').value,
+      kode_akun_kas: document.getElementById('agnKas').value,
+      pokok_transaksi: pokok,
+      fee_admin: fee,
+      kode_akun_fee: document.getElementById('agnAkunFee').value,
+      sumber_dana_agen: document.getElementById('agnSumber').value,
+      keterangan_umum: ket
+    }, { label: 'Jasa Agen Fee ' + fmtRp(fee) + ' — ' + ket });
+    showToast(res.offline_queued ? 'Transaksi agen disimpan ke Antrean Offline HP.' : ('Transaksi agen tercatat: ' + res.no_bukti));
+    showServerWarnings_(res);
+    ev.target.reset(); initDefaultDates();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+/* ==================== USAHA DAGANG & STOK ==================== */
+
+function renderItemsTable() {
+  const items = (STATE.bootstrap && STATE.bootstrap.items) || [];
+  let html = '<thead><tr><th>Unit</th><th>Nama Item</th><th>Jenis</th><th class="num">Stok</th><th class="num">HPP Rata-Rata</th><th class="num">Harga Jual</th></tr></thead><tbody>';
+  items.forEach(function (i) {
+    html += '<tr><td>' + esc(i.kode_unit) + '</td><td><strong>' + esc(i.nama_item) + '</strong></td><td>' + esc(i.jenis_item) +
+      '</td><td class="num">' + esc(i.stok_akhir + ' ' + i.satuan) + '</td><td class="num">' + fmtRp(i.hpp_rata_rata) +
+      '</td><td class="num">' + fmtRp(i.harga_jual_default) + '</td></tr>';
+  });
+  document.getElementById('tblItems').innerHTML = html + '</tbody>';
+  updateJualPreview();
+}
+
+function updateJualPreview() {
+  const idItem = document.getElementById('djItem').value;
+  const item = ((STATE.bootstrap && STATE.bootstrap.items) || []).find(function (x) { return x.id_item === idItem; });
+  const box = document.getElementById('djMarginInfo');
+  if (!item) return;
+  const qty = Number(document.getElementById('djQty').value || 0);
+  const harga = parseRp(document.getElementById('djHarga').value || item.harga_jual_default);
+  if (!document.getElementById('djHarga').value && item.harga_jual_default > 0) {
+    document.getElementById('djHarga').value = Number(item.harga_jual_default).toLocaleString('id-ID');
+  }
+  const diskon = parseRp(document.getElementById('djDiskon').value);
+  const omzetNet = (qty * harga) - diskon;
+  const hppTot = Math.round(qty * Number(item.hpp_rata_rata || 0));
+  const margin = omzetNet - hppTot;
+  box.className = 'alert-box ' + (margin < 0 ? 'alert-DANGER' : 'alert-INFO');
+  box.textContent = 'Stok: ' + item.stok_akhir + ' ' + item.satuan + ' | HPP/unit: ' + fmtRp(item.hpp_rata_rata) +
+    ' | Total HPP: ' + fmtRp(hppTot) + ' | Est. Laba Kotor: ' + fmtRp(margin) + (margin < 0 ? ' (PERINGATAN: JUAL RUGI!)' : '');
+}
+
+async function handleSaveItem(ev) {
+  ev.preventDefault();
+  showLoader('Menyimpan item persediaan...');
+  try {
+    await callServer('saveItemPersediaan', STATE.token, {
+      kode_unit: document.getElementById('itmUnit').value,
+      nama_item: document.getElementById('itmNama').value,
+      jenis_item: document.getElementById('itmJenis').value,
+      satuan: document.getElementById('itmSatuan').value,
+      harga_jual_default: parseRp(document.getElementById('itmHargaJual').value),
+      stok_minimum: Number(document.getElementById('itmMin').value || 0)
+    });
+    showToast('Item baru ditambahkan.');
+    ev.target.reset();
+    await bootAuthenticatedApp();
+    navigateTenant('dagang');
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleBeliStok(ev) {
+  ev.preventDefault();
+  const harga = parseRp(document.getElementById('dbHarga').value);
+  if (!confirmIfLarge(harga, 'Pembelian Stok')) return;
+  showLoader('Mencatat pembelian & memperbarui HPP...');
+  try {
+    const qtyBeli = Number(document.getElementById('dbQty').value);
+    const res = await submitWithOfflineQueue_('submitPembelianStok', {
+      client_uuid: genClientUuid(),
+      tgl_transaksi: document.getElementById('dbTgl').value,
+      id_item: document.getElementById('dbItem').value,
+      qty_beli: qtyBeli,
+      harga_beli_total: harga,
+      biaya_angkut: parseRp(document.getElementById('dbOngkir').value),
+      diskon_pembelian: parseRp(document.getElementById('dbDiskon').value),
+      metode_bayar: document.getElementById('dbMetode').value,
+      kode_akun_kas: document.getElementById('dbKas').value,
+      id_mitra: document.getElementById('dbMitra').value
+    }, { label: 'Beli Stok (' + qtyBeli + ') ' + fmtRp(harga) });
+    if (res.offline_queued) {
+      showToast('Pembelian stok disimpan ke Antrean Offline HP.');
+      ev.target.reset();
+      initDefaultDates();
+    } else {
+      showToast('Stok bertambah (' + res.stok_akhir_baru + ') | HPP baru: ' + fmtRp(res.hpp_rata_rata_baru));
+      showServerWarnings_(res);
+      ev.target.reset();
+      await bootAuthenticatedApp();
+      navigateTenant('dagang');
+    }
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleJualDagang(ev) {
+  ev.preventDefault();
+  const qty = Number(document.getElementById('djQty').value);
+  const harga = parseRp(document.getElementById('djHarga').value);
+  const tunaiRaw = document.getElementById('djTunai').value.trim();
+  showLoader('Memposting penjualan & memotong stok...');
+  try {
+    const res = await submitWithOfflineQueue_('submitPenjualanDagang', {
+      client_uuid: genClientUuid(),
+      tgl_transaksi: document.getElementById('djTgl').value,
+      id_item: document.getElementById('djItem').value,
+      qty_jual: qty,
+      harga_jual_satuan: harga,
+      diskon_penjualan: parseRp(document.getElementById('djDiskon').value),
+      nominal_tunai: tunaiRaw === '' ? undefined : parseRp(tunaiRaw),
+      kode_akun_kas: document.getElementById('djKas').value,
+      kode_akun_pendapatan: document.getElementById('djAkunPend').value,
+      id_mitra: document.getElementById('djMitra').value
+    }, { label: 'Jual Barang (' + qty + ' x ' + fmtRp(harga) + ')' });
+    if (res.offline_queued) {
+      showToast('Penjualan barang disimpan ke Antrean Offline HP.');
+      ev.target.reset();
+      initDefaultDates();
+    } else {
+      showToast('Penjualan ' + res.no_bukti + ' | Laba Kotor: ' + fmtRp(res.laba_kotor));
+      showServerWarnings_(res);
+      ev.target.reset();
+      await bootAuthenticatedApp();
+      navigateTenant('dagang');
+    }
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+async function handleReturJual(ev) {
+  ev.preventDefault();
+  showLoader('Memproses retur penjualan...');
+  try {
+    const res = await callServer('submitReturPenjualan', STATE.token, {
+      tgl_transaksi: document.getElementById('rtTgl').value,
+      id_item: document.getElementById('rtItem').value,
+      qty_retur: Number(document.getElementById('rtQty').value),
+      nilai_retur: parseRp(document.getElementById('rtNilai').value),
+      kode_akun_kas: document.getElementById('rtKas').value,
+      alasan: document.getElementById('rtAlasan').value
+    });
+    showToast('Retur penjualan tercatat: ' + res.no_bukti);
+    showServerWarnings_(res);
+    ev.target.reset();
+    await bootAuthenticatedApp();
+    navigateTenant('dagang');
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+/* ==================== PELANGGAN PAM DESA & WIFI + ANTREAN OFFLINE ==================== */
+</script>

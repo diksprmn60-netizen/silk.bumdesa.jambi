@@ -1,0 +1,263 @@
+/**
+ * ============================================================================
+ * SISTEM INFORMASI LAPORAN KEUANGAN BUMDesa / BUMDesma / BUMDesma LKD
+ * Modul   : UiReadHelpers.gs (Endpoint Baca Terproteksi untuk Antarmuka Web App)
+ * ============================================================================
+ */
+
+function getRecentJournals(token, filter) {
+  const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES);
+  const ss = getTenantDb_(session);
+  const f = filter || {};
+  const statusFilter = f.status_posting ? String(f.status_posting).toUpperCase() : 'ALL';
+  const limit = parseInt(f.limit, 10) || 100;
+
+  let headers = readTableAsObjects_(ss, 'tb_jurnal_header');
+  if (session.role === 'PETUGAS_UNIT' && session.kode_unit_akses !== 'ALL') {
+    const allowed = String(session.kode_unit_akses).split(',').map(function (s) { return s.trim().toUpperCase(); });
+    headers = headers.filter(function (h) { return allowed.includes(String(h.kode_unit).toUpperCase()); });
+  }
+  if (statusFilter !== 'ALL') {
+    headers = headers.filter(function (h) { return String(h.status_posting).toUpperCase() === statusFilter; });
+  }
+
+  headers.sort(function (a, b) {
+    return String(b.created_at || b.tgl_transaksi).localeCompare(String(a.created_at || a.tgl_transaksi));
+  });
+  return { ok: true, items: headers.slice(0, limit) };
+}
+
+function getBillingWorkspaceData(token, kodeUnit) {
+  const session = requireAuth_(token, ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT']);
+  const ss = getTenantDb_(session);
+  const unitCode = String(kodeUnit || '').toUpperCase().trim();
+  if (unitCode) assertUnitAccess_(session, unitCode);
+
+  const tarifs = readTableAsObjects_(ss, 'tb_golongan_tarif').filter(function (t) {
+    return !unitCode || String(t.kode_unit) === unitCode;
+  });
+  const bloks = readTableAsObjects_(ss, 'tb_tarif_blok');
+  const pelanggans = readTableAsObjects_(ss, 'tb_pelanggan').filter(function (p) {
+    return !unitCode || String(p.kode_unit) === unitCode;
+  });
+  const plgMap = {};
+  pelanggans.forEach(function (p) { plgMap[p.id_pelanggan] = p; });
+
+  const tagihans = readTableAsObjects_(ss, 'tb_tagihan_rutin').filter(function (tg) {
+    return (!unitCode || String(tg.kode_unit) === unitCode) && String(tg.status_bayar) !== 'LUNAS';
+  }).map(function (tg) {
+    const p = plgMap[tg.id_pelanggan] || {};
+    return Object.assign({}, tg, {
+      nama_pelanggan: p.nama_pelanggan || '-',
+      no_sambungan: p.no_sambungan || '-'
+    });
+  });
+
+  const kolektorPending = readTableAsObjects_(ss, 'tb_pembayaran_pelanggan').filter(function (byr) {
+    return (!unitCode || String(byr.kode_unit) === unitCode) && String(byr.status_setor) === 'DI_KOLEKTOR';
+  }).map(function (byr) {
+    const p = plgMap[byr.id_pelanggan] || {};
+    return Object.assign({}, byr, {
+      nama_pelanggan: p.nama_pelanggan || '-',
+      no_sambungan: p.no_sambungan || '-'
+    });
+  });
+
+  return {
+    ok: true,
+    tarifs: tarifs,
+    tarif_bloks: bloks,
+    pelanggans: pelanggans,
+    tagihans_belum_lunas: tagihans,
+    pembayaran_di_kolektor: kolektorPending
+  };
+}
+
+function getBatchProduksiList(token) {
+  const session = requireAuth_(token, ['DIREKTUR', 'PENGAWAS', 'BENDAHARA', 'PETUGAS_UNIT']);
+  const ss = getTenantDb_(session);
+  const items = readTableAsObjects_(ss, 'tb_batch_produksi');
+  items.sort(function (a, b) { return String(b.tgl_mulai).localeCompare(String(a.tgl_mulai)); });
+  return { ok: true, items: items };
+}
+
+function getPinjamanLkdList(token) {
+  const session = requireAuth_(token, ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT']);
+  const ss = getTenantDb_(session);
+  const mitraMap = {};
+  readTableAsObjects_(ss, 'tb_mitra').forEach(function (m) { mitraMap[m.id_mitra] = m.nama_mitra; });
+  const items = readTableAsObjects_(ss, 'tb_pinjaman_lkd').map(function (p) {
+    return Object.assign({}, p, { nama_mitra_kelompok: mitraMap[p.id_mitra_kelompok] || p.id_mitra_kelompok });
+  });
+  return { ok: true, items: items };
+}
+
+function getBumdesUnitsForAdmin(token, idBumdes) {
+  const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR']);
+  let targetDbId = session.db_file_id;
+  if (session.role === 'SUPER_ADMIN' || session.role === 'BPKP_DEV') {
+    const reg = getBumdesRegistryById_(getMasterDb_(), String(idBumdes || ''));
+    if (!reg || !reg.db_file_id) return { ok: true, units: [] };
+    targetDbId = reg.db_file_id;
+  }
+  if (!targetDbId) return { ok: true, units: [] };
+  const units = readTableAsObjects_(SpreadsheetApp.openById(targetDbId), 'tb_unit_usaha')
+    .filter(function (u) { return String(u.status_aktif).toUpperCase() === 'AKTIF'; })
+    .map(function (u) { return { kode_unit: u.kode_unit, nama_unit: u.nama_unit, sektor_akuntansi: u.sektor_akuntansi }; });
+  return { ok: true, units: units };
+}
+
+function listUsersForScope(token) {
+  const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR']);
+  const masterSs = getMasterDb_();
+  let users = readTableAsObjects_(masterSs, 'tb_users');
+  if (session.role === 'DIREKTUR') {
+    users = users.filter(function (u) { return String(u.id_bumdes) === String(session.id_bumdes); });
+  }
+  // Jangan pernah kirim salt_hex atau password_hash ke browser!
+  const safeUsers = users.map(function (u) {
+    return {
+      user_id: u.user_id,
+      username: u.username,
+      nama_lengkap: u.nama_lengkap,
+      role: u.role,
+      kode_desa: u.kode_desa,
+      id_bumdes: u.id_bumdes,
+      kode_unit_akses: u.kode_unit_akses,
+      status_aktif: u.status_aktif,
+      last_login: u.last_login
+    };
+  });
+  return { ok: true, items: safeUsers };
+}
+function getSessionProfile(token) {
+  const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES);
+  return {
+    ok: true,
+    profile: {
+      user_id: session.user_id,
+      username: session.username,
+      nama_lengkap: session.nama_lengkap,
+      role: session.role,
+      kode_desa: session.kode_desa,
+      id_bumdes: session.id_bumdes,
+      kode_unit_akses: session.kode_unit_akses,
+      jenis_entitas: session.jenis_entitas,
+      nama_bumdes: session.nama_bumdes,
+      wajib_ganti_password: !!session.wajib_ganti_password
+    }
+  };
+}
+
+function getDashboardAnalytics(token) {
+  const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES);
+  const ss = getTenantDb_(session);
+  const policy = getActivePolicy_(ss, session);
+  const tglMulai = String(policy.tgl_mulai_buku || (policy.tahun_buku + '-01-01'));
+  const tglAkhir = String(policy.tgl_akhir_buku || (policy.tahun_buku + '-12-31'));
+  const yrStr = String(policy.tahun_buku || tglMulai.substring(0, 4));
+
+  const units = readTableAsObjects_(ss, 'tb_unit_usaha');
+  const unitNameMap = {};
+  units.forEach(function (u) { unitNameMap[String(u.kode_unit).toUpperCase()] = u.nama_unit; });
+
+  const headers = readTableAsObjects_(ss, 'tb_jurnal_header');
+  const headerMap = {};
+  headers.forEach(function (h) {
+    if (String(h.status_posting).toUpperCase() === 'POSTED') headerMap[h.id_jurnal] = h;
+  });
+
+  const details = readTableAsObjects_(ss, 'tb_jurnal_detail');
+
+  let totalPendapatan = 0;
+  let totalBeban = 0;
+  let kasBank = 0;
+  let piutangAktif = 0;
+  let utangAktif = 0;
+
+  const monthlyMap = {};
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  for (let m = 1; m <= 12; m++) {
+    const mm = ('0' + m).slice(-2);
+    monthlyMap[yrStr + '-' + mm] = { ym: yrStr + '-' + mm, label: monthNames[m - 1], pendapatan: 0, beban: 0, laba: 0 };
+  }
+
+  const unitMap = {};
+
+  details.forEach(function (d) {
+    const h = headerMap[d.id_jurnal];
+    if (!h) return;
+    const tgl = String(d.tgl_transaksi || '');
+    if (tgl > tglAkhir) return;
+
+    const code = String(d.kode_akun || '');
+    const dr = roundRupiah_(d.debit);
+    const cr = roundRupiah_(d.kredit);
+    const u = String(d.kode_unit || 'PST').toUpperCase();
+    const isPenutup = String(h.jenis_jurnal).toUpperCase() === 'PENUTUP';
+
+    if (code.startsWith('1.1.01.') || code.startsWith('1.1.02.')) kasBank += (dr - cr);
+    if (code.startsWith('1.1.03.')) piutangAktif += (dr - cr);
+    if (code.startsWith('1.1.04.')) piutangAktif += (dr - cr); // kontra piutang
+    if (code.startsWith('2.1.') || code.startsWith('2.2.')) utangAktif += (cr - dr);
+
+    if (!isPenutup && tgl >= tglMulai) {
+      const ym = tgl.substring(0, 7);
+      if (!unitMap[u]) unitMap[u] = { kode_unit: u, nama_unit: unitNameMap[u] || u, pendapatan: 0, beban: 0, laba: 0 };
+
+      if (code.startsWith('4.') || code.startsWith('7.1.')) {
+        const val = cr - dr;
+        totalPendapatan += val;
+        if (monthlyMap[ym]) monthlyMap[ym].pendapatan += val;
+        unitMap[u].pendapatan += val;
+      } else if (code.startsWith('5.') || code.startsWith('6.') || code.startsWith('7.2.') || code.startsWith('7.3.')) {
+        const val = dr - cr;
+        totalBeban += val;
+        if (monthlyMap[ym]) monthlyMap[ym].beban += val;
+        unitMap[u].beban += val;
+      }
+    }
+  });
+
+  const labaBersih = totalPendapatan - totalBeban;
+  const marginPct = totalPendapatan > 0 ? Number(((labaBersih / totalPendapatan) * 100).toFixed(1)) : 0;
+
+  const monthly = Object.keys(monthlyMap).sort().map(function (k) {
+    const it = monthlyMap[k];
+    it.laba = it.pendapatan - it.beban;
+    return it;
+  });
+
+  const byUnit = Object.keys(unitMap).map(function (u) {
+    const it = unitMap[u];
+    it.laba = it.pendapatan - it.beban;
+    return it;
+  }).sort(function (a, b) { return b.laba - a.laba; });
+
+  // 15 transaksi terbaru (untuk tabel dashboard)
+  let recent = headers.slice();
+  if (session.role === 'PETUGAS_UNIT' && session.kode_unit_akses !== 'ALL') {
+    const allowed = String(session.kode_unit_akses).split(',').map(function (s) { return s.trim().toUpperCase(); });
+    recent = recent.filter(function (h) { return allowed.includes(String(h.kode_unit).toUpperCase()); });
+  }
+  recent.sort(function (a, b) {
+    return String(b.created_at || b.tgl_transaksi).localeCompare(String(a.created_at || a.tgl_transaksi));
+  });
+
+  return {
+    ok: true,
+    tahun_buku: yrStr,
+    kpi: {
+      total_pendapatan: roundRupiah_(totalPendapatan),
+      total_beban: roundRupiah_(totalBeban),
+      laba_bersih: roundRupiah_(labaBersih),
+      margin_profit_pct: marginPct,
+      kas_dan_bank: roundRupiah_(kasBank),
+      piutang_aktif: roundRupiah_(piutangAktif),
+      utang_aktif: roundRupiah_(utangAktif)
+    },
+    monthly: monthly,
+    by_unit: byUnit,
+    recent_tx: recent.slice(0, 25)
+  };
+}

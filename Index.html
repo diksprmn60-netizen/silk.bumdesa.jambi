@@ -1,0 +1,1759 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="theme-color" content="#1B365D">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SILK BUMDesa">
+  <link id="pwaAppIcon" rel="icon" type="image/svg+xml" href="">
+  <link id="pwaAppleIcon" rel="apple-touch-icon" href="">
+  <link id="pwaManifestLink" rel="manifest" href="">
+  <title>SILK BUMDesa — Sistem Informasi Laporan Keuangan BUMDesa</title>
+  <?!= includeHtml_('Style.css'); ?>
+</head>
+<body>
+  <!-- LOADER & TOAST -->
+  <div id="loaderOverlay" class="loader-overlay"><div class="loader-box" id="loaderText">Memproses data...</div></div>
+  <div id="toastBox" class="toast"></div>
+
+  <!-- MODAL UMUM (GANTI PASSWORD / PREVIEW BUKTI / KUITANSI WA / KOREKSI) -->
+  <div id="modalBackdrop" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="card-title">
+        <span id="modalTitle">Informasi</span>
+        <button class="btn btn-outline btn-sm" onclick="closeModal()">Tutup</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 0. HALAMAN SETUP ROOT_FOLDER_ID (PRA-LOGIN) ==================== -->
+  <div id="setupView" class="login-wrap hidden">
+    <div class="login-card" style="max-width:640px;">
+      <div style="text-align:center;margin-bottom:16px;">
+        <span class="badge badge-blue" style="margin-bottom:6px;">KONFIGURASI AWAL SISTEM (PRA-LOGIN)</span>
+        <div style="font-size:20px;font-weight:800;color:#1B365D;">SILK BUMDesa — Setup Penyimpanan Drive</div>
+        <div style="font-size:12px;color:#64748B;margin-top:4px;">
+          Tentukan Folder Utama Google Drive (<code>ROOT_FOLDER_ID</code>) dan kredensial Super Admin awal tanpa perlu mengubah kode sumber.
+        </div>
+      </div>
+
+      <div id="setupAuthNotice" class="alert-box alert-INFO"></div>
+
+      <form id="setupSystemForm" onsubmit="handleSubmitSystemSetup(event)">
+        <div class="form-group" id="setupPasscodeGroup">
+          <label for="setupPasscode">Kode Otorisasi Setup (<code>SETUP_PASSCODE</code>)</label>
+          <input type="password" id="setupPasscode" placeholder="Masukkan passcode dari Project Settings -> Script Properties">
+          <div class="field-help">Diperlukan untuk melindungi deployment Web App publik agar tidak dikonfigurasi pihak luar.</div>
+        </div>
+
+        <div class="form-group">
+          <label for="setupFolderMode">Metode Penentuan Folder Root Drive</label>
+          <select id="setupFolderMode" onchange="onSetupFolderModeChange()">
+            <option value="EXISTING">Gunakan Folder Google Drive yang Sudah Ada (Tempel ID atau URL)</option>
+            <option value="CREATE_NEW">Buat Folder Root Baru Otomatis di Google Drive Pengelola</option>
+          </select>
+        </div>
+
+        <div id="setupExistingFolderBox">
+          <div class="form-group">
+            <label for="setupFolderInput">ID atau URL Folder Google Drive Utama (<code>ROOT_FOLDER_ID</code>)</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input type="text" id="setupFolderInput" style="flex:1;min-width:220px;" placeholder="https://drive.google.com/drive/folders/... atau ID folder">
+              <button type="button" class="btn btn-outline btn-sm" onclick="handlePreviewSetupFolder()">Cek Folder Drive</button>
+            </div>
+            <div class="field-help">Jika folder sudah berisi <code>00_MASTER_BUMDES_DB</code>, sistem akan menyambung ulang secara aman tanpa menimpa data lama.</div>
+          </div>
+        </div>
+
+        <div id="setupNewFolderBox" class="hidden">
+          <div class="form-group">
+            <label for="setupNewFolderName">Nama Folder Root Baru</label>
+            <input type="text" id="setupNewFolderName" value="SILK_BUMDesa_Root" placeholder="SILK_BUMDesa_Root">
+          </div>
+        </div>
+
+        <div id="setupPreviewBox" class="hidden" style="margin-bottom:12px;"></div>
+
+        <div id="setupCsvPanel" class="card" style="background:var(--bg);padding:12px;margin-bottom:12px;">
+          <div style="font-weight:700;font-size:12.5px;color:var(--navy);margin-bottom:6px;">Data Master CSV Awal (Opsional jika sudah diunggah manual ke Folder Drive)</div>
+          <div class="grid-2">
+            <div class="form-group" style="margin:0;">
+              <label for="setupWilayahCsv">CSV Wilayah Desa (<code>tb_wilayah_jambi_desa.csv</code>)</label>
+              <input type="file" id="setupWilayahCsv" accept=".csv,text/csv">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label for="setupCoaCsv">CSV COA Standar (<code>tb_coa_standar_FINAL.csv</code>)</label>
+              <input type="file" id="setupCoaCsv" accept=".csv,text/csv">
+            </div>
+          </div>
+        </div>
+
+        <div id="setupPasswordPanel" class="card" style="background:var(--bg);padding:12px;margin-bottom:12px;">
+          <div style="font-weight:700;font-size:12.5px;color:var(--navy);margin-bottom:6px;">Tetapkan Password Awal Pengelola (Wajib Min. 8 Karakter, Huruf + Angka)</div>
+          <div class="grid-2">
+            <div class="form-group" style="margin:0;">
+              <label for="setupAdminPass">Password Akun <code>admin</code> (SUPER_ADMIN)</label>
+              <input type="password" id="setupAdminPass" placeholder="Min. 8 karakter (huruf+angka)">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label for="setupBpkpPass">Password Akun <code>bpkp_dev</code> (BPKP_DEV)</label>
+              <input type="password" id="setupBpkpPass" placeholder="Min. 8 karakter (huruf+angka)">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+            <input type="checkbox" id="setupInstallTriggers" checked style="width:auto;">
+            Pasang otomatis Trigger Backup Mingguan &amp; Akrual Bulanan (Tgl 1)
+          </label>
+        </div>
+
+        <button type="submit" id="btnSubmitSetup" class="btn btn-primary" style="width:100%;">Simpan ROOT_FOLDER_ID &amp; Inisialisasi Sistem</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 1. HALAMAN LOGIN ==================== -->
+  <div id="loginView" class="login-wrap">
+    <div class="login-card">
+      <div style="text-align:center;margin-bottom:18px;">
+        <div style="font-size:20px;font-weight:800;color:#1B365D;">SILK BUMDesa</div>
+        <div style="font-size:12px;color:#64748B;margin-top:4px;">
+          Sistem Informasi Laporan Keuangan Akrual BUMDesa / BUMDesma / LKD<br>
+          Sesuai Kepmendesa PDTT 136/2022 &amp; PP 11/2021
+        </div>
+      </div>
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label for="loginUsername">Username</label>
+          <input type="text" id="loginUsername" autocomplete="username" required placeholder="Masukkan username">
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" autocomplete="current-password" required placeholder="Masukkan password">
+        </div>
+        <div class="form-group">
+          <label for="loginYear">Tahun Buku Sesi (Opsional — untuk Piloting / Data Historis)</label>
+          <select id="loginYear">
+            <option value="">Otomatis (Kebijakan Aktif BUMDesa)</option>
+            <option value="2024">2024</option>
+            <option value="2025">2025</option>
+            <option value="2026">2026</option>
+            <option value="2027">2027</option>
+          </select>
+          <div style="font-size:11px;color:#64748B;margin-top:3px;">Tanggal input transaksi akan dikunci agar berada di dalam tahun buku sesi yang dipilih.</div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:6px;">Masuk Aplikasi</button>
+      </form>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-sm" style="flex:1;" onclick="openHelpModal('glossary')">? Panduan &amp; Kamus</button>
+        <button type="button" class="btn btn-outline btn-sm" style="flex:1;" onclick="openPwaInstallModal()">📱 Pasang di HP</button>
+      </div>
+      <div style="margin-top:10px;font-size:11px;color:#64748B;text-align:center;">
+        Sesi diamankan dengan token server &amp; batas 5x percobaan login.
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2. SHELL APLIKASI UTAMA ==================== -->
+  <div id="appShell" class="app-shell hidden">
+    <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleSidebar()"></div>
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-brand" id="sbBrand">SILK BUMDesa</div>
+        <div class="sidebar-sub" id="sbSub">Provinsi Jambi</div>
+      </div>
+      <div id="sidebarNav" style="flex:1;padding-bottom:20px;"></div>
+      <div style="padding:12px 16px;border-top:1px solid rgba(255,255,255,0.12);">
+        <button type="button" class="btn btn-outline btn-sm" style="width:100%;margin-bottom:6px;background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.25);" onclick="toggleMinimizeSidebar()" title="Minimize / Perlebar Sidebar">⇤ <span class="btn-text">Minimize Sidebar</span></button>
+        <button type="button" class="btn btn-outline btn-sm" style="width:100%;margin-bottom:6px;background:#EFF6FF;color:#1B365D;" onclick="openHelpModal('guide')"><span class="btn-icon">?</span> <span class="btn-text">Panduan &amp; Kamus</span></button>
+        <button type="button" class="btn btn-outline btn-sm" style="width:100%;margin-bottom:6px;" onclick="openChangePasswordModal()"><span class="btn-icon">🔑</span> <span class="btn-text">Ganti Password</span></button>
+        <button type="button" class="btn btn-danger btn-sm" style="width:100%;" onclick="handleLogout()"><span class="btn-icon">⎋</span> <span class="btn-text">Keluar</span></button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar no-print">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <button type="button" class="btn btn-outline btn-sm mobile-menu-btn" onclick="toggleSidebar()">☰ Menu</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnMinimizeSidebar" onclick="toggleMinimizeSidebar()" title="Kecilkan / Lebarkan Sidebar">⇤ Minimize</button>
+          <div>
+            <div id="topPageTitle" style="font-weight:700;color:#1B365D;font-size:15px;">Dashboard</div>
+            <div id="topUserInfo" style="font-size:11.5px;color:#64748B;"></div>
+          </div>
+        </div>
+        <div id="bpkpContextBar" class="hidden" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#EFF6FF;border:1px solid #BFDBFE;padding:5px 8px;border-radius:8px;">
+          <span class="badge badge-blue">BPKP / DEV</span>
+          <select id="bpkpKabFilter" onchange="onBpkpFilterKabChange()" style="width:auto;padding:4px 7px;font-size:12px;" title="Filter Kabupaten/Kota"></select>
+          <select id="bpkpBumdesSelect" onchange="applyBpkpContextSwitch()" style="width:auto;max-width:240px;padding:4px 7px;font-size:12px;" title="Pilih Desa / BUMDesa"></select>
+          <select id="bpkpRoleSelect" onchange="applyBpkpContextSwitch()" style="width:auto;padding:4px 7px;font-size:12px;" title="Pilih Mode Peran Tinjauan">
+            <option value="ALL">Semua Role (Penuh)</option>
+            <option value="SUPER_ADMIN">Mode Portal Super Admin</option>
+            <option value="DIREKTUR">Tinjau Role: DIREKTUR</option>
+            <option value="BENDAHARA">Tinjau Role: BENDAHARA</option>
+            <option value="SEKRETARIS">Tinjau Role: SEKRETARIS</option>
+            <option value="PENGAWAS">Tinjau Role: PENGAWAS</option>
+            <option value="PENASIHAT">Tinjau Role: PENASIHAT</option>
+            <option value="PETUGAS_UNIT">Tinjau Role: PETUGAS_UNIT</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span id="netStatusPill" class="badge badge-green">🟢 Online</span>
+          <span id="offlineBadge" class="badge badge-amber hidden" style="cursor:pointer;" onclick="openOfflineQueueModal()"></span>
+          <button type="button" id="btnInstallPwa" class="btn btn-outline btn-sm" onclick="openPwaInstallModal()" title="Pasang pintasan aplikasi & mode offline HP">📱 App HP</button>
+          <button type="button" id="btnThemeToggle" class="btn btn-outline btn-sm" onclick="toggleTheme()" title="Mode Gelap / Terang">🌙 Gelap</button>
+          <button type="button" id="btnEasyModeSwitch" class="btn btn-success btn-sm" onclick="toggleEasyMode()" title="Beralih antara Bahasa Sederhana (Pemula) dan Istilah Akuntansi Lengkap">✨ Mode Sederhana</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="openHelpModal('guide')">? Bantuan</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="refreshCurrentView()" title="Muat Ulang Data">↻ Segarkan</button>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <!-- CONTAINER DINAMIS SUPER ADMIN -->
+        <section id="viewSuperAdmin" class="hidden">
+          <div class="tab-bar">
+            <button class="tab-btn active" onclick="switchSubTab('sa', 'reg', this)">Registrasi BUMDesa Baru</button>
+            <button class="tab-btn" onclick="switchSubTab('sa', 'list', this)">Daftar BUMDesa Terdaftar</button>
+            <button class="tab-btn" onclick="switchSubTab('sa', 'users', this)">Buat Akun Pengguna</button>
+            <button class="tab-btn" onclick="switchSubTab('sa', 'system', this); loadSystemStorageConfig();">Konfigurasi Drive &amp; Trigger</button>
+          </div>
+
+          <div id="sa-reg" class="card">
+            <div class="card-title">Registrasi BUMDesa / BUMDesma / LKD Baru (Master Wilayah Provinsi Jambi)</div>
+            <form id="formRegBumdes" onsubmit="handleRegisterBumdes(event)">
+              <div class="grid-3">
+                <div class="form-group">
+                  <label>Kabupaten / Kota</label>
+                  <select id="regKab" onchange="onRegKabChange()" required></select>
+                </div>
+                <div class="form-group">
+                  <label>Kecamatan</label>
+                  <select id="regKec" onchange="onRegKecChange()" required></select>
+                </div>
+                <div class="form-group">
+                  <label>Desa (1.414 Desa Jambi)</label>
+                  <select id="regDesa" onchange="previewBumdesNameRule()" required></select>
+                </div>
+              </div>
+              <div class="grid-3">
+                <div class="form-group">
+                  <label>Jenis Entitas (Kepmendesa 136/2022)</label>
+                  <select id="regJenis" onchange="previewBumdesNameRule()">
+                    <option value="BUMDES">BUM Desa (Lampiran I - Desa Tunggal)</option>
+                    <option value="BUMDESMA">BUM Desa Bersama (Lampiran II)</option>
+                    <option value="BUMDESMA_LKD">BUM Desa Bersama LKD eks-PNPM (Lampiran III)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Nama Resmi BUMDesa</label>
+                  <input type="text" id="regNama" required placeholder="BUM Desa Maju Jaya [Nama Desa]" oninput="previewBumdesNameRule()">
+                  <div id="regNameHint" style="font-size:11px;margin-top:3px;color:#64748B;"></div>
+                </div>
+                <div class="form-group">
+                  <label>Tahun Buku Awal</label>
+                  <input type="number" id="regTahun" value="2026" min="2020" max="2040" required>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="form-group">
+                  <label>Alamat Kedudukan Kantor</label>
+                  <input type="text" id="regAlamat" placeholder="Jl. Desa RT 01...">
+                </div>
+                <div class="form-group">
+                  <label>No. Perdes / Permakades Pendirian</label>
+                  <input type="text" id="regPerdes" placeholder="Perdes Nomor ... Tahun ...">
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary">Buat Database BUMDesa (23 Tab Otomatis)</button>
+            </form>
+          </div>
+
+          <div id="sa-list" class="card hidden">
+            <div class="card-title">Daftar BUMDesa Terdaftar</div>
+            <div class="table-wrap"><table id="tblRegistryBumdes"></table></div>
+          </div>
+
+          <div id="sa-users" class="card hidden">
+            <div class="card-title">Buat Akun Pengurus / Petugas BUMDesa</div>
+            <form id="formCreateUserSa" onsubmit="handleCreateUser(event, 'sa')">
+              <div class="grid-3">
+                <div class="form-group">
+                  <label>Pilih BUMDesa</label>
+                  <select id="saUserBumdes" onchange="loadSaBumdesUnits()" required></select>
+                </div>
+                <div class="form-group">
+                  <label>Peran (RBAC)</label>
+                  <select id="saUserRole" onchange="onSaUserRoleChange()" required>
+                    <option value="DIREKTUR">DIREKTUR (Approval &amp; Tutup Buku)</option>
+                    <option value="BENDAHARA">BENDAHARA (Transaksi &amp; Laporan)</option>
+                    <option value="SEKRETARIS">SEKRETARIS (Profil &amp; Publikasi)</option>
+                    <option value="PENGAWAS">PENGAWAS (Audit &amp; Baca Laporan)</option>
+                    <option value="PENASIHAT">PENASIHAT / KADES (Telaah)</option>
+                    <option value="PETUGAS_UNIT">PETUGAS_UNIT / KOLEKTOR</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Unit Usaha yang Diizinkan (Khusus Petugas Unit)</label>
+                  <div id="saUserUnitBox" style="border:1px solid #CBD5E1;border-radius:6px;padding:8px 10px;background:#F8FAFC;max-height:120px;overflow-y:auto;"></div>
+                  <div id="saUserUnitHint" style="font-size:11px;color:#64748B;margin-top:3px;"></div>
+                </div>
+              </div>
+              <div class="grid-3">
+                <div class="form-group"><label>Nama Lengkap</label><input type="text" id="saUserNama" required></div>
+                <div class="form-group"><label>Username (huruf kecil, min 4)</label><input type="text" id="saUserUsername" required></div>
+                <div class="form-group"><label>Password Awal (min 8, huruf+angka)</label><input type="password" id="saUserPass" required></div>
+              </div>
+              <button type="submit" class="btn btn-primary">Simpan Akun Baru</button>
+            </form>
+            <div style="margin-top:16px;" class="table-wrap"><table id="tblUsersSa"></table></div>
+          </div>
+
+          <div id="sa-system" class="card hidden">
+            <div class="card-title">Konfigurasi Penyimpanan Drive (ROOT_FOLDER_ID) &amp; Otomatisasi Trigger</div>
+            <div id="saSystemStatusBox" class="alert-box alert-INFO">Memuat status penyimpanan Drive...</div>
+            <form id="formUpdateRootFolder" onsubmit="handleUpdateRootFolder(event)">
+              <div class="form-group">
+                <label for="saNewRootFolderInput">Pindahkan / Ubah <code>ROOT_FOLDER_ID</code> (ID atau URL Folder Google Drive Baru)</label>
+                <input type="text" id="saNewRootFolderInput" required placeholder="https://drive.google.com/drive/folders/... atau ID folder baru">
+              </div>
+              <div class="grid-2" style="margin-bottom:10px;">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+                  <input type="checkbox" id="saEnsureSubfolders" checked style="width:auto;">
+                  Buat/sinkronkan subfolder (<code>01_DATABASE_BUMDES</code>, <code>02_BUKTI_DUKUNG</code>, <code>03_BACKUP_ARSIP</code>)
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+                  <input type="checkbox" id="saUseExistingMaster" style="width:auto;">
+                  Sambungkan ulang <code>00_MASTER_BUMDES_DB</code> dari dalam folder tujuan
+                </label>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary">Perbarui ROOT_FOLDER_ID</button>
+                <button type="button" class="btn btn-outline" onclick="handleInstallMaintenanceTriggers()">Pasang / Reset Trigger Mingguan &amp; Bulanan</button>
+              </div>
+            </form>
+            <div id="saTriggerListBox" style="margin-top:12px;"></div>
+          </div>
+        </section>
+
+        <!-- CONTAINER DINAMIS TENANT (PENGURUS & PETUGAS DESA) -->
+        <section id="viewTenant" class="hidden">
+          <div id="silkPageContextBar" class="silk-context-bar no-print">
+            <div id="silkBreadcrumb" class="silk-breadcrumb">Beranda → Dashboard</div>
+            <div id="silkNextStepHint" class="silk-next-step">Langkah berikut: Cek kondisi kas &amp; pilih aksi cepat transaksi.</div>
+          </div>
+          <div id="easyGuidePanel" class="easy-guide-card no-print"></div>
+          <!-- 1. DASHBOARD -->
+          <div id="page-dashboard" class="tenant-page">
+            <div id="dashAlerts"></div>
+            <div id="dashPendingDirBanner" class="alert-box alert-WARNING hidden" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div>
+                <strong>Perhatian Direktur:</strong> Terdapat <strong id="dashPendingDirCount">0</strong> catatan transaksi menunggu persetujuan Anda agar masuk ke Laporan Keuangan.
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openPendingApprovalsView()">Periksa &amp; Setujui Sekarang →</button>
+            </div>
+            <div id="dashSaldoAwalBanner" class="alert-box alert-INFO hidden">
+              <strong>Saldo Awal Belum Diisi:</strong> Jika BUMDesa sudah memiliki kas, modal, atau aset sebelum mulai memakai aplikasi ini, isi lewat menu <strong>Saldo Awal</strong> agar laporan seimbang.
+              <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="navigateTenant('saldo-awal')">Isi Saldo Awal →</button>
+            </div>
+
+            <!-- Langkah Awal BUMDesa Baru (Otomatis muncul sampai 4 langkah selesai) -->
+            <div id="dashOnboardingCard" class="onboarding-card hidden">
+              <div class="card-title" style="margin-bottom:4px;">
+                <span>🚀 Langkah Mulai Cepat BUMDesa (<span id="dashOnbProgressText">0/4 selesai</span>)</span>
+                <button type="button" class="btn btn-outline btn-sm" onclick="dismissOnboardingCard()">Tutup Panduan Ini</button>
+              </div>
+              <div style="font-size:12px;color:var(--muted);">Ikuti urutan singkat ini sekali saja saat pertama kali menggunakan aplikasi:</div>
+              <div id="dashOnboardingSteps" class="onboarding-steps"></div>
+            </div>
+
+            <!-- KPI Keuangan & Ringkas -->
+            <div class="grid-4" id="dashFinKpis" style="margin-bottom:12px;"></div>
+            <div class="grid-4" id="dashKpis" style="margin-bottom:14px;"></div>
+
+            <!-- Aksi Cepat Harian (Ditempatkan di atas Grafik/Tabel agar Pemula Langsung Beraksi) -->
+            <div class="card" id="dashQuickActionsCard">
+              <div class="card-title">
+                <span>⚡ Mau Catat Apa Hari Ini?</span>
+                <span style="font-size:11.5px;font-weight:500;color:var(--muted);">Klik salah satu — pembukuan otomatis dibuat di belakang layar</span>
+              </div>
+              <div class="quick-grid">
+                <button type="button" class="quick-btn hero-in" onclick="openQuickTx('terima')">
+                  <div class="quick-btn-title">💰 + Catat Uang Masuk</div>
+                  <div class="quick-btn-desc">Terima pendapatan usaha, modal masuk, atau pembayaran warga</div>
+                </button>
+                <button type="button" class="quick-btn hero-out" onclick="openQuickTx('bayar')">
+                  <div class="quick-btn-title">💸 - Catat Uang Keluar</div>
+                  <div class="quick-btn-desc">Bayar gaji, listrik, ATK, bensin, atau biaya perbaikan</div>
+                </button>
+                <button type="button" class="quick-btn hero-blue" id="qBtnDagang" onclick="navigateTenant('dagang')">
+                  <div class="quick-btn-title">🛒 Catat Dagang &amp; Stok</div>
+                  <div class="quick-btn-desc">Jual barang, beli stok baru, &amp; cek sisa barang toko</div>
+                </button>
+                <button type="button" class="quick-btn hero-blue" id="qBtnBilling" onclick="navigateTenant('billing')">
+                  <div class="quick-btn-title">💧 Pelanggan PAM &amp; WiFi</div>
+                  <div class="quick-btn-desc">Catat meteran, buat tagihan bulanan, &amp; kirim kuitansi WA</div>
+                </button>
+                <button type="button" class="quick-btn hero-amber hidden" id="qBtnManufaktur" onclick="navigateTenant('manufaktur')">
+                  <div class="quick-btn-title">🌾 Produksi / Budi Daya</div>
+                  <div class="quick-btn-desc">Catat biaya panen/olahan &amp; hitung hasil jadi per batch</div>
+                </button>
+                <button type="button" class="quick-btn hero-amber hidden" id="qBtnLkd" onclick="navigateTenant('lkd')">
+                  <div class="quick-btn-title">🤝 Pinjaman Kelompok (LKD)</div>
+                  <div class="quick-btn-desc">Pencairan pinjaman SPP/UEP &amp; terima setoran angsuran</div>
+                </button>
+                <button type="button" class="quick-btn" onclick="openQuickTx('utang')">
+                  <div class="quick-btn-title">📄 Catat / Bayar Utang</div>
+                  <div class="quick-btn-desc">Tagihan belum dibayar bulan ini atau pelunasan utang</div>
+                </button>
+                <button type="button" class="quick-btn" onclick="openQuickTx('transfer')">
+                  <div class="quick-btn-title">🔁 Pindah Kas ↔ Bank / Unit</div>
+                  <div class="quick-btn-desc">Setor tunai ke bank, tarik tunai, atau kirim dana ke Unit</div>
+                </button>
+                <button type="button" class="quick-btn" onclick="navigateTenant('laporan')">
+                  <div class="quick-btn-title">📊 Lihat Laporan Keuangan</div>
+                  <div class="quick-btn-desc">Cek untung/rugi, posisi kas/harta, &amp; unduh Word/PDF</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- Grafik Keuangan & Analisis Profit -->
+            <div class="grid-2" style="margin-bottom:16px;">
+              <div class="card" style="margin-bottom:0;">
+                <div class="card-title">
+                  <span>Grafik Uang Masuk vs Pengeluaran Bulanan</span>
+                  <span class="badge badge-blue" id="dashChartYearBadge">-</span>
+                </div>
+                <div id="chartMonthlyWrap" class="chart-box">
+                  <div style="text-align:center;color:var(--muted);font-size:12.5px;">Memuat grafik keuangan...</div>
+                </div>
+              </div>
+              <div class="card" style="margin-bottom:0;">
+                <div class="card-title">
+                  <span>Untung / Rugi per Unit Usaha</span>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="navigateTenant('laporan')">Buka Laporan Lengkap</button>
+                </div>
+                <div id="chartUnitProfitWrap" class="chart-box">
+                  <div style="text-align:center;color:var(--muted);font-size:12.5px;">Memuat analisis profit...</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tabel Transaksi Terbaru + Filter Pencarian -->
+            <div class="card">
+              <div class="card-title">
+                <span>Transaksi Terbaru</span>
+                <button type="button" class="btn btn-outline btn-sm" onclick="navigateTenant('riwayat')">Semua Riwayat</button>
+              </div>
+              <div class="dash-filter-bar">
+                <input type="text" id="dashTxSearch" placeholder="Cari keterangan / no. bukti transaksi..." oninput="renderDashboardTxTable()">
+                <select id="dashTxUnitFilter" onchange="renderDashboardTxTable()">
+                  <option value="ALL">Semua Unit</option>
+                </select>
+                <select id="dashTxStatusFilter" onchange="renderDashboardTxTable()">
+                  <option value="ALL">Semua Status</option>
+                  <option value="POSTED">Sudah Disetujui (POSTED)</option>
+                  <option value="PENDING_APPROVAL">Menunggu Direktur</option>
+                </select>
+              </div>
+              <div class="table-wrap"><table id="dashTxTable"></table></div>
+            </div>
+          </div>
+
+          <!-- 2. SALDO AWAL NERACA -->
+          <div id="page-saldo-awal" class="tenant-page hidden">
+            <div class="card">
+              <div class="card-title"><span class="lbl-easy">Isi Saldo Awal Tahun Buku (Kas, Modal &amp; Aset Lama)</span><span class="lbl-pro">Wizard Saldo Awal Neraca (4 Langkah Mudah)</span></div>
+              <div class="alert-box alert-INFO" style="margin-bottom:10px;">
+                <strong>Panduan Singkat untuk Pengurus:</strong> Umumnya <strong>Kas / Bank / Piutang / Persediaan / Aset Tetap</strong> diisi pada kolom <strong>Debit</strong>, sedangkan <strong>Utang / Penyertaan Modal / Saldo Laba</strong> diisi pada kolom <strong>Kredit</strong>. Setiap baris menampilkan <em>Saldo Normal</em> akunnya agar tidak keliru sisi. Jika ada selisih awal, centang <em>Tutup selisih otomatis ke Saldo Laba (3.3.01.01)</em>.
+              </div>
+              <form id="formSaldoAwal" onsubmit="handleSubmitSaldoAwal(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>1. Tanggal Saldo Awal</label><input type="date" id="saTgl" onchange="enforceDateInFiscalYear(this, true)" required></div>
+                  <div class="form-group"><label>2. Unit Usaha</label><select id="saUnit" class="unit-select"></select></div>
+                  <div class="form-group" style="display:flex;align-items:flex-end;">
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                      <input type="checkbox" id="saAutoBal" checked style="width:auto;"> 4. Tutup selisih otomatis ke Saldo Laba (3.3.01.01)
+                    </label>
+                  </div>
+                </div>
+                <label style="margin-bottom:6px;">3. Rincian Akun &amp; Nominal Saldo Awal</label>
+                <div id="saRowsContainer"></div>
+                <div id="saNormalWarning" class="alert-box alert-WARNING hidden" style="margin-top:8px;"></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline btn-sm" onclick="addSaldoAwalRow()">+ Tambah Baris Akun</button>
+                  <div id="saBalanceBadge" class="badge badge-green">Debit Rp0 | Kredit Rp0 (BALANCE)</div>
+                </div>
+                <button type="submit" class="btn btn-primary">Simpan &amp; Posting Saldo Awal</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- 3. TRANSAKSI HARIAN & JURNAL UMUM -->
+          <div id="page-transaksi" class="tenant-page hidden">
+            <div class="tab-bar">
+              <button class="tab-btn active" id="txTab-terima" onclick="switchSubTab('tx', 'terima', this)">💰 Terima Uang</button>
+              <button class="tab-btn" id="txTab-bayar" onclick="switchSubTab('tx', 'bayar', this)">💸 <span class="lbl-easy">Bayar Biaya</span><span class="lbl-pro">Bayar Beban</span></button>
+              <button class="tab-btn" id="txTab-utang" onclick="switchSubTab('tx', 'utang', this)">📄 <span class="lbl-easy">Tagihan &amp; Utang</span><span class="lbl-pro">Tagihan Utang &amp; Bayar</span></button>
+              <button class="tab-btn" id="txTab-transfer" onclick="switchSubTab('tx', 'transfer', this)">🔁 <span class="lbl-easy">Pindah Kas &amp; Transfer Unit</span><span class="lbl-pro">Kas↔Bank &amp; RK</span></button>
+              <button class="tab-btn" id="txTab-agen" onclick="switchSubTab('tx', 'agen', this)">🏪 <span class="lbl-easy">Jasa Agen (PPOB)</span><span class="lbl-pro">Jasa Keagenan</span></button>
+              <button class="tab-btn tab-btn-pro" id="txTab-jurnal" onclick="switchSubTab('tx', 'jurnal', this)">📐 <span class="lbl-easy">Jurnal Umum (Lanjutan)</span><span class="lbl-pro">Jurnal Umum</span></button>
+            </div>
+
+            <!-- 3A. TERIMA UANG -->
+            <div id="tx-terima" class="card">
+              <div class="card-title">Catat Penerimaan Kas / Bank</div>
+              <div style="font-size:12px;color:#64748B;margin:-6px 0 10px;">Gunakan untuk uang masuk ke Kas/Bank (pendapatan usaha, setoran modal, atau pelunasan piutang). Bukan untuk pemindahan antar kas/bank sendiri (gunakan tab <em>Kas↔Bank &amp; RK</em>).</div>
+              <form id="formTerimaKas" onsubmit="handleTerimaKas(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Tanggal</label><input type="date" id="trmTgl" required></div>
+                  <div class="form-group"><label>Unit Usaha</label><select id="trmUnit" class="unit-select"></select></div>
+                  <div class="form-group"><label>Uang masuk ke mana? (Kas / Bank)</label><select id="trmKas" class="kas-select"></select><div class="field-help">Pilih kas tunai atau rekening bank penerima uang.</div></div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group">
+                    <label>Uangnya berasal dari mana?</label>
+                    <select id="trmSumber" class="sumber-kas-select"></select>
+                    <div class="field-help">Menampilkan jenis pendapatan, setoran modal, dan pelunasan piutang agar mudah dipilih.
+                      <label style="display:inline-flex;align-items:center;gap:4px;margin-left:6px;font-weight:500;cursor:pointer;">
+                        <input type="checkbox" id="trmShowAllCoa" style="width:auto;" onchange="if (STATE.bootstrap) populateCommonDropdowns(STATE.bootstrap);"> Semua akun akuntansi
+                      </label>
+                    </div>
+                  </div>
+                  <div class="form-group"><label>Nominal (Rp)</label><input type="text" id="trmNominal" class="rp-input" required placeholder="0"></div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label>Mitra (Opsional / Wajib bila Pelunasan Piutang Usaha<span class="coa-code-hint"> 1.1.03.01</span>)</label><select id="trmMitra" class="mitra-select"></select></div>
+                  <div class="form-group"><label>Keterangan Transaksi</label><input type="text" id="trmKet" required placeholder="Contoh: Pendapatan tiket wisata hari ini"></div>
+                </div>
+                <div class="card" style="background:#F8FAFC;padding:10px;">
+                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+                    <input type="checkbox" id="trmPrepaid" style="width:auto;" onchange="toggleEl('trmPrepaidBox', this.checked)">
+                    Apakah penerimaan ini untuk layanan lebih dari 1 bulan ke depan (Pendapatan Diterima di Muka / Sewa / WiFi Prepaid)?
+                  </label>
+                  <div id="trmPrepaidBox" class="grid-2 hidden" style="margin-top:8px;">
+                    <div class="form-group"><label>Jumlah Bulan Manfaat</label><input type="number" id="trmBulan" min="2" value="6"></div>
+                    <div class="form-group"><label>Tanggal Mulai Manfaat</label><input type="date" id="trmMulai"></div>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>Foto Nota / Bukti Transfer (Otomatis Kompres &lt;200 KB)</label>
+                  <input type="file" id="trmFile" accept="image/*,application/pdf">
+                </div>
+                <button type="submit" class="btn btn-primary">Simpan Transaksi Penerimaan</button>
+              </form>
+            </div>
+
+            <!-- 3B. BAYAR BEBAN -->
+            <div id="tx-bayar" class="card hidden">
+              <div class="card-title">Catat Pengeluaran Beban Operasional / Umum</div>
+              <div style="font-size:12px;color:#64748B;margin:-6px 0 10px;">Gunakan untuk pembayaran biaya operasional/umum langsung dari Kas/Bank. Untuk pembelian barang dagangan/stok, gunakan menu <em>Usaha Dagang &amp; Stok</em>.</div>
+              <form id="formBayarBeban" onsubmit="handleBayarBeban(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Tanggal</label><input type="date" id="byrTgl" required></div>
+                  <div class="form-group"><label>Unit Usaha</label><select id="byrUnit" class="unit-select"></select></div>
+                  <div class="form-group"><label>Dibayar dari mana? (Kas / Bank)</label><select id="byrKas" class="kas-select"></select><div class="field-help">Pilih sumber dana pembayaran pengeluaran ini.</div></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Untuk keperluan pengeluaran apa?</label><select id="byrAkun" class="beban-select"></select><div class="field-help">Pilih jenis biaya (contoh: ATK, listrik, gaji, atau operasional lainnya)<span class="coa-code-hint"> — golongan 6.x / 7.2.x</span>.</div></div>
+                  <div class="form-group"><label>Nominal (Rp)</label><input type="text" id="byrNominal" class="rp-input" required placeholder="0"></div>
+                  <div class="form-group"><label>Metode Pengadaan (Permendes 3/2021)</label>
+                    <select id="byrMetodePbj">
+                      <option value="">- Pengeluaran Rutin -</option>
+                      <option value="PENGADAAN_LANGSUNG">Pengadaan Langsung</option>
+                      <option value="SWAKELOLA">Swakelola</option>
+                      <option value="PENUNJUKAN_LANGSUNG">Penunjukan Langsung</option>
+                      <option value="TENDER_TERBATAS">Tender Terbatas (Min 2 Penawaran)</option>
+                      <option value="TENDER_UMUM">Tender Umum</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-group"><label>Keterangan</label><input type="text" id="byrKet" required placeholder="Contoh: Beli kertas A4 & tinta printer kantor"></div>
+                <div class="card" style="background:#F8FAFC;padding:10px;">
+                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+                    <input type="checkbox" id="byrPrepaid" style="width:auto;" onchange="toggleEl('byrPrepaidBox', this.checked)">
+                    Apakah pembayaran ini untuk manfaat &gt; 1 bulan (Sewa Dibayar Dimuka / Asuransi / Lisensi Software)?
+                  </label>
+                  <div id="byrPrepaidBox" class="grid-3 hidden" style="margin-top:8px;">
+                    <div class="form-group"><label>Jenis Pembayaran di Muka</label>
+                      <select id="byrAkunPrepaid">
+                        <option class="coa-opt-label" data-easy="Sewa Dibayar Dimuka (Kontrak Tempat/Lahan)" data-full="1.1.07.01 Sewa Dibayar Dimuka" value="1.1.07.01">1.1.07.01 Sewa Dibayar Dimuka</option>
+                        <option class="coa-opt-label" data-easy="Asuransi Dibayar Dimuka" data-full="1.1.07.02 Asuransi Dibayar Dimuka" value="1.1.07.02">1.1.07.02 Asuransi Dibayar Dimuka</option>
+                        <option class="coa-opt-label" data-easy="Lisensi Software / Aplikasi Tahunan" data-full="1.4.01.01 Software (Aset Takberwujud)" value="1.4.01.01">1.4.01.01 Software (Aset Takberwujud)</option>
+                      </select>
+                    </div>
+                    <div class="form-group"><label>Jumlah Bulan Manfaat</label><input type="number" id="byrBulan" min="2" value="12"></div>
+                    <div class="form-group"><label>Tanggal Mulai Manfaat</label><input type="date" id="byrMulai"></div>
+                  </div>
+                </div>
+                <div class="form-group"><label>Foto Nota / Kuitansi (Kompres Otomatis)</label><input type="file" id="byrFile" accept="image/*,application/pdf"></div>
+                <button type="submit" class="btn btn-primary">Simpan Transaksi Pengeluaran</button>
+              </form>
+            </div>
+
+            <!-- 3C. UTANG AKRUAL & PELUNASAN -->
+            <div id="tx-utang" class="card hidden">
+              <div class="grid-2">
+                <div>
+                  <div class="card-title"><span class="lbl-easy">1. Catat Tagihan Belum Dibayar (Utang Baru)</span><span class="lbl-pro">1. Catat Tagihan Belum Dibayar (Beban Akrual / Utang)</span></div>
+                  <form id="formTagihanUtang" onsubmit="handleTagihanUtang(event)">
+                    <div class="form-group"><label>Tanggal Kejadian / Faktur</label><input type="date" id="utgTgl" required></div>
+                    <div class="form-group"><label>Unit Usaha</label><select id="utgUnit" class="unit-select"></select></div>
+                    <div class="form-group"><label>Akun Beban / Aset</label><select id="utgDebit" class="beban-select"></select></div>
+                    <div class="form-group"><label>Jenis Tagihan Utang</label>
+                      <select id="utgAkun">
+                        <option class="coa-opt-label" data-easy="Utang Usaha kepada Pemasok / Mitra" data-full="2.1.01.01 Utang Usaha" value="2.1.01.01">2.1.01.01 Utang Usaha</option>
+                        <option class="coa-opt-label" data-easy="Tagihan Listrik Belum Dibayar" data-full="2.1.04.01 Utang Listrik" value="2.1.04.01">2.1.04.01 Utang Listrik</option>
+                        <option class="coa-opt-label" data-easy="Tagihan Telepon / Internet (ISP)" data-full="2.1.04.02 Utang Telepon/Internet (ISP)" value="2.1.04.02">2.1.04.02 Utang Telepon/Internet (ISP)</option>
+                        <option class="coa-opt-label" data-easy="Gaji / Honor Karyawan Belum Dibayar" data-full="2.1.03.02 Utang Gaji/Upah Karyawan" value="2.1.03.02">2.1.03.02 Utang Gaji/Upah Karyawan</option>
+                        <option class="coa-opt-label" data-easy="Utang Jangka Pendek Lainnya" data-full="2.1.99.99 Utang Jangka Pendek Lainnya" value="2.1.99.99">2.1.99.99 Utang Jangka Pendek Lainnya</option>
+                      </select>
+                    </div>
+                    <div class="form-group"><label>Mitra / Pemasok (Wajib bila Utang Usaha)</label><select id="utgMitra" class="mitra-select"></select></div>
+                    <div class="form-group"><label>Nominal (Rp)</label><input type="text" id="utgNominal" class="rp-input" required></div>
+                    <div class="form-group"><label>Keterangan</label><input type="text" id="utgKet" required placeholder="Tagihan listrik pompa bulan Desember"></div>
+                    <button type="submit" class="btn btn-primary">Catat Utang Akrual</button>
+                  </form>
+                </div>
+                <div>
+                  <div class="card-title"><span class="lbl-easy">2. Bayar / Lunasi Utang</span><span class="lbl-pro">2. Pelunasan Utang (Anti Pembebanan Ganda)</span></div>
+                  <form id="formLunasUtang" onsubmit="handleLunasUtang(event)">
+                    <div class="form-group"><label>Tanggal Pembayaran</label><input type="date" id="lnsTgl" required></div>
+                    <div class="form-group"><label>Unit Usaha</label><select id="lnsUnit" class="unit-select"></select></div>
+                    <div class="form-group"><label>Jenis Utang yang Dilunasi</label>
+                      <select id="lnsAkun">
+                        <option class="coa-opt-label" data-easy="Utang Usaha kepada Pemasok / Mitra" data-full="2.1.01.01 Utang Usaha" value="2.1.01.01">2.1.01.01 Utang Usaha</option>
+                        <option class="coa-opt-label" data-easy="Utang Listrik" data-full="2.1.04.01 Utang Listrik" value="2.1.04.01">2.1.04.01 Utang Listrik</option>
+                        <option class="coa-opt-label" data-easy="Utang Telepon / Internet (ISP)" data-full="2.1.04.02 Utang Telepon/Internet (ISP)" value="2.1.04.02">2.1.04.02 Utang Telepon/Internet (ISP)</option>
+                        <option class="coa-opt-label" data-easy="Utang Gaji / Honor Karyawan" data-full="2.1.03.02 Utang Gaji/Upah Karyawan" value="2.1.03.02">2.1.03.02 Utang Gaji/Upah Karyawan</option>
+                        <option class="coa-opt-label" data-easy="Setoran Bagi Hasil PADes (Utang)" data-full="2.1.05.04 Utang Bagi Hasil PADes" value="2.1.05.04">2.1.05.04 Utang Bagi Hasil PADes</option>
+                        <option class="coa-opt-label" data-easy="Bagi Hasil Penyertaan Modal Masyarakat" data-full="2.1.05.05 Utang Bagi Hasil Masyarakat" value="2.1.05.05">2.1.05.05 Utang Bagi Hasil Masyarakat</option>
+                        <option class="coa-opt-label" data-easy="Cicilan Pokok Pinjaman ke Bank" data-full="2.2.01.01 Utang Ke Bank" value="2.2.01.01">2.2.01.01 Utang Ke Bank</option>
+                      </select>
+                    </div>
+                    <div class="form-group"><label>Bayar dari Kas/Bank</label><select id="lnsKas" class="kas-select"></select></div>
+                    <div class="form-group"><label>Mitra / Pemasok</label><select id="lnsMitra" class="mitra-select"></select></div>
+                    <div class="form-group"><label>Nominal Dilunasi (Rp)</label><input type="text" id="lnsNominal" class="rp-input" required></div>
+                    <div class="form-group"><label>Keterangan</label><input type="text" id="lnsKet" required></div>
+                    <button type="submit" class="btn btn-success">Bayar / Lunasi Utang</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3D. PINDAH KAS & TRANSFER RK -->
+            <div id="tx-transfer" class="card hidden">
+              <div class="grid-2">
+                <div>
+                  <div class="card-title">Mutasi Internal Kas ↔ Bank (Otomatis Bebas LAK)</div>
+                  <form id="formPindahKas" onsubmit="handlePindahKas(event)">
+                    <div class="form-group"><label>Tanggal</label><input type="date" id="pkTgl" required></div>
+                    <div class="form-group"><label>Unit Usaha</label><select id="pkUnit" class="unit-select"></select></div>
+                    <div class="form-group"><label>Dari Akun Kas/Bank</label><select id="pkDari" class="kas-select"></select></div>
+                    <div class="form-group"><label>Ke Akun Kas/Bank</label><select id="pkKe" class="kas-select"></select></div>
+                    <div class="form-group"><label>Nominal (Rp)</label><input type="text" id="pkNominal" class="rp-input" required></div>
+                    <div class="form-group"><label>Keterangan</label><input type="text" id="pkKet" value="Setor / Tarik Tunai Bank"></div>
+                    <button type="submit" class="btn btn-primary">Proses Mutasi Kas</button>
+                  </form>
+                </div>
+                <div>
+                  <div class="card-title">Transfer Internal Pusat ↔ Unit (Pasangan RK Otomatis)</div>
+                  <form id="formTransferRk" onsubmit="handleTransferRk(event)">
+                    <div class="form-group"><label>Tanggal</label><input type="date" id="rkTgl" required></div>
+                    <div class="form-group"><label>Arah Transfer</label>
+                      <select id="rkArah">
+                        <option value="UNIT_KE_PUSAT">Unit Usaha Menyetor ke Kantor Pusat</option>
+                        <option value="PUSAT_KE_UNIT">Kantor Pusat Droping Modal ke Unit Usaha</option>
+                      </select>
+                    </div>
+                    <div class="form-group"><label>Unit Usaha Terkait</label><select id="rkUnit" class="unit-select"></select></div>
+                    <div class="form-group"><label>Rekening Penghubung Unit (RK)<span class="coa-code-hint"> (1.1.99.xx)</span></label><select id="rkAkunUnit" class="rk-unit-select"></select></div>
+                    <div class="grid-2">
+                      <div class="form-group"><label>Kas/Bank Pusat</label><select id="rkKasPusat" class="kas-select"></select></div>
+                      <div class="form-group"><label>Kas/Bank Unit</label><select id="rkKasUnit" class="kas-select"></select></div>
+                    </div>
+                    <div class="form-group"><label>Nominal (Rp)</label><input type="text" id="rkNominal" class="rp-input" required></div>
+                    <div class="form-group"><label>Keterangan</label><input type="text" id="rkKet" required></div>
+                    <button type="submit" class="btn btn-primary">Catat Pasangan Jurnal RK</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3E. JASA KEAGENAN -->
+            <div id="tx-agen" class="card hidden">
+              <div class="card-title">Transaksi Jasa Keagenan / PPOB / BRILink (Net Method — Anti Bias Omzet)</div>
+              <form id="formAgen" onsubmit="handleTransaksiAgen(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Tanggal</label><input type="date" id="agnTgl" required></div>
+                  <div class="form-group"><label>Unit Usaha</label><select id="agnUnit" class="unit-select"></select></div>
+                  <div class="form-group"><label>Kas Diterima</label><select id="agnKas" class="kas-select"></select></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Nominal Pokok Transaksi Warga (Rp)</label><input type="text" id="agnPokok" class="rp-input" required></div>
+                  <div class="form-group"><label>Fee / Komisi Murni BUMDesa (Rp)</label><input type="text" id="agnFee" class="rp-input" required></div>
+                  <div class="form-group"><label>Jenis Pendapatan Fee</label>
+                    <select id="agnAkunFee">
+                      <option class="coa-opt-label" data-easy="Pendapatan Jasa Pembayaran Listrik / PPOB" data-full="4.1.05.01 Pendapatan Jasa Pembayaran Listrik" value="4.1.05.01">4.1.05.01 Pendapatan Jasa Pembayaran Listrik</option>
+                      <option class="coa-opt-label" data-easy="Pendapatan Komisi Jasa Lainnya" data-full="4.1.11.01 Pendapatan Komisi" value="4.1.11.01">4.1.11.01 Pendapatan Komisi</option>
+                      <option class="coa-opt-label" data-easy="Pendapatan Fee Agen Bank (BNI46 / BRILink)" data-full="7.1.01.02 Pendapatan Fee Agen BNI 46" value="7.1.01.02">7.1.01.02 Pendapatan Fee Agen BNI 46</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label>Sumber Dana Pokok Agen</label>
+                    <select id="agnSumber">
+                      <option class="coa-opt-label" data-easy="Potong Saldo Deposit Agen" data-full="Potong Saldo Deposit Agen (1.1.98.01)" value="DEPOSIT_AGEN">Potong Saldo Deposit Agen (1.1.98.01)</option>
+                      <option class="coa-opt-label" data-easy="Dana Titipan Transaksi Nasabah" data-full="Titipan Dana Nasabah (2.1.05.06)" value="TITIPAN_AGEN">Titipan Dana Nasabah (2.1.05.06)</option>
+                    </select>
+                  </div>
+                  <div class="form-group"><label>Keterangan</label><input type="text" id="agnKet" required placeholder="Rekap transaksi PPOB harian"></div>
+                </div>
+                <button type="submit" class="btn btn-primary">Simpan Transaksi Agen</button>
+              </form>
+            </div>
+
+            <!-- 3F. JURNAL UMUM MULTI-BARIS -->
+            <div id="tx-jurnal" class="card hidden">
+              <div class="card-title">
+                <span>Catat Jurnal / Penyesuaian (Total Sisi Debit &amp; Sisi Kredit Wajib Sama)</span>
+                <span id="juBalanceBadge" class="badge badge-red">Belum Seimbang</span>
+              </div>
+              <div class="field-help" style="margin:-6px 0 10px;">Anda bisa memilih <strong>Template Jurnal Standar</strong> di bawah agar akun terisi otomatis, lalu masukkan nominal yang sama antara sisi Debit dan Kredit.</div>
+              <div class="card" style="background:var(--bg);padding:11px;margin-bottom:12px;">
+                <div class="grid-3" style="align-items:end;margin-bottom:4px;">
+                  <div class="form-group" style="margin:0;">
+                    <label>Filter Kelompok Template Jurnal</label>
+                    <select id="juTplGroupFilter" onchange="renderJuStandardTemplates()">
+                      <option value="ALL">Semua Kelompok (33 Template SAK EP)</option>
+                      <option value="Jurnal Umum">Jurnal Umum (Operasional &amp; Sektor)</option>
+                      <option value="Khusus / Audit">Kasus Khusus &amp; Audit Lapangan</option>
+                      <option value="Jurnal Penyesuaian">Jurnal Penyesuaian (Akhir Bulan/Tahun)</option>
+                      <option value="Jurnal Penutup">Jurnal Penutup (31 Desember)</option>
+                      <option value="Jurnal Pembalik">Jurnal Pembalik &amp; Koreksi</option>
+                    </select>
+                  </div>
+                  <div class="form-group" style="margin:0;">
+                    <label>Pilih Template Jurnal Standar (1-Klik Isi Akun)</label>
+                    <select id="juTplSelect" onchange="onJuTemplatePreview()"></select>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="applyJuStandardTemplate()">Terapkan Template</button>
+                  </div>
+                </div>
+                <div id="juTplNoteBox" style="font-size:11.5px;color:var(--muted);margin-top:4px;">Pilih skenario jurnal standar untuk mengisi pasangan akun Debit/Kredit secara otomatis.</div>
+              </div>
+              <form id="formJurnalUmum" onsubmit="handleJurnalUmum(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Tanggal</label><input type="date" id="juTgl" required></div>
+                  <div class="form-group"><label>Unit Usaha</label><select id="juUnit" class="unit-select"></select></div>
+                  <div class="form-group"><label>Keterangan Umum</label><input type="text" id="juKet" required></div>
+                </div>
+                <div id="juLinesContainer"></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0;">
+                  <button type="button" class="btn btn-outline btn-sm" onclick="addJuLine()">+ Tambah Baris Akun</button>
+                  <div id="juTotalsText" style="font-size:12.5px;font-weight:700;">Debit: Rp0 | Kredit: Rp0</div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label>Jatuh Tempo (Opsional — Wajib bila Pinjaman 2.2.xx)</label><input type="date" id="juTempo"></div>
+                  <div class="form-group"><label>Foto Bukti Dukung</label><input type="file" id="juFile" accept="image/*,application/pdf"></div>
+                </div>
+                <button type="submit" class="btn btn-primary">Posting Jurnal Umum</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- 4. USAHA DAGANG & PERSEDIAAN -->
+          <div id="page-dagang" class="tenant-page hidden">
+            <div class="tab-bar">
+              <button class="tab-btn active" onclick="switchSubTab('dg', 'jual', this)">🛒 <span class="lbl-easy">Jual Barang</span><span class="lbl-pro">Jual Barang (HPP Otomatis)</span></button>
+              <button class="tab-btn" onclick="switchSubTab('dg', 'beli', this)">📦 <span class="lbl-easy">Beli Barang / Stok</span><span class="lbl-pro">Beli Stok (+ Ongkir)</span></button>
+              <button class="tab-btn" onclick="switchSubTab('dg', 'retur', this)">↩️ <span class="lbl-easy">Barang Kembali (Retur)</span><span class="lbl-pro">Retur Penjualan</span></button>
+              <button class="tab-btn" onclick="switchSubTab('dg', 'master', this)">📋 <span class="lbl-easy">Daftar Barang &amp; Stok</span><span class="lbl-pro">Master Item &amp; Stok</span></button>
+            </div>
+
+            <div id="dg-jual" class="card">
+              <div class="card-title"><span class="lbl-easy">Catat Penjualan Barang Toko (Stok &amp; Laba Dihitung Otomatis)</span><span class="lbl-pro">Penjualan Barang Dagangan / Barang Jadi (4 Baris Jurnal Perpetual Otomatis)</span></div>
+              <form id="formJualDagang" onsubmit="handleJualDagang(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Tanggal</label><input type="date" id="djTgl" required></div>
+                  <div class="form-group"><label>Pilih Item Barang</label><select id="djItem" class="item-select" onchange="updateJualPreview()" required></select></div>
+                  <div class="form-group"><label>Kuantitas Jual</label><input type="number" step="0.01" id="djQty" value="1" oninput="updateJualPreview()" required></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Harga Jual Satuan (Rp)</label><input type="text" id="djHarga" class="rp-input" oninput="updateJualPreview()" required></div>
+                  <div class="form-group"><label>Diskon Penjualan (Rp)</label><input type="text" id="djDiskon" class="rp-input" value="0" oninput="updateJualPreview()"></div>
+                  <div class="form-group"><label>Diterima Tunai / Bank (Rp — kosongkan = Lunas)</label><input type="text" id="djTunai" class="rp-input" placeholder="Otomatis lunas"></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Akun Kas/Bank</label><select id="djKas" class="kas-select"></select></div>
+                  <div class="form-group"><label>Akun Pendapatan</label><select id="djAkunPend" class="pend-dagang-select"></select></div>
+                  <div class="form-group"><label>Mitra Pembeli (Wajib jika Kredit/Piutang)</label><select id="djMitra" class="mitra-select"></select></div>
+                </div>
+                <div id="djMarginInfo" class="alert-box alert-INFO">Pilih item untuk melihat stok, HPP rata-rata, dan estimasi margin.</div>
+                <button type="submit" class="btn btn-primary">Simpan Penjualan &amp; Potong Stok</button>
+              </form>
+            </div>
+
+            <div id="dg-beli" class="card hidden">
+              <div class="card-title">Pembelian Stok / Bahan Baku (Kapitalisasi Ongkos Angkut &amp; Moving Average)</div>
+              <form id="formBeliStok" onsubmit="handleBeliStok(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Tanggal</label><input type="date" id="dbTgl" required></div>
+                  <div class="form-group"><label>Pilih Item</label><select id="dbItem" class="item-select" required></select></div>
+                  <div class="form-group"><label>Kuantitas Beli</label><input type="number" step="0.01" id="dbQty" required></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Harga Beli Total (Rp)</label><input type="text" id="dbHarga" class="rp-input" required></div>
+                  <div class="form-group"><label>Ongkos Angkut / Bensin (Rp)</label><input type="text" id="dbOngkir" class="rp-input" value="0"></div>
+                  <div class="form-group"><label>Diskon Pembelian (Rp)</label><input type="text" id="dbDiskon" class="rp-input" value="0"></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Metode Bayar</label>
+                    <select id="dbMetode"><option value="TUNAI">Tunai / Bank</option><option value="KREDIT">Kredit (Utang Usaha)</option></select>
+                  </div>
+                  <div class="form-group"><label>Akun Kas/Bank</label><select id="dbKas" class="kas-select"></select></div>
+                  <div class="form-group"><label>Pemasok (Wajib jika Kredit)</label><select id="dbMitra" class="mitra-select"></select></div>
+                </div>
+                <button type="submit" class="btn btn-primary">Simpan Pembelian Stok</button>
+              </form>
+            </div>
+
+            <div id="dg-retur" class="card hidden">
+              <div class="card-title">Retur Penjualan Barang</div>
+              <form id="formReturJual" onsubmit="handleReturJual(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Tanggal</label><input type="date" id="rtTgl" required></div>
+                  <div class="form-group"><label>Item Barang</label><select id="rtItem" class="item-select" required></select></div>
+                  <div class="form-group"><label>Qty Retur</label><input type="number" step="0.01" id="rtQty" required></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Nilai Refund / Potong Piutang (Rp)</label><input type="text" id="rtNilai" class="rp-input" required></div>
+                  <div class="form-group"><label>Akun Kas Refund</label><select id="rtKas" class="kas-select"></select></div>
+                  <div class="form-group"><label>Alasan Retur</label><input type="text" id="rtAlasan" required></div>
+                </div>
+                <button type="submit" class="btn btn-danger">Catat Retur Penjualan</button>
+              </form>
+            </div>
+
+            <div id="dg-master" class="card hidden">
+              <div class="card-title">Master Item Persediaan (Dagang / Bahan Baku / Barang Jadi)</div>
+              <form id="formSaveItem" onsubmit="handleSaveItem(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Unit Usaha</label><select id="itmUnit" class="unit-select"></select></div>
+                  <div class="form-group"><label>Nama Item</label><input type="text" id="itmNama" required placeholder="Tabung LPG 5.5 Kg"></div>
+                  <div class="form-group"><label>Jenis Item</label>
+                    <select id="itmJenis">
+                      <option class="coa-opt-label" data-easy="Barang Dagangan (Untuk Dijual Lagi)" data-full="Barang Dagangan (1.1.05.01)" value="BARANG_DAGANG">Barang Dagangan (1.1.05.01)</option>
+                      <option class="coa-opt-label" data-easy="Bahan Baku Produksi" data-full="Bahan Baku Produksi (1.1.05.02)" value="BAHAN_BAKU">Bahan Baku Produksi (1.1.05.02)</option>
+                      <option class="coa-opt-label" data-easy="Barang Jadi Hasil Produksi" data-full="Barang Jadi Produksi (1.1.05.04)" value="BARANG_JADI">Barang Jadi Produksi (1.1.05.04)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Satuan</label><input type="text" id="itmSatuan" value="Unit" required></div>
+                  <div class="form-group"><label>Harga Jual Default (Rp)</label><input type="text" id="itmHargaJual" class="rp-input" value="0"></div>
+                  <div class="form-group"><label>Stok Minimum</label><input type="number" id="itmMin" value="5"></div>
+                </div>
+                <button type="submit" class="btn btn-primary">Tambah Item Baru</button>
+              </form>
+              <div style="margin-top:14px;" class="table-wrap"><table id="tblItems"></table></div>
+            </div>
+          </div>
+
+          <!-- 5. MODUL PELANGGAN PAM DESA & WIFI -->
+          <div id="page-billing" class="tenant-page hidden">
+            <div class="card" style="padding:12px;">
+              <div class="grid-3">
+                <div class="form-group" style="margin:0;">
+                  <label>Pilih Unit Layanan Pelanggan (PAM / WiFi)</label>
+                  <select id="billUnitSelect" onchange="loadBillingWorkspace()"></select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label>Jenis Layanan</label>
+                  <select id="billServiceType">
+                    <option class="coa-opt-label" data-easy="PAM Desa / Air Bersih" data-full="PAM Desa / Air Bersih (1.1.03.06 / 4.1.02.01)" value="PAM">PAM Desa / Air Bersih (1.1.03.06 / 4.1.02.01)</option>
+                    <option class="coa-opt-label" data-easy="Provider Internet / WiFi" data-full="Provider Internet / WiFi (1.1.03.07 / 4.1.12.01)" value="WIFI">Provider Internet / WiFi (1.1.03.07 / 4.1.12.01)</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label>Periode Tagihan</label>
+                  <input type="month" id="billPeriode" onchange="loadBillingWorkspace()">
+                </div>
+              </div>
+            </div>
+
+            <div class="tab-bar">
+              <button class="tab-btn active" onclick="switchSubTab('bl', 'meter', this)">⏱️ <span class="lbl-easy">Catat Meter / Buat Tagihan</span><span class="lbl-pro">Catat Meter / Billing</span></button>
+              <button class="tab-btn" onclick="switchSubTab('bl', 'bayar', this)">💵 <span class="lbl-easy">Bayar &amp; Kirim WA</span><span class="lbl-pro">Bayar &amp; Kuitansi WA</span></button>
+              <button class="tab-btn" onclick="switchSubTab('bl', 'kolektor', this)">🧾 <span class="lbl-easy">Setoran Petugas</span><span class="lbl-pro">Setoran Kolektor</span></button>
+              <button class="tab-btn" onclick="switchSubTab('bl', 'plg', this)">👥 <span class="lbl-easy">Daftar Pelanggan</span><span class="lbl-pro">Pelanggan</span></button>
+              <button class="tab-btn" onclick="switchSubTab('bl', 'tarif', this)">🏷️ <span class="lbl-easy">Atur Harga / Tarif</span><span class="lbl-pro">Layer Tarif</span></button>
+              <button class="tab-btn" onclick="switchSubTab('bl', 'kpi', this)">📊 <span class="lbl-easy">Tunggakan &amp; Air Hilang</span><span class="lbl-pro">Rekonsiliasi &amp; NRW</span></button>
+            </div>
+
+            <div id="bl-meter" class="card">
+              <div class="card-title">
+                <span>Penerbitan Tagihan Bulanan (Akrual Batch)</span>
+                <button class="btn btn-success btn-sm" onclick="handleRunBillingFlat()">Generate Tagihan Flat Serentak</button>
+              </div>
+              <p style="font-size:12px;color:#64748B;margin-top:0;">
+                Daftar di bawah otomatis hanya menampilkan pelanggan <strong>bermeter</strong> (pelanggan PAM Flat / WiFi ditagih lewat tombol hijau di atas).
+              </p>
+              <div class="table-wrap"><table id="tblCatatMeter"></table></div>
+              <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-primary" onclick="handleSubmitMeterBatch(false)">Terbitkan Tagihan Meter Sekarang</button>
+                <button class="btn btn-outline" onclick="handleSubmitMeterBatch(true)">Simpan ke Antrean Offline HP</button>
+              </div>
+            </div>
+
+            <div id="bl-bayar" class="card hidden">
+              <div class="card-title">Pembayaran Tagihan Pelanggan &amp; Kuitansi WA Gratis</div>
+              <div class="grid-3" style="margin-bottom:10px;">
+                <div class="form-group"><label>Metode Bayar</label>
+                  <select id="payMetode">
+                    <option class="coa-opt-label" data-easy="Loket Tunai Kantor BUMDesa" data-full="Loket Tunai (1.1.01.01)" value="LOKET_TUNAI">Loket Tunai (1.1.01.01)</option>
+                    <option class="coa-opt-label" data-easy="Kolektor Lapangan" data-full="Kolektor Lapangan (1.1.01.97)" value="KOLEKTOR">Kolektor Lapangan (1.1.01.97)</option>
+                    <option value="TRANSFER">Transfer Bank</option>
+                  </select>
+                </div>
+                <div class="form-group"><label>Akun Bank (Jika Transfer)</label><select id="payBank" class="kas-select"></select></div>
+                <div class="form-group"><label>Cari Nama / No. Sambungan</label><input type="text" id="paySearch" oninput="renderTagihanBelumLunas()" placeholder="Ketik nama warga..."></div>
+              </div>
+              <div class="table-wrap"><table id="tblTagihanUnpaid"></table></div>
+            </div>
+
+            <div id="bl-kolektor" class="card hidden">
+              <div class="card-title">Verifikasi &amp; Setoran Kas Kolektor Lapangan ke Bendahara / Bank</div>
+              <div class="grid-2" style="margin-bottom:10px;">
+                <div class="form-group"><label>Setor ke Akun Kas / Bank</label><select id="kolTujuan" class="kas-select"></select></div>
+                <div class="form-group" style="display:flex;align-items:flex-end;">
+                  <button class="btn btn-success" onclick="handleSetorKolektor()">Terima Setoran Terpilih</button>
+                </div>
+              </div>
+              <div class="table-wrap"><table id="tblKolektorPending"></table></div>
+            </div>
+
+            <div id="bl-plg" class="card hidden">
+              <div class="card-title">Pendaftaran Pelanggan Baru (Pemasangan &amp; Deposit Terpisah)</div>
+              <form id="formSavePelanggan" onsubmit="handleSavePelanggan(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>No. Sambungan / ID</label><input type="text" id="plgNo" placeholder="PAM-001"></div>
+                  <div class="form-group"><label>Nama Pelanggan</label><input type="text" id="plgNama" required></div>
+                  <div class="form-group"><label>No. WhatsApp (untuk Kuitansi)</label><input type="text" id="plgWa" placeholder="0812..."></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Alamat / RT / RW</label><input type="text" id="plgAlamat"></div>
+                  <div class="form-group"><label>Golongan / Paket Tarif</label><select id="plgTarif" required></select></div>
+                  <div class="form-group"><label>Meter Awal (m³ — 0 bila Flat)</label><input type="number" id="plgMeter" value="0"></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Biaya Pemasangan Baru<span class="coa-code-hint"> (Pendapatan 4.1.12.02)</span></label><input type="text" id="plgPasang" class="rp-input" value="0"></div>
+                  <div class="form-group"><label>Uang Jaminan / Deposit<span class="coa-code-hint"> (Utang 2.1.05.02)</span></label><input type="text" id="plgDeposit" class="rp-input" value="0"></div>
+                  <div class="form-group"><label>Masuk Kas/Bank</label><select id="plgKas" class="kas-select"></select></div>
+                </div>
+                <button type="submit" class="btn btn-primary">Simpan Pelanggan Baru</button>
+              </form>
+              <div style="margin-top:14px;" class="table-wrap"><table id="tblPelanggan"></table></div>
+            </div>
+
+            <div id="bl-tarif" class="card hidden">
+              <div class="card-title">Konfigurasi Layer Tarif (Flat / Meter Tunggal / Meter Progresif)</div>
+              <form id="formSaveTarif" onsubmit="handleSaveTarif(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Kelompok Pelanggan</label>
+                    <select id="trfKelompok">
+                      <option value="SOSIAL">SOSIAL (Masjid/Fasum)</option>
+                      <option value="RUMAH_TANGGA">RUMAH TANGGA UMUM</option>
+                      <option value="USAHA_KECIL">USAHA KECIL / UMKM</option>
+                      <option value="USAHA_BESAR">USAHA BESAR / NIAGA</option>
+                      <option value="INSTANSI">INSTANSI</option>
+                    </select>
+                  </div>
+                  <div class="form-group"><label>Nama Paket</label><input type="text" id="trfNama" required placeholder="WiFi 10 Mbps / PAM RT Meter"></div>
+                  <div class="form-group"><label>Spesifikasi</label><input type="text" id="trfSpek" placeholder="10 Mbps / Pipa 1/2 Inch"></div>
+                </div>
+                <div class="grid-4">
+                  <div class="form-group"><label>Metode Hitung</label>
+                    <select id="trfMetode" onchange="toggleEl('trfBlokWrap', this.value === 'METER_PROGRESIF')">
+                      <option value="FLAT_BULANAN">FLAT BULANAN (WiFi / PAM Non-Meter)</option>
+                      <option value="METER_TUNGGAL">METER TUNGGAL (1 Harga/m³)</option>
+                      <option value="METER_PROGRESIF">METER PROGRESIF (Berlapis)</option>
+                    </select>
+                  </div>
+                  <div class="form-group"><label>Tarif Flat / per m³ (Rp)</label><input type="text" id="trfDasar" class="rp-input" value="0"></div>
+                  <div class="form-group"><label>Biaya Beban / Abonemen (Rp)</label><input type="text" id="trfBeban" class="rp-input" value="0"></div>
+                  <div class="form-group"><label>Min. Pakai (m³)</label><input type="number" id="trfMin" value="0"></div>
+                </div>
+                <div id="trfBlokWrap" class="card hidden" style="background:#F8FAFC;">
+                  <div style="font-weight:700;font-size:12px;margin-bottom:6px;">Lapisan Blok Progresif Kontinu (Contoh: 0–10, 10–20, 20–kosong)</div>
+                  <div id="trfBlokRows"></div>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="addTarifBlokRow()">+ Tambah Blok</button>
+                </div>
+                <button type="submit" class="btn btn-primary">Simpan Layer Tarif</button>
+              </form>
+              <div style="margin-top:14px;" class="table-wrap"><table id="tblTarifs"></table></div>
+            </div>
+
+            <div id="bl-kpi" class="card hidden">
+              <div class="card-title">Rekonsiliasi Control Account, Collection Ratio, Daftar Isolir, &amp; NRW</div>
+              <div class="grid-2" style="margin-bottom:12px;">
+                <div class="form-group"><label>Produksi Meter Induk Bulan Ini (m³ — khusus PAM 100% bermeter)</label><input type="number" id="kpiMeterInduk" placeholder="Opsional"></div>
+                <div class="form-group" style="display:flex;align-items:flex-end;">
+                  <button class="btn btn-primary" onclick="loadBillingKpi()">Hitung Rekonsiliasi &amp; KPI</button>
+                </div>
+              </div>
+              <div id="kpiBillingResult"></div>
+            </div>
+          </div>
+
+          <!-- 6. MANUFAKTUR / BUDI DAYA (WIP) -->
+          <div id="page-manufaktur" class="tenant-page hidden">
+            <div class="card">
+              <div class="card-title"><span class="lbl-easy">Catat Biaya &amp; Hasil Produksi / Budi Daya</span><span class="lbl-pro">Batch Produksi / Siklus Budi Daya (Bahan Baku → WIP 1.1.05.03 → Barang Jadi 1.1.05.04)</span></div>
+              <form id="formNewBatch" onsubmit="handleCreateBatch(event)" class="grid-4">
+                <div class="form-group"><label>Unit Usaha</label><select id="bchUnit" class="unit-select"></select></div>
+                <div class="form-group"><label>Nama Batch / Siklus</label><input type="text" id="bchNama" required placeholder="Keripik Pisang Batch #1"></div>
+                <div class="form-group"><label>Target Item Barang Jadi</label><select id="bchItemJadi" class="item-select"></select></div>
+                <div class="form-group" style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-primary">Mulai Batch</button></div>
+              </form>
+              <div class="table-wrap" style="margin-top:12px;"><table id="tblBatch"></table></div>
+            </div>
+          </div>
+
+          <!-- 7. PINJAMAN LKD -->
+          <div id="page-lkd" class="tenant-page hidden">
+            <div class="card">
+              <div class="card-title">Penyaluran &amp; Angsuran Pinjaman LKD<span class="coa-code-hint"> (SPP 1.1.03.04 / UEP 1.1.03.05)</span></div>
+              <form id="formCairLkd" onsubmit="handleCairLkd(event)">
+                <div class="grid-4">
+                  <div class="form-group"><label>Tanggal Cair</label><input type="date" id="lkdTgl" required></div>
+                  <div class="form-group"><label>Unit LKD</label><select id="lkdUnit" class="unit-select"></select></div>
+                  <div class="form-group"><label>Jenis</label><select id="lkdJenis"><option class="coa-opt-label" data-easy="Simpan Pinjam Perempuan (SPP)" data-full="SPP (1.1.03.04)" value="SPP">SPP (1.1.03.04)</option><option class="coa-opt-label" data-easy="Usaha Ekonomi Produktif (UEP)" data-full="UEP (1.1.03.05)" value="UEP">UEP (1.1.03.05)</option><option value="LEMBAGA_LAIN">Lembaga Lain</option></select></div>
+                  <div class="form-group"><label>Kelompok / Mitra</label><select id="lkdMitra" class="mitra-select" required></select></div>
+                </div>
+                <div class="grid-4">
+                  <div class="form-group"><label>Pokok Pinjaman (Rp)</label><input type="text" id="lkdPokok" class="rp-input" required></div>
+                  <div class="form-group"><label>Tenor (Bulan)</label><input type="number" id="lkdTenor" value="12"></div>
+                  <div class="form-group"><label>Jasa (% / Bulan)</label><input type="number" step="0.1" id="lkdJasa" value="1.5"></div>
+                  <div class="form-group"><label>Sumber Kas</label><select id="lkdKas" class="kas-select"></select></div>
+                </div>
+                <button type="submit" class="btn btn-primary">Cairkan Pinjaman</button>
+              </form>
+              <div class="table-wrap" style="margin-top:14px;"><table id="tblPinjamanLkd"></table></div>
+            </div>
+          </div>
+
+          <!-- 8. ASET TETAP, KDP, & EKSTRAKOMPTABEL DESA -->
+          <div id="page-aset" class="tenant-page hidden">
+            <div class="card">
+              <div class="card-title"><span class="lbl-easy">Catat Aset &amp; Inventaris Desa</span><span class="lbl-pro">Perolehan Aset Tetap, KDP, &amp; Inventaris Aset Desa</span></div>
+              <form id="formAset" onsubmit="handleSaveAset(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Unit Usaha</label><select id="astUnit" class="unit-select"></select></div>
+                  <div class="form-group"><label>Nama Aset</label><input type="text" id="astNama" required placeholder="Pompa Air / Gedung Gerai / Motor"></div>
+                  <div class="form-group"><label>Kategori Aset</label>
+                    <select id="astKat" onchange="updateAsetConditionalFields()">
+                      <option value="PERALATAN_MESIN">Peralatan &amp; Mesin (5 Th / 60 Bln)</option>
+                      <option value="MEBELER">Meubelair / Inventaris (5 Th / 60 Bln)</option>
+                      <option value="KENDARAAN">Kendaraan (10 Th / 120 Bln)</option>
+                      <option value="BANGUNAN">Gedung &amp; Bangunan (20 Th / 240 Bln)</option>
+                      <option value="TANAH">Tanah (Tidak Disusutkan)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Status Kepemilikan</label>
+                    <select id="astMilik" onchange="updateAsetConditionalFields()">
+                      <option value="MILIK_BUMDES">Milik BUMDesa (Masuk Neraca)</option>
+                      <option value="PINJAM_PAKAI_DESA">Pinjam Pakai Aset Desa (Ekstrakomptabel)</option>
+                      <option value="SEWA">Sewa Aset Desa (Ekstrakomptabel)</option>
+                    </select>
+                  </div>
+                  <div class="form-group" id="astKonstGroup"><label>Status Konstruksi (Khusus Bangunan)</label>
+                    <select id="astKonst" onchange="updateAsetConditionalFields()">
+                      <option value="SIAP_PAKAI_AKTIF">Siap Pakai (Aktif Disusutkan)</option>
+                      <option class="coa-opt-label" data-easy="Masih Dalam Proses Pembangunan (Belum Selesai)" data-full="Konstruksi Dalam Pengerjaan (1.3.06.01)" value="KDP_DALAM_PROSES">Konstruksi Dalam Pengerjaan (1.3.06.01)</option>
+                    </select>
+                  </div>
+                  <div class="form-group"><label>Akun Lawan (Kas/Bank/Utang/Modal Masy/Hibah)</label><select id="astLawan" class="coa-detail-select"></select></div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label>Tanggal Perolehan</label><input type="date" id="astTgl" required></div>
+                  <div class="form-group"><label>Harga Perolehan (Rp)</label><input type="text" id="astHarga" class="rp-input" required></div>
+                </div>
+
+                <!-- Muncul hanya jika Kategori Aset = TANAH atau BANGUNAN -->
+                <div id="astLandBuildingPanel" class="card hidden" style="background:#F8FAFC;margin-top:8px;margin-bottom:12px;">
+                  <div style="font-weight:700;color:#1B365D;font-size:13px;margin-bottom:8px;">Informasi Lahan &amp; Alas Hak (Khusus Tanah / Bangunan)</div>
+                  <div class="grid-2">
+                    <div class="form-group" id="astTanahStatusGroup"><label>Status Tanah Berdiri</label>
+                      <select id="astTanah" onchange="updateAsetConditionalFields()">
+                        <option value="TANAH_MILIK_BUMDES">Tanah Milik BUMDesa</option>
+                        <option value="TANAH_KAS_DESA_KSP_SEWA_BGS">Di Atas Tanah Kas Desa (KSP/Sewa/BGS)</option>
+                        <option value="TANAH_SEWA_PIHAK_LAIN">Tanah Sewa Pihak Lain</option>
+                      </select>
+                    </div>
+                    <div class="form-group" id="astAkhirLahanGroup"><label>Tgl Berakhir Hak Lahan (Jika Sewa/KSP)</label><input type="date" id="astAkhirLahan"></div>
+                  </div>
+                  <div class="grid-2">
+                    <div class="form-group"><label>Pemegang Alas Hak / Sertifikat</label><input type="text" id="astPemegang" placeholder="Nama BUMDesa / Pemilik Hak"></div>
+                    <div class="form-group"><label>No. Dokumen Alas Hak / BAST</label><input type="text" id="astDok"></div>
+                  </div>
+                </div>
+
+                <!-- Muncul hanya jika Status Kepemilikan = PINJAM_PAKAI_DESA atau SEWA -->
+                <div id="astDesaRefGroup" class="form-group hidden">
+                  <label>Kode Register / Inventaris Aset Desa (Referensi dari Aset Desa)</label>
+                  <input type="text" id="astKodeDesa" placeholder="Isi kode register aset milik Desa bila tersedia">
+                </div>
+
+                <button type="submit" class="btn btn-primary">Simpan Aset Tetap</button>
+              </form>
+              <div style="margin-top:16px;" class="table-wrap"><table id="tblAsetMilik"></table></div>
+              <div style="margin-top:12px;" class="table-wrap"><table id="tblAsetDesa"></table></div>
+            </div>
+          </div>
+
+          <!-- 9. RIWAYAT JURNAL, APPROVAL, & KOREKSI (NO HARD DELETE) -->
+          <div id="page-riwayat" class="tenant-page hidden">
+            <div class="card">
+              <div class="card-title">
+                <span>Riwayat Jurnal &amp; Persetujuan (Prinsip No Hard Delete)</span>
+                <select id="riwFilterStatus" style="width:auto;" onchange="loadRecentJournals()">
+                  <option value="ALL">Semua Status</option>
+                  <option value="PENDING_APPROVAL">Menunggu Persetujuan Direktur</option>
+                  <option value="POSTED">Sudah Posting (POSTED)</option>
+                </select>
+              </div>
+              <div class="table-wrap"><table id="tblRecentJournals"></table></div>
+            </div>
+          </div>
+
+          <!-- 10. ASISTEN AKRUAL & TUTUP BUKU -->
+          <div id="page-akrual" class="tenant-page hidden">
+            <div class="card">
+              <div class="card-title"><span class="lbl-easy">Penyesuaian Akhir Bulan &amp; Tutup Buku Tahunan</span><span class="lbl-pro">Asisten Penyesuaian Akrual Akhir Periode (Kepmendesa 136/2022)</span></div>
+              <div class="alert-box alert-INFO" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+                <div>
+                  <strong>Otomatisasi Akrual Bulanan (1-Klik &amp; Cron Tgl 1):</strong><br>
+                  Sistem menjadwalkan trigger tgl 1 setiap bulan untuk membuat draf penyusutan, amortisasi, &amp; penyisihan piutang bulan lalu, atau jalankan serentak sekarang untuk periode tertentu.
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <input type="month" id="akrBatchBulan" style="width:auto;">
+                  <button type="button" class="btn btn-success btn-sm" onclick="handleRunBatchPenyesuaianBulan()">Jalankan Semua Penyesuaian Bulan Ini</button>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="kpi-box">
+                  <div class="kpi-label">1. Penyusutan Aset Tetap Bulanan (Garis Lurus Tanpa Residu)</div>
+                  <div style="margin-top:8px;display:flex;gap:8px;">
+                    <input type="month" id="akrBulanDep">
+                    <button class="btn btn-primary btn-sm" onclick="handleRunPenyusutan()">Jalankan</button>
+                  </div>
+                </div>
+                <div class="kpi-box">
+                  <div class="kpi-label">2. Amortisasi Beban/Pendapatan Dimuka &amp; Takberwujud</div>
+                  <div style="margin-top:8px;display:flex;gap:8px;">
+                    <input type="month" id="akrBulanDef">
+                    <button class="btn btn-primary btn-sm" onclick="handleRunDeferral()">Jalankan</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid-2" style="margin-top:12px;">
+                <div class="kpi-box">
+                  <div class="kpi-label">3. Penyisihan Piutang Tak Tertagih (0.5% / 10% / 50% / 100%)</div>
+                  <form id="formPenyisihan" onsubmit="handleRunPenyisihan(event)" style="margin-top:8px;">
+                    <div class="grid-2">
+                      <div class="form-group"><label>Tgl Penilaian</label><input type="date" id="pnyTgl" required></div>
+                      <div class="form-group"><label>Jenis Piutang yang Dinilai</label>
+                        <select id="pnyAkun">
+                          <option class="coa-opt-label" data-easy="Piutang Usaha Umum" data-full="1.1.04.01 Piutang Usaha" value="1.1.04.01">1.1.04.01 Piutang Usaha</option>
+                          <option class="coa-opt-label" data-easy="Piutang Pelanggan PAM Desa" data-full="1.1.04.06 Piutang PAM Desa" value="1.1.04.06">1.1.04.06 Piutang PAM Desa</option>
+                          <option class="coa-opt-label" data-easy="Piutang Pelanggan Internet / WiFi" data-full="1.1.04.07 Piutang Internet/WiFi" value="1.1.04.07">1.1.04.07 Piutang Internet/WiFi</option>
+                          <option class="coa-opt-label" data-easy="Piutang Pinjaman SPP LKD" data-full="1.1.04.04 Piutang SPP LKD" value="1.1.04.04">1.1.04.04 Piutang SPP LKD</option>
+                          <option class="coa-opt-label" data-easy="Piutang Pinjaman UEP LKD" data-full="1.1.04.05 Piutang UEP LKD" value="1.1.04.05">1.1.04.05 Piutang UEP LKD</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="grid-2">
+                      <div class="form-group"><label>Unit</label><select id="pnyUnit" class="unit-select"></select></div>
+                      <div class="form-group"><label id="lblPnyLancar">Saldo Lancar (0.5%)</label><input type="text" id="pnyLancar" class="rp-input" value="0"></div>
+                      <div class="form-group"><label id="lblPnyKL">Kurang Lancar (10%)</label><input type="text" id="pnyKL" class="rp-input" value="0"></div>
+                      <div class="form-group"><label id="lblPnyDiragukan">Diragukan (50%)</label><input type="text" id="pnyDiragukan" class="rp-input" value="0"></div>
+                      <div class="form-group"><label id="lblPnyMacet">Macet (100%)</label><input type="text" id="pnyMacet" class="rp-input" value="0"></div>
+                    </div>
+                    <div id="pnySuggestInfo" class="field-help" style="margin-bottom:8px;">Klik "Tarik Saldo &amp; Aging Otomatis" untuk menyelaraskan dasar penyisihan dengan Buku Besar / Sub-Ledger tagihan.</div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <button type="button" class="btn btn-outline btn-sm" onclick="handleLoadSuggestedPenyisihan()">Tarik Saldo &amp; Aging Otomatis</button>
+                      <button type="submit" class="btn btn-primary btn-sm">Hitung &amp; Jurnal Penyisihan</button>
+                    </div>
+                  </form>
+                </div>
+                <div class="kpi-box">
+                  <div class="kpi-label">4. Stok Opname Sisa Fisik ATK Akhir Periode (Opsional)</div>
+                  <form id="formAtkOpname" onsubmit="handleStokOpnameAtk(event)" style="margin-top:8px;">
+                    <div class="form-group"><label>Tanggal Penyesuaian</label><input type="date" id="atkTgl" required></div>
+                    <div class="form-group"><label>Unit</label><select id="atkUnit" class="unit-select"></select></div>
+                    <div class="form-group"><label>Nilai Sisa Fisik ATK (Rp)</label><input type="text" id="atkSisa" class="rp-input" required></div>
+                    <button type="submit" class="btn btn-outline btn-sm">Catat Sisa Stok ATK Akhir Periode<span class="coa-code-hint"> (Dr 1.1.06.01 / Cr 6.1.02.01)</span></button>
+                  </form>
+
+                  <hr style="margin:14px 0;border:0;border-top:1px solid #CBD5E1;">
+                  <div class="kpi-label" style="color:#B91C1C;">5. Tutup Buku Tahunan &amp; Kunci Periode (Khusus Direktur)</div>
+                  <p style="font-size:11.5px;color:#64748B;">Membuka checklist audit pra-tutup buku, memverifikasi 0 jurnal pending, Neraca balance, eliminasi RK = 0, serta konfirmasi ketik ganda.</p>
+                  <button class="btn btn-danger btn-sm" onclick="handleTutupBuku()">Periksa Checklist &amp; Tutup Buku Tahunan</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 11. LAPORAN KEUANGAN, BUKU PEMBANTU, & POSTER PUBLIKASI 578/2026 -->
+          <div id="page-laporan" class="tenant-page hidden">
+            <div class="card no-print">
+              <div class="grid-4">
+                <div class="form-group" style="margin:0;"><label>Lingkup Laporan</label><select id="repUnit"></select></div>
+                <div class="form-group" style="margin:0;"><label>Dari Tanggal</label><input type="date" id="repMulai"></div>
+                <div class="form-group" style="margin:0;"><label>Sampai Tanggal</label><input type="date" id="repAkhir"></div>
+                <div class="form-group" style="margin:0;display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-primary" onclick="loadLaporanKeuangan()">Tampilkan</button>
+                  <button class="btn btn-success" onclick="exportActiveReportToWord()">Export Word (.doc)</button>
+                  <button class="btn btn-outline" onclick="window.print()">Cetak PDF</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="tab-bar no-print">
+              <button class="tab-btn active" onclick="switchSubTab('rp', 'lr', this); updateReportTabSubhint_('lr')">Laba / Rugi</button>
+              <button class="tab-btn" onclick="switchSubTab('rp', 'lpe', this); updateReportTabSubhint_('lpe')"><span class="lbl-easy">Perubahan Modal</span><span class="lbl-pro">Perubahan Ekuitas</span></button>
+              <button class="tab-btn" onclick="switchSubTab('rp', 'neraca', this); updateReportTabSubhint_('neraca')"><span class="lbl-easy">Harta, Utang &amp; Modal (Neraca)</span><span class="lbl-pro">Neraca</span></button>
+              <button class="tab-btn" onclick="switchSubTab('rp', 'lak', this); updateReportTabSubhint_('lak')"><span class="lbl-easy">Aliran Uang Kas</span><span class="lbl-pro">Arus Kas &amp; Jembatan</span></button>
+              <button class="tab-btn" onclick="switchSubTab('rp', 'calk', this); updateReportTabSubhint_('calk')"><span class="lbl-easy">Catatan Penjelas (CaLK)</span><span class="lbl-pro">Draf CaLK</span></button>
+              <button class="tab-btn" onclick="switchSubTab('rp', 'tb', this); updateReportTabSubhint_('tb')"><span class="lbl-easy">Saldo Per Akun</span><span class="lbl-pro">Neraca Saldo &amp; Buku Besar</span></button>
+              <button class="tab-btn" onclick="switchSubTab('rp', 'bp', this); updateReportTabSubhint_('bp')"><span class="lbl-easy">Rincian Utang, Stok &amp; Audit</span><span class="lbl-pro">Buku Pembantu &amp; Audit</span></button>
+              <button class="tab-btn" onclick="switchSubTab('rp', 'poster', this); updateReportTabSubhint_('poster'); loadPosterPublikasi();"><span class="lbl-easy">Poster Papan Desa</span><span class="lbl-pro">Poster Papan 578/2026</span></button>
+            </div>
+            <div id="repTabSubhint" class="alert-box alert-INFO no-print" style="margin-top:-6px;margin-bottom:12px;padding:7px 11px;font-size:12px;">
+              <strong>Laporan Laba / Rugi:</strong> Menunjukkan total pendapatan, biaya, dan keuntungan bersih usaha pada periode yang dipilih.
+            </div>
+
+            <div id="rp-lr" class="card"></div>
+            <div id="rp-lpe" class="card hidden"></div>
+            <div id="rp-neraca" class="card hidden"></div>
+            <div id="rp-lak" class="card hidden"></div>
+            <div id="rp-calk" class="card hidden"></div>
+            <div id="rp-tb" class="card hidden">
+              <div class="grid-2 no-print" style="margin-bottom:10px;">
+                <div class="form-group"><label>Lihat Rincian Buku Besar Akun</label><select id="tbAkunSelect" class="coa-detail-select" onchange="loadTrialBalance()"></select></div>
+                <div class="form-group" style="display:flex;align-items:flex-end;"><button class="btn btn-primary btn-sm" onclick="loadTrialBalance()">Muat Neraca Saldo</button></div>
+              </div>
+              <div id="tbContent"></div>
+            </div>
+            <div id="rp-bp" class="card hidden">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;" class="no-print">
+                <button class="btn btn-outline btn-sm" onclick="loadBukuPembantu('PIUTANG')">BP Piutang</button>
+                <button class="btn btn-outline btn-sm" onclick="loadBukuPembantu('UTANG')">BP Utang</button>
+                <button class="btn btn-outline btn-sm" onclick="loadBukuPembantu('PERSEDIAAN')">BP Persediaan</button>
+                <button class="btn btn-outline btn-sm" onclick="loadBukuPembantu('DEFERRAL')">Jadwal Deferral</button>
+                <button class="btn btn-outline btn-sm" onclick="loadBukuPembantu('AUDIT_TRAIL')">Audit Trail</button>
+                <button class="btn btn-primary btn-sm" onclick="loadSubledgerGlRecon()">Rekonsiliasi Sub-Ledger vs BB</button>
+              </div>
+              <div id="bpAuditFilterBar" class="hidden no-print" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:12px;">
+                <div class="grid-4" style="align-items:end;">
+                  <div class="form-group" style="margin:0;"><label>Dari Tanggal</label><input type="date" id="audMulai"></div>
+                  <div class="form-group" style="margin:0;"><label>Sampai Tanggal</label><input type="date" id="audAkhir"></div>
+                  <div class="form-group" style="margin:0;"><label>Filter Aksi / User / Kata Kunci</label><input type="text" id="audKeyword" placeholder="mis. RETROAKTIF / KOREKSI / admin"></div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="loadBukuPembantu('AUDIT_TRAIL')">Terapkan Filter</button>
+                    <button type="button" class="btn btn-success btn-sm" onclick="exportFullAuditTrailCsv()">Export CSV Lengkap</button>
+                  </div>
+                </div>
+              </div>
+              <div id="bpContent"></div>
+            </div>
+            <div id="rp-poster" class="card hidden"></div>
+          </div>
+
+                              <!-- 11A. MODUL KHUSUS IMPORT / EXPORT TEMPLATE, BACKUP SNAPSHOT, & ROLLBACK -->
+          <div id="page-import" class="tenant-page hidden">
+            <div class="card">
+              <div class="card-title">
+                <span>Import &amp; Template Excel / Spreadsheet (Anti-Crash + Backup &amp; Rollback)</span>
+                <span class="badge badge-blue">XLSX / CSV / TSV</span>
+              </div>
+              <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+                Unduh template berformat standar terlebih dahulu, centang bagian data yang ingin diimpor, periksa notifikasi data eksisting/duplikasi, lalu unggah file. Sistem membuat <em>snapshot backup</em> otomatis sebelum impor sehingga dapat di-<strong>rollback</strong> bila diperlukan.
+              </div>
+
+              <div class="form-group" style="margin-bottom:10px;">
+                <label>1. Pilih Bagian / Tabel yang Ingin Diimpor:</label>
+                <div style="display:flex;gap:14px;flex-wrap:wrap;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:8px 12px;">
+                  <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-weight:500;">
+                    <input type="checkbox" class="imp-target-chk" value="PROFIL_BUMDESA" checked onchange="checkImportExistingDataWarning()" style="width:auto;"> Profil BUMDesa
+                  </label>
+                  <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-weight:500;">
+                    <input type="checkbox" class="imp-target-chk" value="UNIT_USAHA" checked onchange="checkImportExistingDataWarning()" style="width:auto;"> Unit Usaha
+                  </label>
+                  <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-weight:500;">
+                    <input type="checkbox" class="imp-target-chk" value="PENGURUS_SDM" checked onchange="checkImportExistingDataWarning()" style="width:auto;"> Pengurus &amp; SDM
+                  </label>
+                  <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-weight:500;">
+                    <input type="checkbox" class="imp-target-chk" value="MITRA" checked onchange="checkImportExistingDataWarning()" style="width:auto;"> Mitra
+                  </label>
+                  <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-weight:500;">
+                    <input type="checkbox" class="imp-target-chk" value="DAFTAR_ASET_TETAP" checked onchange="checkImportExistingDataWarning()" style="width:auto;"> Rincian Aset Tetap
+                  </label>
+                  <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-weight:500;">
+                    <input type="checkbox" class="imp-target-chk" value="SALDO_AWAL" checked onchange="checkImportExistingDataWarning()" style="width:auto;"> Saldo Awal
+                  </label>
+                  <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-weight:500;">
+                    <input type="checkbox" class="imp-target-chk" value="JURNAL_UMUM" checked onchange="checkImportExistingDataWarning()" style="width:auto;"> Jurnal Umum
+                  </label>
+                  <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-weight:500;">
+                    <input type="checkbox" class="imp-target-chk" value="MASTER_ITEM_STOK" checked onchange="checkImportExistingDataWarning()" style="width:auto;"> Master Item &amp; Stok
+                  </label>
+                  <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-weight:500;">
+                    <input type="checkbox" class="imp-target-chk" value="PELANGGAN_PAM_WIFI" checked onchange="checkImportExistingDataWarning()" style="width:auto;"> Pelanggan PAM / WiFi
+                  </label>
+                </div>
+              </div>
+
+              <div class="grid-2" style="margin-bottom:10px;">
+                <div class="form-group" style="margin:0;">
+                  <label>Mode Import Rincian Aset Tetap (Anti Double-Entry Neraca)</label>
+                  <select id="impAsetMode">
+                    <option value="REGISTER_ONLY">Hanya Daftar Aset (Tanpa Jurnal — Aman jika nilai total sudah di Saldo Awal)</option>
+                    <option value="POST_JOURNAL">Catat Register + Jurnal Perolehan Baru (Jika belum masuk Saldo Awal)</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;display:flex;align-items:flex-end;">
+                  <label style="display:flex;align-items:center;gap:5px;margin:0;font-size:12.5px;cursor:pointer;">
+                    <input type="checkbox" id="impSaAutoBal" checked style="width:auto;"> Auto-balance selisih Saldo Awal ke 3.3.01.01
+                  </label>
+                </div>
+              </div>
+
+              <div id="importExistingWarningBox" class="alert-box alert-WARNING hidden" style="margin-bottom:10px;"></div>
+
+              <div class="grid-3" style="align-items:end;">
+                <div>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="downloadImportTemplateExcel()">Unduh Template Excel (.xlsx)</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="downloadImportTemplateCsv()">Unduh Template CSV</button>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label>2. Pilih File Hasil Isian (.xlsx / .csv / .tsv)</label>
+                  <input type="file" id="importTemplateFile" accept=".xlsx,.xls,.csv,.tsv,.txt">
+                </div>
+                <div>
+                  <button type="button" class="btn btn-primary btn-sm" onclick="handleImportTemplateFile()">Upload &amp; Import Data</button>
+                </div>
+              </div>
+
+              <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="handleManualSnapshotBackup()">Buat Backup Snapshot Sekarang</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="refreshImportSnapshots()">Muat Daftar Snapshot</button>
+                <select id="importSnapshotSelect" style="width:auto;min-width:250px;padding:5px 8px;font-size:12px;"></select>
+                <button type="button" class="btn btn-danger btn-sm" onclick="handleRollbackSnapshot()">Rollback ke Snapshot Terpilih</button>
+              </div>
+
+              <div id="importResultBox" style="margin-top:8px;"></div>
+            </div>
+          </div>
+
+          <!-- 11B. MODUL KEPATUHAN DOKUMEN WAJIB & AREA OF IMPROVEMENT (AoI) -->
+          <div id="page-kepatuhan" class="tenant-page hidden">
+            <div class="grid-4" id="cmpKpis" style="margin-bottom:16px;"></div>
+
+            <div class="card">
+              <div class="card-title">
+                <span><span class="lbl-easy">Daftar Kelengkapan Dokumen Legal &amp; Tindak Lanjut</span><span class="lbl-pro">Matriks Area of Improvement (AoI) Tata Kelola BUMDesa</span></span>
+                <button type="button" class="btn btn-success btn-sm" onclick="exportAoiToWord()">Export Matriks (.doc)</button>
+              </div>
+              <div class="table-wrap"><table id="tblComplianceAoi"></table></div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Unggah / Perbarui / Catat Status Dokumen Legal &amp; BA Musdes (Berversi)</div>
+              <form id="formComplianceDoc" onsubmit="handleSaveComplianceDoc(event)">
+                <div class="grid-3">
+                  <div class="form-group">
+                    <label>Jenis Dokumen Wajib</label>
+                    <select id="cmpJenisDok" required></select>
+                  </div>
+                  <div class="form-group">
+                    <label>Kondisi / Status Dokumen</label>
+                    <select id="cmpStatusDok" onchange="onComplianceStatusChange()">
+                      <option value="BERLAKU">BERLAKU (Ada Dokumen Resmi)</option>
+                      <option value="SEDANG_DISUSUN">SEDANG DISUSUN (Masuk AoI)</option>
+                      <option value="BELUM_ADA">BELUM ADA (Masuk AoI)</option>
+                      <option value="HILANG">HILANG / RUSAK (Masuk AoI)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Jenis Tindakan (Histori Versi)</label>
+                    <select id="cmpModeAksi">
+                      <option value="BARU">Dokumen Baru / Pencatatan Awal</option>
+                      <option value="REVISI">Revisi Versi Sebelumnya (DIREVISI)</option>
+                      <option value="GANTI">Penggantian Penuh (DIGANTI)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid-4">
+                  <div class="form-group"><label>Nomor Dokumen / SK / Perdes</label><input type="text" id="cmpNomorDok" placeholder="Nomor ..."></div>
+                  <div class="form-group"><label>Tanggal Ditetapkan</label><input type="date" id="cmpTglTetap"></div>
+                  <div class="form-group"><label>Tgl Berakhir (Opsional — SK/PKS)</label><input type="date" id="cmpTglAkhir"></div>
+                  <div class="form-group">
+                    <label>Pejabat Pengesah</label>
+                    <select id="cmpPengesah">
+                      <option value="MUSDES">MUSDES (Musyawarah Desa)</option>
+                      <option value="KADES_BPD">KADES_BPD (Kepala Desa / BPD)</option>
+                      <option value="DIREKTUR">DIREKTUR (SK Direksi)</option>
+                      <option value="KEMENKUMHAM">KEMENKUMHAM (Sertifikat AHU)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label>Perihal / Ringkasan Isi</label><input type="text" id="cmpPerihal" placeholder="Contoh: Pengesahan AD/ART & Pertanggungjawaban 2025"></div>
+                  <div class="form-group"><label>Alasan Perubahan / Catatan Versi</label><input type="text" id="cmpAlasan" placeholder="Isi jika revisi/penggantian"></div>
+                </div>
+
+                <div id="cmpAoiActionPanel" class="card hidden" style="background:var(--bg);padding:12px;margin-bottom:10px;">
+                  <strong style="display:block;font-size:13px;margin-bottom:6px;">Rencana Tindak Lanjut Area of Improvement (AoI)</strong>
+                  <div class="grid-3">
+                    <div class="form-group"><label>Target Selesai</label><input type="date" id="cmpTargetSelesai"></div>
+                    <div class="form-group"><label>Penanggung Jawab (PIC)</label><input type="text" id="cmpPic" placeholder="Sekretaris / Direktur / Kades"></div>
+                    <div class="form-group"><label>Rencana Tindak Lanjut</label><input type="text" id="cmpRencana" placeholder="Langkah konkret perbaikan..."></div>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label id="cmpFileLabel">Unggah File Dokumen Resmi (PDF/JPG/PNG, maks 5 MB — WAJIB)</label>
+                  <input type="file" id="cmpFileDok" accept="application/pdf,image/jpeg,image/png">
+                </div>
+                <button type="submit" class="btn btn-primary">Simpan Dokumen &amp; Perbarui AoI</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-title">
+                <span>Repositori Arsip Dokumen Legal &amp; Histori Versi</span>
+                <select id="cmpRepoFilter" style="width:auto;" onchange="renderComplianceRepoTable_(STATE.complianceData ? STATE.complianceData.documents : [])">
+                  <option value="AKTIF">Status Terkini (Berlaku / Proses / AoI)</option>
+                  <option value="ALL">Semua Histori (Termasuk Direvisi / Diganti / Dicabut)</option>
+                </select>
+              </div>
+              <div class="table-wrap"><table id="tblComplianceRepo"></table></div>
+            </div>
+          </div>
+
+          <!-- 12. PROFIL BUMDESA & AKUN PENGGUNA -->
+          <div id="page-profil" class="tenant-page hidden">
+            <div class="tab-bar">
+              <button class="tab-btn active" onclick="switchSubTab('pf', 't1', this)">1. Identitas &amp; Legal</button>
+              <button class="tab-btn" onclick="switchSubTab('pf', 't2', this)">2. Pengurus &amp; Staf</button>
+              <button class="tab-btn" onclick="switchSubTab('pf', 't3', this)">3. <span class="lbl-easy">Bagi Hasil &amp; Aturan</span><span class="lbl-pro">Kebijakan &amp; AD/ART</span></button>
+              <button class="tab-btn" onclick="switchSubTab('pf', 't4', this)">4. Unit Usaha &amp; Mitra</button>
+              <button class="tab-btn" onclick="switchSubTab('pf', 't5', this); ensurePubIndicatorsRendered();">5. <span class="lbl-easy">Logo &amp; Publikasi</span><span class="lbl-pro">Publikasi (578/2026)</span></button>
+              <button class="tab-btn" onclick="switchSubTab('pf', 't6', this); loadTenantUsers(); if (typeof renderTenantUnitCheckboxes === 'function' && STATE.bootstrap) renderTenantUnitCheckboxes(STATE.bootstrap.units);">6. <span class="lbl-easy">Akun Login</span><span class="lbl-pro">Akun Pengguna</span></button>
+            </div>
+
+            <div id="pf-t1" class="card">
+              <div class="card-title">Identitas Dasar &amp; Legalitas Badan Hukum</div>
+              <div id="pfAutoSummary" class="grid-4" style="margin-bottom:14px;"></div>
+              <form id="formProfilT1" onsubmit="handleSaveProfilT1(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Nama Resmi BUMDesa</label><input type="text" id="pfNama" required></div>
+                  <div class="form-group"><label>Nomor Sertifikat AHU Kemenkumham</label><input type="text" id="pfAhu"></div>
+                  <div class="form-group"><label>NPWP BUMDesa</label><input type="text" id="pfNpwp"></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>No. Perdes / Permakades Pendirian</label><input type="text" id="pfPerdes"></div>
+                  <div class="form-group"><label>Bank Rekening Resmi</label><input type="text" id="pfBank"></div>
+                  <div class="form-group"><label>Nomor Rekening BUMDesa</label><input type="text" id="pfNorek"></div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label>Alamat Kedudukan</label><input type="text" id="pfAlamat"></div>
+                  <div class="form-group"><label>Status Pemeringkatan</label>
+                    <select id="pfPeringkat">
+                      <option value="PERINTIS (D)">Level D - Perintis (&lt;55)</option>
+                      <option value="PEMULA (C)">Level C - Pemula (55–70)</option>
+                      <option value="BERKEMBANG (B)">Level B - Berkembang (70–85)</option>
+                      <option value="MAJU (A)">Level A - Maju (&gt;=85)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label>Visi</label><textarea id="pfVisi" rows="2"></textarea></div>
+                  <div class="form-group"><label>Misi</label><textarea id="pfMisi" rows="2"></textarea></div>
+                </div>
+                <button type="submit" class="btn btn-primary">Simpan Profil Dasar</button>
+              </form>
+            </div>
+
+            <div id="pf-t2" class="card hidden">
+              <div class="card-title">Struktur Organisasi, Pengurus, &amp; SDM (Periodisasi PP 11/2021 &amp; UU 3/2024)</div>
+              <form id="formSdm" onsubmit="handleSaveSdm(event)">
+                <div class="grid-4">
+                  <div class="form-group"><label>Nama Lengkap</label><input type="text" id="sdmNama" required></div>
+                  <div class="form-group"><label>Jabatan</label>
+                    <select id="sdmJabatan">
+                      <option value="PENASIHAT_KADES">Penasihat (Kepala Desa - 8 Th)</option>
+                      <option value="KETUA_PENGAWAS">Ketua Pengawas (5 Th)</option>
+                      <option value="ANGGOTA_PENGAWAS">Anggota Pengawas (5 Th)</option>
+                      <option value="DIREKTUR_UTAMA">Direktur Utama / Direktur (5 Th)</option>
+                      <option value="SEKRETARIS">Sekretaris</option>
+                      <option value="BENDAHARA">Bendahara</option>
+                      <option value="MANAJER_UNIT">Manajer Unit</option>
+                      <option value="PEGAWAI_UNIT">Pegawai Unit</option>
+                      <option value="KOLEKTOR">Kolektor Lapangan</option>
+                    </select>
+                  </div>
+                  <div class="form-group"><label>Unit Tugas</label><select id="sdmUnit" class="unit-select"></select></div>
+                  <div class="form-group"><label>No. WhatsApp</label><input type="text" id="sdmWa"></div>
+                </div>
+                <div class="grid-4">
+                  <div class="form-group"><label>Tgl Mulai Jabatan</label><input type="date" id="sdmMulai"></div>
+                  <div class="form-group"><label>Tgl Akhir Jabatan (Acuan Tenor Pinjaman)</label><input type="date" id="sdmAkhir"></div>
+                  <div class="form-group"><label>Periode Ke (Maks 2)</label><input type="number" id="sdmPeriode" min="1" max="2" value="1"></div>
+                  <div class="form-group"><label>No. BA Musdes / SK</label><input type="text" id="sdmSk"></div>
+                </div>
+                <button type="submit" class="btn btn-primary">Tambah Pengurus / SDM</button>
+              </form>
+              <div style="margin-top:14px;" class="table-wrap"><table id="tblSdm"></table></div>
+            </div>
+
+            <div id="pf-t3" class="card hidden">
+              <div class="card-title">Kebijakan Akuntansi (SK Direksi), Pembagian Laba AD/ART, &amp; Soft-Close</div>
+              <form id="formKebijakan" onsubmit="handleSaveKebijakan(event)">
+                <!-- BAGIAN A: PEMBAGIAN LABA AD/ART + ALOKASI MANUAL -->
+                <div class="card" style="background:#F8FAFC;padding:12px;margin-bottom:12px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+                    <strong style="color:#1B365D;font-size:13.5px;">A. Pembagian Laba Bersih Sesuai AD/ART (Total Wajib 100%)</strong>
+                    <span id="kbLabaTotalBadge" class="badge badge-green">Total: 100%</span>
+                  </div>
+                  <div class="grid-3">
+                    <div class="form-group"><label>% Bagi Hasil PADes</label><input type="number" id="kbPades" step="0.1" oninput="recalcKbLabaTotal()" required></div>
+                    <div class="form-group"><label>% Laba Ditahan / Pemupukan Modal</label><input type="number" id="kbDitahan" step="0.1" oninput="recalcKbLabaTotal()" required></div>
+                    <div class="form-group"><label>% Bagi Hasil Penyertaan Masyarakat</label><input type="number" id="kbMasy" step="0.1" oninput="recalcKbLabaTotal()" required></div>
+                  </div>
+                  <div style="margin-top:4px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                      <label style="margin:0;">Alokasi Pembagian Laba Tambahan (Manual — mis. Insentif Pengurus, Dana Sosial, Cadangan Umum)</label>
+                      <button type="button" class="btn btn-outline btn-sm" onclick="addKbLabaCustomRow()">+ Tambah Pos Alokasi</button>
+                    </div>
+                    <div id="kbCustomLabaRows"></div>
+                  </div>
+                </div>
+
+                <!-- BAGIAN B: PENGGOLONGAN PERIODE & TARIF PENYISIHAN PIUTANG -->
+                <div class="card" style="background:#F8FAFC;padding:12px;margin-bottom:12px;">
+                  <strong style="display:block;color:#1B365D;font-size:13.5px;margin-bottom:8px;">B. Penyisihan Piutang Tak Tertagih (Template Kepmendesa 136/2022 atau Isi Manual)</strong>
+                  <div class="grid-2" style="margin-bottom:8px;">
+                    <div class="form-group">
+                      <label>Pilih Skema / Template Penggolongan Umur Piutang</label>
+                      <select id="kbPnyTemplate" onchange="applyPenyisihanTemplate()">
+                        <option value="TEMPLATE_BULANAN">Template 1 — Piutang Jangka Pendek / Bulanan (0–2 bln | &gt;2–4 bln | &gt;4–12 bln | &gt;12 bln)</option>
+                        <option value="TEMPLATE_TAHUNAN">Template 2 — Piutang Jangka Panjang / Tahunan (&lt;1 th | &gt;1–3 th | &gt;3–5 th | &gt;5 th)</option>
+                        <option value="MANUAL">Isi Manual (Tentukan Sendiri Periode &amp; Tarif %)</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label>Satuan Periode Umur Piutang</label>
+                      <select id="kbPnySatuan" onchange="updatePenyisihanPeriodLabels()">
+                        <option value="BULAN">Bulan</option>
+                        <option value="TAHUN">Tahun</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="grid-4">
+                    <div class="form-group">
+                      <label id="lblKbBlnLancar">1. Lancar — s.d. Bulan ke-</label>
+                      <input type="number" id="kbBlnLancar" min="1" max="120" value="2" oninput="onPenyisihanManualEdit()">
+                      <label style="margin-top:6px;">Tarif Penyisihan Lancar (%)</label>
+                      <input type="number" step="0.1" id="kbPnyL" value="0.5" oninput="onPenyisihanManualEdit()">
+                    </div>
+                    <div class="form-group">
+                      <label id="lblKbBlnKL">2. Kurang Lancar — s.d. Bulan ke-</label>
+                      <input type="number" id="kbBlnKL" min="2" max="120" value="4" oninput="onPenyisihanManualEdit()">
+                      <label style="margin-top:6px;">Tarif Kurang Lancar (%)</label>
+                      <input type="number" step="0.1" id="kbPnyKL" value="10" oninput="onPenyisihanManualEdit()">
+                    </div>
+                    <div class="form-group">
+                      <label id="lblKbBlnDiragukan">3. Diragukan — s.d. Bulan ke-</label>
+                      <input type="number" id="kbBlnDiragukan" min="3" max="120" value="12" oninput="onPenyisihanManualEdit()">
+                      <label style="margin-top:6px;">Tarif Diragukan (%)</label>
+                      <input type="number" step="0.1" id="kbPnyD" value="50" oninput="onPenyisihanManualEdit()">
+                    </div>
+                    <div class="form-group">
+                      <label id="lblKbBlnMacet">4. Macet — Lewat dari Bulan ke-</label>
+                      <input type="text" id="kbBlnMacetInfo" readonly style="background:#E2E8F0;font-weight:600;" value="> 12 Bulan">
+                      <label style="margin-top:6px;">Tarif Macet (%)</label>
+                      <input type="number" step="0.1" id="kbPnyM" value="100" oninput="onPenyisihanManualEdit()">
+                    </div>
+                  </div>
+                  <div id="kbPenyisihanRangeSummary" style="font-size:11.5px;color:#475569;"></div>
+                </div>
+
+                <!-- BAGIAN C: PARAMETER SK KEBIJAKAN AKUNTANSI & TATA KELOLA -->
+                <div class="card" style="background:#F8FAFC;padding:12px;margin-bottom:12px;">
+                  <strong style="display:block;color:#1B365D;font-size:13.5px;margin-bottom:8px;">C. Parameter SK Kebijakan Akuntansi, Pengadaan, &amp; Pengendalian Periode</strong>
+                  <div class="grid-3">
+                    <div class="form-group"><label>No. SK Kebijakan Akuntansi</label><input type="text" id="kbSk" placeholder="SK Direktur No. ..."></div>
+                    <div class="form-group"><label>Batas Kapitalisasi Aset Tetap (Rp)</label><input type="text" id="kbKap" class="rp-input"></div>
+                    <div class="form-group"><label>Perlakuan ATK / Perlengkapan Kantor</label>
+                      <select id="kbMetodeAtk">
+                        <option value="BEBAN_LANGSUNG">Langsung Dibebankan Saat Pembelian (6.1.02.01)</option>
+                        <option value="PERSEDIAAN_OPNAME">Dicatat Aset Lancar &amp; Stok Opname Akhir Tahun</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="grid-4">
+                    <div class="form-group"><label>Masa Manfaat Bangunan (Th)</label><input type="number" id="kbUmurBgn" min="1" max="50" value="20"></div>
+                    <div class="form-group"><label>Masa Manfaat Kendaraan (Th)</label><input type="number" id="kbUmurKnd" min="1" max="30" value="10"></div>
+                    <div class="form-group"><label>Peralatan &amp; Mesin (Th)</label><input type="number" id="kbUmurPrl" min="1" max="20" value="5"></div>
+                    <div class="form-group"><label>Meubelair / Inventaris (Th)</label><input type="number" id="kbUmurMbl" min="1" max="20" value="5"></div>
+                  </div>
+                  <div class="grid-4">
+                    <div class="form-group"><label>No. SOP Pengadaan Barang/Jasa</label><input type="text" id="kbSopPbj" placeholder="SOP PBJ No. ..."></div>
+                    <div class="form-group"><label>Batas Pengadaan Langsung (Rp)</label><input type="text" id="kbBatasPbj" class="rp-input" value="10.000.000"></div>
+                    <div class="form-group"><label>Batas Nilai Pinjaman Wajib Musdes (Rp)</label><input type="text" id="kbBatasPinj" class="rp-input" value="50.000.000"></div>
+                    <div class="form-group"><label>Soft-Close s.d. Bulan (YYYY-MM)</label><input type="month" id="kbSoftClose"></div>
+                  </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Simpan Kebijakan Akuntansi</button>
+              </form>
+            </div>
+
+            <div id="pf-t4" class="card hidden">
+              <div class="card-title">Unit Usaha (KBLI &amp; Dynamic Feature Toggle) &amp; Daftar Mitra</div>
+              <form id="formUnit" onsubmit="handleSaveUnit(event)">
+                <div class="grid-4">
+                  <div class="form-group"><label>Kode Unit (2–6 huruf, mis. PAM/WIFI/LPG)</label><input type="text" id="unKode" required maxlength="6"></div>
+                  <div class="form-group"><label>Nama Unit Usaha</label><input type="text" id="unNama" required></div>
+                  <div class="form-group"><label>Sektor Akuntansi (Aktifkan Menu)</label>
+                    <select id="unSektor">
+                      <option value="DAGANG">Usaha Dagang</option>
+                      <option value="JASA_UMUM">Usaha Jasa Umum / Sewa / Agen</option>
+                      <option value="JASA_PELANGGAN">Pelanggan Rutin (PAM Desa / WiFi)</option>
+                      <option value="MANUFAKTUR_BUDIDAYA">Manufaktur / Budi Daya (WIP)</option>
+                      <option value="PINJAMAN_LKD">Pinjaman LKD (Eks-PNPM / LKM OJK)</option>
+                    </select>
+                  </div>
+                  <div class="form-group"><label>Kode KBLI (5 Digit)</label><input type="text" id="unKbli" placeholder="36001"></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Status Badan Hukum Unit</label>
+                    <select id="unStatusEnt">
+                      <option value="USAHA_MANDIRI">Usaha Mandiri BUMDesa (RK)</option>
+                      <option value="UNIT_BERBADAN_HUKUM">Unit Usaha Berbadan Hukum (PT/LKM)</option>
+                    </select>
+                  </div>
+                  <div class="form-group"><label>No. Izin LKM OJK (Wajib bila LKM non-LKD)</label><input type="text" id="unIzinOjk"></div>
+                  <div class="form-group" style="display:flex;align-items:flex-end;">
+                    <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="unKetapang" style="width:auto;"> Program Ketahanan Pangan DD 2026</label>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary">Simpan Unit Usaha</button>
+              </form>
+              <div style="margin-top:12px;" class="table-wrap"><table id="tblUnits"></table></div>
+
+              <hr style="margin:16px 0;border:0;border-top:1px solid #D8E1EB;">
+              <div class="card-title">Tambah Mitra Bisnis (Debitur / Kreditur Non-Pelanggan)</div>
+              <form id="formMitra" onsubmit="handleSaveMitra(event)" class="grid-4">
+                <div class="form-group"><label>Nama Mitra</label><input type="text" id="mtrNama" required></div>
+                <div class="form-group"><label>Peran</label><select id="mtrPeran"><option value="KEDUANYA">Debitur &amp; Kreditur</option><option value="DEBITUR">Debitur</option><option value="KREDITUR">Kreditur</option></select></div>
+                <div class="form-group"><label>Kontak WA</label><input type="text" id="mtrWa"></div>
+                <div class="form-group" style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-outline">Tambah Mitra</button></div>
+              </form>
+            </div>
+
+            <div id="pf-t5" class="card hidden">
+              <div class="card-title">Identitas Publikasi, Logo BUMDesa, &amp; Kalkulator 14 Indikator (Kepmendesa PDT 578/2026)</div>
+              <form id="formPublikasi" onsubmit="handleSavePublikasi(event)">
+                <div class="grid-2" style="margin-bottom:8px;">
+                  <div class="form-group">
+                    <label>Logo Resmi BUMDesa (PNG/JPG — Otomatis Tampil di Kop Laporan Keuangan)</label>
+                    <input type="file" id="pubLogoFile" accept="image/png,image/jpeg" onchange="previewUploadedBumdesLogo()">
+                    <div style="font-size:11px;color:#64748B;margin-top:3px;">Opsional. Jika diunggah, logo otomatis ditampilkan pada kop 5 Laporan Keuangan, Poster 578/2026, dan hasil Export Word/PDF.</div>
+                  </div>
+                  <div class="form-group" style="display:flex;align-items:center;gap:12px;">
+                    <img id="pubLogoPreview" src="" alt="Preview Logo" class="report-logo hidden" style="border:1px solid #CBD5E1;padding:3px;background:#fff;">
+                    <span id="pubLogoStatus" style="font-size:12px;color:#64748B;">Belum ada logo BUMDesa tersimpan.</span>
+                  </div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Tagline BUMDesa</label><input type="text" id="pubTagline" placeholder="Motor Penggerak Ekonomi Desa"></div>
+                  <div class="form-group"><label>Kontak WhatsApp Resmi</label><input type="text" id="pubWa"></div>
+                  <div class="form-group"><label>Lokasi Papan Pengumuman Fisik</label><input type="text" id="pubPapan" placeholder="Kantor Desa, Kantor BUMDesa"></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Website</label><input type="text" id="pubWeb"></div>
+                  <div class="form-group"><label>Instagram / Facebook</label><input type="text" id="pubIg"></div>
+                  <div class="form-group"><label>Sertifikasi / Penghargaan</label><input type="text" id="pubSert"></div>
+                </div>
+                <div id="pubIndicatorsBox" class="grid-2" style="margin:10px 0;"></div>
+                <button type="submit" class="btn btn-primary">Simpan &amp; Hitung Indeks Publikasi</button>
+              </form>
+            </div>
+
+            <div id="pf-t6" class="card hidden">
+              <div class="card-title">Manajemen Akun Pengguna BUMDesa (Khusus Direktur)</div>
+              <form id="formCreateUserTenant" onsubmit="handleCreateUser(event, 'tn')">
+                <div class="grid-3">
+                  <div class="form-group"><label>Nama Lengkap</label><input type="text" id="tnUserNama" required></div>
+                  <div class="form-group"><label>Username</label><input type="text" id="tnUserUsername" required></div>
+                  <div class="form-group"><label>Password Awal</label><input type="password" id="tnUserPass" required></div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label>Peran</label>
+                    <select id="tnUserRole" onchange="onTenantUserRoleChange()">
+                      <option value="BENDAHARA">BENDAHARA</option>
+                      <option value="SEKRETARIS">SEKRETARIS</option>
+                      <option value="PENGAWAS">PENGAWAS</option>
+                      <option value="PENASIHAT">PENASIHAT / KADES</option>
+                      <option value="PETUGAS_UNIT">PETUGAS_UNIT / KOLEKTOR</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Unit Usaha yang Diizinkan (Otomatis dari Profil Tab 4)</label>
+                    <div id="tnUserUnitBox" style="border:1px solid #CBD5E1;border-radius:6px;padding:8px 10px;background:#F8FAFC;max-height:130px;overflow-y:auto;"></div>
+                    <div id="tnUserUnitHint" style="font-size:11px;color:#64748B;margin-top:3px;"></div>
+                  </div>
+                </div>
+                <div class="alert-box alert-INFO" style="padding:8px 10px;margin:8px 0 10px;">
+                  <strong>Pencegahan Salah Input:</strong> Username dan password awal tidak bisa diubah setelah disimpan. Periksa kembali ejaan username &amp; peran sebelum klik simpan. Jika keliru, akun cukup dinonaktifkan lalu buat akun baru.
+                </div>
+                <button type="submit" class="btn btn-primary">Buat Akun Pengurus</button>
+              </form>
+              <div style="margin-top:14px;" class="table-wrap"><table id="tblUsersTenant"></table></div>
+            </div>
+          </div>
+          <div id="silkMagnificationDockWrap" class="silk-dock-wrap no-print hidden">
+            <div id="silkMagnificationDock" class="silk-dock" role="toolbar" aria-label="Dock Aksi Cepat BUMDesa"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <nav id="mobileBottomNav" class="mobile-bottom-nav no-print hidden" aria-label="Navigasi Cepat HP"></nav>
+  </div>
+
+  <script>
+    window.INITIAL_SYSTEM_STATUS = <?!= typeof initialSystemStatusJson !== 'undefined' ? initialSystemStatusJson : '{"initialized":true}' ?>;
+  </script>
+  <?!= includeHtml_('AppCore.js'); ?>
+  <?!= includeHtml_('AppPwa.js'); ?>
+  <?!= includeHtml_('AppAuth.js'); ?>
+  <?!= includeHtml_('AppSuperAdmin.js'); ?>
+  <?!= includeHtml_('AppTxDagang.js'); ?>
+  <?!= includeHtml_('AppBillingOps.js'); ?>
+  <?!= includeHtml_('AppReportsProf.js'); ?>
+  <?!= includeHtml_('AppImport.js'); ?>
+  <?!= includeHtml_('AppCompliance.js'); ?>
+  <?!= includeHtml_('Help.js'); ?>
+</body>
+</html>
