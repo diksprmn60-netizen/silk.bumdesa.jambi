@@ -542,17 +542,27 @@ function getBukuPembantu(token, jenisBp, filterOpt) {
   const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES);
   const ss = getTenantDb_(session);
   const j = String(jenisBp || '').toUpperCase();
+  const allowedUnits = getEffectiveRoleForSession_(session) === 'PETUGAS_UNIT'
+    ? String(session.kode_unit_akses || '').split(',').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean)
+    : ['ALL'];
+  const inUnitScope = function (row) {
+    return allowedUnits.includes('ALL') || allowedUnits.includes(String(row.kode_unit || '').toUpperCase());
+  };
 
   if (j === 'PERSEDIAAN') {
-    return { ok: true, items: readTableAsObjects_(ss, 'tb_item_persediaan'), mutasi: readTableAsObjects_(ss, 'tb_mutasi_persediaan') };
+    return {
+      ok: true,
+      items: readTableAsObjects_(ss, 'tb_item_persediaan').filter(inUnitScope),
+      mutasi: readTableAsObjects_(ss, 'tb_mutasi_persediaan').filter(inUnitScope)
+    };
   }
   if (j === 'ASET_TETAP') {
-    const all = readTableAsObjects_(ss, 'tb_aset_tetap');
+    const all = readTableAsObjects_(ss, 'tb_aset_tetap').filter(inUnitScope);
     return {
       ok: true,
       milik_bumdes: all.filter(function (a) { return a.status_kepemilikan === 'MILIK_BUMDES'; }),
       ekstrakomptabel_desa: all.filter(function (a) { return a.status_kepemilikan !== 'MILIK_BUMDES'; }),
-      log_penyusutan: readTableAsObjects_(ss, 'tb_log_penyusutan')
+      log_penyusutan: readTableAsObjects_(ss, 'tb_log_penyusutan').filter(inUnitScope)
     };
   }
   if (j === 'PIUTANG' || j === 'UTANG') {
@@ -562,7 +572,7 @@ function getBukuPembantu(token, jenisBp, filterOpt) {
     readTableAsObjects_(ss, 'tb_mitra').forEach(function (m) { mitraMap[m.id_mitra] = m.nama_mitra; });
     const rekap = {};
     readTableAsObjects_(ss, 'tb_jurnal_detail').forEach(function (d) {
-      if (!postedIds[d.id_jurnal] || !String(d.kode_akun).startsWith(prefix)) return;
+      if (!inUnitScope(d) || !postedIds[d.id_jurnal] || !String(d.kode_akun).startsWith(prefix)) return;
       const key = d.id_mitra || 'UMUM_TANPA_MITRA';
       if (!rekap[key]) rekap[key] = { id_mitra: key, nama_mitra: mitraMap[key] || key, debit: 0, kredit: 0, saldo: 0 };
       rekap[key].debit += roundRupiah_(d.debit);
@@ -572,7 +582,7 @@ function getBukuPembantu(token, jenisBp, filterOpt) {
     return { ok: true, items: Object.keys(rekap).map(function (k) { return rekap[k]; }) };
   }
   if (j === 'DEFERRAL') {
-    return { ok: true, items: readTableAsObjects_(ss, 'tb_jadwal_deferral') };
+    return { ok: true, items: readTableAsObjects_(ss, 'tb_jadwal_deferral').filter(inUnitScope) };
   }
   if (j === 'AUDIT_TRAIL') {
     requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR', 'PENGAWAS', 'PENASIHAT']);
