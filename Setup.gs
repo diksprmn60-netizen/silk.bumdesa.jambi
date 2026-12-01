@@ -892,7 +892,10 @@ function installMaintenanceTriggers_() {
   const existing = ScriptApp.getProjectTriggers();
   existing.forEach(function (t) {
     const fn = t.getHandlerFunction();
-    if (fn === 'runWeeklyBackupAndQuotaCheck_' || fn === 'runMonthlyAccrualAutomation_' || fn === 'runMonthlyAccrualContinuation_') {
+    if ([
+      'runWeeklyBackupAndQuotaCheck_', 'runMonthlyAccrualAutomation_', 'runMonthlyAccrualContinuation_',
+      'runWeeklyBackupAndQuotaCheck', 'runMonthlyAccrualAutomation', 'runMonthlyAccrualContinuation'
+    ].indexOf(fn) !== -1) {
       ScriptApp.deleteTrigger(t);
     }
   });
