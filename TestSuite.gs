@@ -119,7 +119,7 @@ function runPreBetaSmokeTests() {
       assertSmoke_(deniedConsolidation, 'Petugas multi-unit tidak boleh meminta laporan konsolidasi tanpa memilih unit.');
     });
 
-    runCase_('02c_Skema_Log_Keputusan_Jurnal', function () {
+    runCase_('02d_Skema_Log_Keputusan_Jurnal', function () {
       const logSheet = ensureJournalApprovalLogSheet_(tmpSs);
       const logHeaders = logSheet.getRange(1, 1, 1, logSheet.getLastColumn()).getValues()[0];
       assertEqualSmoke_(logHeaders.length, 10, 'Log keputusan harus memiliki 10 kolom audit.');
