@@ -144,9 +144,15 @@ function saveAuthorizationPolicy(token, payload) {
     changed_at: nowWibIso_(),
     reason: String(p.reason || '').trim()
   };
+  const policyRowNumber = sh.getLastRow() + 1;
   appendObjectRow_(master, 'tb_authority_policy', row);
-  appendAuthorizationAudit_(session, 'CHANGE_AUTHORITY_POLICY', row.id_policy,
-    existing.length ? { latest_version: version - 1 } : null, row,
-    row.reason || 'Perubahan konfigurasi kewenangan');
+  try {
+    appendAuthorizationAudit_(session, 'CHANGE_AUTHORITY_POLICY', row.id_policy,
+      existing.length ? { latest_version: version - 1 } : null, row,
+      row.reason || 'Perubahan konfigurasi kewenangan');
+  } catch (auditError) {
+    try { sh.deleteRow(policyRowNumber); } catch (rollbackError) {}
+    throw new Error('AUDIT_REQUIRED: Kebijakan kewenangan dibatalkan karena audit gagal dicatat: ' + auditError.message);
+  }
   return { ok: true, id_policy: row.id_policy, policy_key: key, version: version };
 }
