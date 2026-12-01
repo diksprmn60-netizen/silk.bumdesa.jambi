@@ -48,9 +48,25 @@ function getConfiguredRolesForGuard_(defaultRoles) {
     if (!Array.isArray(parsed)) return fallback;
     return parsed.map(function (r) { return String(r).toUpperCase(); });
   } catch (e) {
-    // Gangguan konfigurasi tidak boleh membuat endpoint gagal terbuka.
-    return fallback;
+    // Jika konfigurasi telah tersedia tetapi gagal dibaca, tolak akses (fail closed).
+    throw new Error('AUTH_POLICY_UNAVAILABLE: Konfigurasi kewenangan gagal dibaca; akses ditolak sementara.');
   }
+}
+
+function getAuthorizationPolicyCatalog(token) {
+  requireBpkpDeveloper_(token);
+  const groups = [
+    SECURITY_CONFIG.VALID_ROLES.filter(function (r) { return r !== 'BPKP_DEV'; }),
+    ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR'],
+    ['SUPER_ADMIN', 'DIREKTUR'],
+    ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT'],
+    ['DIREKTUR', 'PENGAWAS', 'BENDAHARA', 'PETUGAS_UNIT'],
+    ['DIREKTUR', 'PENGAWAS', 'BENDAHARA'],
+    ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA']
+  ];
+  return { ok: true, items: groups.map(function (roles) {
+    return { base_roles: roles, policy_key: authorizationPolicyKey_(roles) };
+  }) };
 }
 
 function getAuthorizationPolicies(token) {
