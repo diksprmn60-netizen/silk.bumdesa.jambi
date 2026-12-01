@@ -573,8 +573,8 @@ function createUserAccount(token, payload) {
       throw new Error('AUDIT_REQUIRED: Akun tidak dibuat karena audit otorisasi gagal dicatat: ' + auditError.message);
     }
 
-    if (session.db_file_id) {
-      appendAuditTrail_(SpreadsheetApp.openById(session.db_file_id), session,
+    if (targetRegistry && targetRegistry.db_file_id) {
+      appendAuditTrail_(SpreadsheetApp.openById(targetRegistry.db_file_id), session,
         'CREATE_USER', userId, 'Menambah akun ' + username + ' (' + role + ')');
     }
     return { ok: true, user_id: userId };
@@ -1138,14 +1138,16 @@ function resetUserPasswordByAdmin(token, userId, tempPassword) {
 }
 
 function targetTenantDbForAudit_(session, idBumdes) {
-  if (session && session.db_file_id) {
-    try { return SpreadsheetApp.openById(session.db_file_id); } catch (e) { return null; }
-  }
-  if (idBumdes && idBumdes !== 'ALL') {
+  const targetId = String(idBumdes || '').trim();
+  if (targetId === 'ALL') return null;
+  if (targetId) {
     try {
-      const reg = getBumdesRegistryById_(getMasterDb_(), idBumdes);
+      const reg = getBumdesRegistryById_(getMasterDb_(), targetId);
       if (reg && reg.db_file_id) return SpreadsheetApp.openById(reg.db_file_id);
     } catch (e) { return null; }
+  }
+  if (session && session.db_file_id) {
+    try { return SpreadsheetApp.openById(session.db_file_id); } catch (e) { return null; }
   }
   return null;
 }
