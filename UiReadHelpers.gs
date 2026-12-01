@@ -134,7 +134,9 @@ function getBumdesUnitsForAdmin(token, idBumdes) {
   let targetDbId = session.db_file_id;
   if (String(session.role || '').toUpperCase() === 'BPKP_DEV' || getEffectiveRoleForSession_(session) === 'SUPER_ADMIN') {
     const reg = getBumdesRegistryById_(getMasterDb_(), String(idBumdes || ''));
-    if (!reg || !reg.db_file_id) return { ok: true, units: [] };
+    if (!reg || String(reg.status_aktif || '').toUpperCase() !== 'AKTIF' || !reg.db_file_id) {
+      return { ok: true, units: [] };
+    }
     targetDbId = reg.db_file_id;
   }
   if (!targetDbId) return { ok: true, units: [] };
@@ -155,6 +157,11 @@ function listUsersForScope(token) {
   let users = readTableAsObjects_(masterSs, 'tb_users');
   if (!isDeveloper && effectiveRole === 'DIREKTUR') {
     users = users.filter(function (u) { return String(u.id_bumdes) === String(session.id_bumdes); });
+  }
+  if (effectiveRole === 'SUPER_ADMIN' && !isDeveloper) {
+    users = users.filter(function (u) {
+      return !['BPKP_DEV', 'SUPER_ADMIN'].includes(String(u.role || '').toUpperCase());
+    });
   }
   // Jangan pernah kirim salt_hex atau password_hash ke browser!
   const safeUsers = users.map(function (u) {
