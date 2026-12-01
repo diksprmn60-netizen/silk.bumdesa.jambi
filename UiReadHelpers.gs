@@ -158,6 +158,7 @@ function getSessionProfile(token) {
       username: session.username,
       nama_lengkap: session.nama_lengkap,
       role: session.role,
+      effective_role: session.effective_role || session.role,
       kode_desa: session.kode_desa,
       id_bumdes: session.id_bumdes,
       kode_unit_akses: session.kode_unit_akses,
