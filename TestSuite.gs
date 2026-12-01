@@ -143,6 +143,22 @@ function runPreBetaSmokeTests() {
         deniedConsolidation = String(e.message).indexOf('konsolidasi') >= 0;
       }
       assertSmoke_(deniedConsolidation, 'Petugas multi-unit tidak boleh meminta laporan konsolidasi tanpa memilih unit.');
+
+      let allowedOwnUnit = true;
+      try {
+        assertUnitAccess_({ role: 'PETUGAS_UNIT', kode_unit_akses: 'DAG' }, 'DAG');
+      } catch (e) {
+        allowedOwnUnit = false;
+      }
+      assertSmoke_(allowedOwnUnit, 'Petugas harus dapat mengakses unit yang memang ditugaskan.');
+
+      let deniedOtherUnit = false;
+      try {
+        assertUnitAccess_({ role: 'PETUGAS_UNIT', kode_unit_akses: 'DAG' }, 'LKD');
+      } catch (e) {
+        deniedOtherUnit = String(e.message).indexOf('FORBIDDEN') >= 0;
+      }
+      assertSmoke_(deniedOtherUnit, 'Petugas tidak boleh mengakses unit di luar penugasannya.');
     });
 
     runCase_('02d_Skema_Log_Keputusan_Jurnal', function () {
