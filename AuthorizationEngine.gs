@@ -5,6 +5,27 @@
  * ============================================================================
  */
 
+/**
+ * Memastikan identitas developer tunggal sesuai seed resmi yang dikonfirmasi.
+ * Dipanggil pada setiap endpoint yang memerlukan hak BPKP_DEV.
+ */
+function assertUniqueBpkpDeveloper_(session) {
+  const master = getMasterDb_();
+  const users = readTableAsObjects_(master, 'tb_users').filter(function (u) {
+    return String(u.role || '').toUpperCase() === 'BPKP_DEV';
+  });
+  if (users.length !== 1 ||
+      String(users[0].user_id || '') !== 'USR-BPKP-001' ||
+      String(users[0].username || '').toLowerCase() !== String(APP_CONFIG.DEFAULT_BPKP_USER || 'bpkp_dev').toLowerCase()) {
+    throw new Error('BPKP_DEV_IDENTITY_INVALID: Identitas BPKP_DEV harus tunggal dan sesuai seed resmi USR-BPKP-001/bpkp_dev.');
+  }
+  if (session && (String(session.user_id || '') !== String(users[0].user_id) ||
+      String(session.username || '').toLowerCase() !== String(users[0].username || '').toLowerCase())) {
+    throw new Error('BPKP_DEV_SESSION_MISMATCH: Sesi tidak cocok dengan identitas developer yang terdaftar.');
+  }
+  return true;
+}
+
 function requireBpkpDeveloper_(token) {
   const session = requireAuth_(token, ['BPKP_DEV']);
   if (String(session.role || '').toUpperCase() !== 'BPKP_DEV') {
