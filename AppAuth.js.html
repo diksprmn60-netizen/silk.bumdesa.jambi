@@ -340,8 +340,7 @@ function getNavDisplayTitle_(navEl) {
 
 function buildSidebarTenant(data) {
   const ff = data.feature_flags || {};
-  const rawRole = STATE.profile ? STATE.profile.role : '';
-  const effRole = rawRole === 'BPKP_DEV' ? String(STATE.profile.effective_role || 'ALL').toUpperCase() : rawRole;
+  const effRole = typeof getEffectiveRole_ === 'function' ? getEffectiveRole_() : (STATE.profile ? String(STATE.profile.role || '').toUpperCase() : '');
   const isReadOnly = (effRole === 'PENGAWAS' || effRole === 'PENASIHAT');
   const isPetugas = (effRole === 'PETUGAS_UNIT');
   const pendingCount = Number(data.pending_approval_count || 0);
@@ -850,8 +849,7 @@ function renderSilkMagnificationDock() {
   }
   wrap.classList.remove('hidden');
 
-  const rawRole = STATE.profile ? STATE.profile.role : '';
-  const effRole = rawRole === 'BPKP_DEV' ? String(STATE.profile.effective_role || 'ALL').toUpperCase() : rawRole;
+  const effRole = typeof getEffectiveRole_ === 'function' ? getEffectiveRole_() : (STATE.profile ? String(STATE.profile.role || '').toUpperCase() : '');
   const isReadOnly = (effRole === 'PENGAWAS' || effRole === 'PENASIHAT');
 
   const dockItems = [
