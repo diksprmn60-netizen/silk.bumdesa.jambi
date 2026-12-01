@@ -260,7 +260,7 @@ async function bootAuthenticatedApp() {
       toggleEl('viewSuperAdmin', true);
       toggleEl('viewTenant', false);
       buildSidebarSuperAdmin();
-      await initSuperAdminData(data.registry || []);
+      await initSuperAdminData(data.all_bumdes_registry || data.registry || []);
     } else {
       toggleEl('viewSuperAdmin', false);
       toggleEl('viewTenant', true);
