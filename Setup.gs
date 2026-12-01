@@ -515,17 +515,21 @@ function runInitialSetup(options) {
     const isExistingMasterWithUsers = !!(userSheet && userSheet.getLastRow() > 1);
     let wilayahCount = 0;
     let coaCount = 0;
-    if (!isExistingMasterWithUsers) {
+    const wilayahSheet = masterSs.getSheetByName('tb_wilayah_jambi');
+    const coaSheet = masterSs.getSheetByName('tb_coa_standar');
+    if (!isExistingMasterWithUsers && wilayahSheet && wilayahSheet.getLastRow() <= 1) {
       wilayahCount = importCsvFromFolderToSheet_(
-        rootFolder, APP_CONFIG.WILAYAH_CSV_CANDIDATES,
-        masterSs.getSheetByName('tb_wilayah_jambi'), [1, 2, 4, 6]
+        rootFolder, APP_CONFIG.WILAYAH_CSV_CANDIDATES, wilayahSheet, [1, 2, 4, 6]
       );
+    }
+    if (!isExistingMasterWithUsers && coaSheet && coaSheet.getLastRow() <= 1) {
       coaCount = importCsvFromFolderToSheet_(
-        rootFolder, APP_CONFIG.COA_CSV_CANDIDATES,
-        masterSs.getSheetByName('tb_coa_standar'), [1]
+        rootFolder, APP_CONFIG.COA_CSV_CANDIDATES, coaSheet, [1]
       );
-    } else {
-      Logger.log('MASTER_DB_RELINK: Impor CSV dilewati. Gunakan previewMasterDbMigration/applyMasterDbMigration untuk sinkronisasi terkontrol.');
+    }
+    if (isExistingMasterWithUsers || (wilayahSheet && wilayahSheet.getLastRow() > 1) ||
+        (coaSheet && coaSheet.getLastRow() > 1)) {
+      Logger.log('MASTER_DB_RELINK: Impor CSV destruktif dilewati untuk menjaga data. Gunakan previewMasterDbMigration/applyMasterDbMigration.');
     }
 
     // 5. Buat akun SUPER_ADMIN & BPKP_DEV awal jika tb_users masih kosong (tanpa password hardcoded)
