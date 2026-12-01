@@ -91,6 +91,23 @@ function runPreBetaSmokeTests() {
     tmpSs = SpreadsheetApp.create('__SILK_SMOKE_TEST_TMP__');
     initSheetsBySchema_(tmpSs, BUMDES_DB_SCHEMA);
 
+    runCase_('02b_Role_Efektif_BPKP_DEV', function () {
+      assertEqualSmoke_(getEffectiveRoleForSession_({ role: 'DIREKTUR' }), 'DIREKTUR', 'Role akun Direktur harus tetap Direktur.');
+      assertEqualSmoke_(getEffectiveRoleForSession_({ role: 'BPKP_DEV', effective_role: 'DIREKTUR' }), 'DIREKTUR', 'BPKP_DEV simulasi Direktur harus dikenali sebagai Direktur.');
+      assertEqualSmoke_(getEffectiveRoleForSession_({ role: 'BPKP_DEV', effective_role: 'ALL' }), 'DIREKTUR', 'Mode ALL pada tenant harus konsisten dengan mode Direktur.');
+      assertEqualSmoke_(getEffectiveRoleForSession_({ role: 'BPKP_DEV', effective_role: 'PETUGAS_UNIT' }), 'PETUGAS_UNIT', 'BPKP_DEV simulasi Petugas harus mempertahankan role Petugas.');
+      assertEqualSmoke_(getEffectiveRoleForSession_({ role: 'BPKP_DEV', effective_role: 'PENGAWAS' }), 'PENGAWAS', 'BPKP_DEV simulasi Pengawas harus mempertahankan role Pengawas.');
+    });
+
+    runCase_('02c_Skema_Log_Keputusan_Jurnal', function () {
+      const logSheet = ensureJournalApprovalLogSheet_(tmpSs);
+      const logHeaders = logSheet.getRange(1, 1, 1, logSheet.getLastColumn()).getValues()[0];
+      assertEqualSmoke_(logHeaders.length, 10, 'Log keputusan harus memiliki 10 kolom audit.');
+      assertEqualSmoke_(String(logHeaders[1]), 'id_jurnal', 'Kolom kedua log harus id_jurnal.');
+      assertEqualSmoke_(String(logHeaders[5]), 'alasan', 'Log harus menyimpan alasan keputusan.');
+      assertEqualSmoke_(String(logHeaders[9]), 'waktu_wib', 'Log harus menyimpan waktu keputusan.');
+    });
+
     appendObjectRow_(tmpSs, 'tb_profil_bumdes', {
       id_bumdes: 'TEST-BMD',
       kode_desa: '1501010001',
