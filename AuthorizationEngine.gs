@@ -45,7 +45,9 @@ function getConfiguredRolesForGuard_(defaultRoles) {
     rows.sort(function (x, y) { return Number(y.version || 0) - Number(x.version || 0); });
     if (String(rows[0].status).toUpperCase() !== 'ACTIVE') return fallback;
     const parsed = JSON.parse(String(rows[0].allowed_roles_json || '[]'));
-    if (!Array.isArray(parsed)) return fallback;
+    if (!Array.isArray(parsed) || !parsed.length) {
+      throw new Error('AUTH_POLICY_INVALID: Daftar role kebijakan aktif kosong atau tidak valid.');
+    }
     return parsed.map(function (r) { return String(r).toUpperCase(); });
   } catch (e) {
     // Jika konfigurasi telah tersedia tetapi gagal dibaca, tolak akses (fail closed).
