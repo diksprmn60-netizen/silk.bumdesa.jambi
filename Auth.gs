@@ -88,6 +88,14 @@ function loginUser(usernameInput, passwordInput, selectedYearInput, bpkpOptionsI
 
   // Tarik metadata tenant (db_file_id & evidence_folder_id) LANGSUNG dari server
   const role = String(userRow[3]).toUpperCase();
+  if (role === 'BPKP_DEV') {
+    const devRows = rows.filter(function (r, idx) { return idx > 0 && String(r[3] || '').toUpperCase() === 'BPKP_DEV'; });
+    if (devRows.length !== 1 ||
+        String(userRow[0]) !== 'USR-BPKP-001' ||
+        String(userRow[1]).toLowerCase() !== String(APP_CONFIG.DEFAULT_BPKP_USER).toLowerCase()) {
+      return { ok: false, message: 'Identitas BPKP_DEV tidak tunggal atau tidak sesuai identitas pengembang yang ditetapkan.' };
+    }
+  }
   const kodeDesa = String(userRow[4]);
   const idBumdes = String(userRow[5]);
   let dbFileId = '';
@@ -467,7 +475,7 @@ function createUserAccount(token, payload) {
     }
     validatePasswordStrength_(password);
 
-    const isGlobalAdmin = getEffectiveRoleForSession_(session) === 'SUPER_ADMIN';
+    const isGlobalAdmin = String(session.role || '').toUpperCase() === 'BPKP_DEV' || getEffectiveRoleForSession_(session) === 'SUPER_ADMIN';
     const targetIdBumdes = isGlobalAdmin ? String(payload.id_bumdes || '') : session.id_bumdes;
     const targetKodeDesa = isGlobalAdmin ? String(payload.kode_desa || '') : session.kode_desa;
 
