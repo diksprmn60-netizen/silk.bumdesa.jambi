@@ -650,6 +650,9 @@ function uploadPrivateEvidence(token, base64Data, originalName, mimeType, noBukt
   const mm = Utilities.formatDate(now, 'Asia/Jakarta', 'MM');
   const ts = Utilities.formatDate(now, 'Asia/Jakarta', 'yyyyMMdd_HHmmss');
 
+  const evidenceRootId = String(PropertiesService.getScriptProperties().getProperty('FOLDER_EVIDENCE_ID') || '').trim();
+  if (!evidenceRootId) throw new Error('SECURITY_ERROR: Folder bukti dukung utama tidak terkonfigurasi.');
+  enforcePrivateDriveFolder_(DriveApp.getFolderById(evidenceRootId), 'Folder bukti dukung utama');
   const desaFolder = DriveApp.getFolderById(session.evidence_folder_id);
   enforcePrivateDriveFolder_(desaFolder, 'Folder bukti tenant');
   const rootTarget = subFolderOpt ? getOrCreateSubfolder_(desaFolder, String(subFolderOpt).replace(/[^a-zA-Z0-9_-]/g, '_')) : desaFolder;
@@ -686,9 +689,12 @@ function getPrivateEvidenceBase64(token, fileId) {
   }
 
   const evidenceFolderId = String(session.evidence_folder_id || '').trim();
-  if (!evidenceFolderId) {
-    throw new Error('FORBIDDEN: Sesi tidak terikat pada folder bukti dukung tenant.');
+  const evidenceRootId = String(PropertiesService.getScriptProperties().getProperty('FOLDER_EVIDENCE_ID') || '').trim();
+  if (!evidenceFolderId || !evidenceRootId) {
+    throw new Error('FORBIDDEN: Sesi atau konfigurasi tidak terikat pada folder bukti dukung tenant.');
   }
+  enforcePrivateDriveFolder_(DriveApp.getFolderById(evidenceRootId), 'Folder bukti dukung utama');
+  enforcePrivateDriveFolder_(DriveApp.getFolderById(evidenceFolderId), 'Folder bukti tenant');
   const file = DriveApp.getFileById(String(fileId));
   // Tidak ada bypass SUPER_ADMIN: semua pembaca wajib membuktikan file berada
   // di bawah folder bukti tenant yang terikat pada sesi aktif.
