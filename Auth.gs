@@ -229,6 +229,16 @@ function logoutUser(token) {
  * Menggunakan CacheService primer + fallback aman ke ScriptProperties bila cache di-evict.
  * Seluruh endpoint backend wajib memanggil fungsi ini di baris pertama.
  */
+function getEffectiveRoleForSession_(session) {
+  if (!session) return '';
+  const role = String(session.role || '').toUpperCase();
+  if (role === 'BPKP_DEV') {
+    const simulated = String(session.effective_role || 'ALL').toUpperCase();
+    return simulated === 'ALL' ? 'DIREKTUR' : simulated;
+  }
+  return role;
+}
+
 function requireAuth_(token, allowedRoles) {
   if (!token || typeof token !== 'string' || token.length < 32) {
     throw new Error('AUTH_REQUIRED: Sesi tidak valid atau telah berakhir. Silakan login ulang.');
@@ -239,14 +249,8 @@ function requireAuth_(token, allowedRoles) {
   }
 
   if (allowedRoles && allowedRoles.length > 0) {
-    let isAllowed = allowedRoles.includes(session.role);
-    if (!isAllowed && session.role === 'BPKP_DEV') {
-      const eff = String(session.effective_role || 'ALL').toUpperCase();
-      // ALL adalah mode simulasi default DIREKTUR pada tenant, bukan wildcard yang
-      // melewati seluruh pemeriksaan role backend.
-      const simulatedRole = eff === 'ALL' ? 'DIREKTUR' : eff;
-      isAllowed = allowedRoles.includes(simulatedRole);
-    }
+    const isAllowed = allowedRoles.includes(session.role) ||
+      (session.role === 'BPKP_DEV' && allowedRoles.includes(getEffectiveRoleForSession_(session)));
     if (!isAllowed) {
       throw new Error('FORBIDDEN: Peran ' + session.role + ' (simulasi ' + (session.effective_role || '-') + ') tidak berwenang mengakses fungsi ini.');
     }
