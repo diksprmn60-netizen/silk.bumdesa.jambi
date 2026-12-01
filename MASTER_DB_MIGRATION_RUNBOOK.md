@@ -34,7 +34,7 @@ Modul `MasterDbMigration.gs` menyediakan migrasi aditif struktur Master DB dan s
 
 ## Pengamanan setup ulang
 
-`runInitialSetup()` tidak lagi mengimpor ulang CSV apabila tabel referensi telah berisi data; pada Master DB yang telah memiliki pengguna, impor CSV selalu dilewati. Gunakan workflow migrasi di atas untuk pembaruan terkontrol. Jangan menghapus atau mengganti spreadsheet Master DB secara manual.
+`runInitialSetup_()` adalah helper internal dan tidak dapat dipanggil dari browser. Wizard pra-login hanya menerima `previewDriveFolderSetup()` dan `submitSystemSetup()` setelah `SETUP_PASSCODE` diverifikasi. Sebelum setup awal, administrator teknis wajib mengatur `SETUP_PASSCODE` melalui Project Settings → Script Properties. Tidak ada fallback ke kesamaan email Active User/Effective User karena perilaku itu bergantung pada mode deployment. Fungsi maintenance dan trigger juga menggunakan nama internal berakhiran `_` agar tidak dapat dipanggil langsung oleh klien.\n\nSetup ulang tidak mengimpor ulang CSV apabila tabel referensi telah berisi data; pada Master DB yang telah memiliki pengguna, impor CSV selalu dilewati. Gunakan workflow migrasi di atas untuk pembaruan terkontrol. Jangan menghapus atau mengganti spreadsheet Master DB secara manual.
 
 ## Batasan dan kontrol sebelum produksi
 
