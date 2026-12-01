@@ -556,7 +556,7 @@ function runInitialSetup(options) {
       userSheet.appendRow([
         'USR-BPKP-001',
         APP_CONFIG.DEFAULT_BPKP_USER,
-        'Tim Pengembang & Pembina BPKP',
+        'Pengembang SILK BUMDesa (BPKP_DEV)',
         'BPKP_DEV',
         'ALL',
         'ALL',
