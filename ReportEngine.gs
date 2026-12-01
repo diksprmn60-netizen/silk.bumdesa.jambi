@@ -618,7 +618,7 @@ function getBukuPembantu(token, jenisBp, filterOpt) {
  * Generator Data Poster 1-Halaman Papan Pengumuman Fisik (Kepmendesa PDT 578/2026 Bab III.C.1)
  */
 function getRingkasanPublikasiPapan(token) {
-  const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES);
+  const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'PENASIHAT', 'PENGAWAS', 'DIREKTUR', 'BENDAHARA', 'SEKRETARIS']);
   const ss = getTenantDb_(session);
   const prof = getFullBumdesProfile(token);
   const lap = getLaporanKeuanganLengkap(token, {});
@@ -888,7 +888,7 @@ function runTutupBukuTahunan(token, payload) {
 }
 
 function getSubledgerGlReconciliationSummary(token) {
-  const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES);
+  const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'PENASIHAT', 'PENGAWAS', 'DIREKTUR', 'BENDAHARA', 'SEKRETARIS']);
   const ss = getTenantDb_(session);
   return getSubledgerGlReconciliationInternal_(ss);
 }
