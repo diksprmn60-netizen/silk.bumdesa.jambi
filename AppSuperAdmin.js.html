@@ -241,7 +241,7 @@ function openEditUserScopeModal(userId, tableId) {
   }
 
   const roles = ['BENDAHARA', 'SEKRETARIS', 'PENGAWAS', 'PENASIHAT', 'PETUGAS_UNIT'];
-  if (STATE.profile && STATE.profile.role === 'SUPER_ADMIN') roles.unshift('DIREKTUR');
+  if (STATE.profile && (STATE.profile.role === 'SUPER_ADMIN' || (STATE.profile.role === 'BPKP_DEV' && getEffectiveRole_() === 'SUPER_ADMIN'))) roles.unshift('DIREKTUR');
 
   const html =
     '<form onsubmit=\"handleSaveUserScope(event,\'' + esc(userId) + '\',\'' + esc(tableId) + '\')\">' +
