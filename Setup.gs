@@ -690,6 +690,17 @@ function updateRootFolderConfig(token, payload) {
       updateProps.FOLDER_EVIDENCE_ID = fEv.getId();
       updateProps.FOLDER_BACKUP_ID = fBk.getId();
     }
+    if (p.ensure_subfolders === false) {
+      [
+        ['FOLDER_DB_ID', 'Folder database'],
+        ['FOLDER_EVIDENCE_ID', 'Folder bukti dukung'],
+        ['FOLDER_BACKUP_ID', 'Folder backup']
+      ].forEach(function (entry) {
+        const existingId = String(props.getProperty(entry[0]) || '').trim();
+        if (!existingId) throw new Error('Konfigurasi ' + entry[0] + ' belum tersedia.');
+        enforcePrivateDriveFolder_(DriveApp.getFolderById(existingId), entry[1]);
+      });
+    }
     if (p.use_existing_master_in_folder) {
       const mIt = newRoot.getFilesByName(APP_CONFIG.MASTER_DB_NAME);
       if (!mIt.hasNext()) {
