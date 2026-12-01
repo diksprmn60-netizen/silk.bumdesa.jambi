@@ -425,7 +425,7 @@ function importDataFromTemplateRows(token, bundlePayload) {
   // 0E. Import Rincian Daftar Aset Tetap
   const astRows = allowedTargets.includes('DAFTAR_ASET_TETAP') && Array.isArray(b.daftar_aset_tetap) ? b.daftar_aset_tetap : [];
   if (astRows.length > 0) {
-    if (session.role === 'PETUGAS_UNIT') {
+    if (getEffectiveRoleForSession_(session) === 'PETUGAS_UNIT') {
       summary.errors.push('Daftar Aset Tetap dilewati: peran PETUGAS_UNIT tidak berwenang mengimpor Aset Tetap.');
     } else {
       const astRes = importDaftarAsetTetap_(token, ss, session, astRows, b.import_aset_mode || 'REGISTER_ONLY');
@@ -437,7 +437,7 @@ function importDataFromTemplateRows(token, bundlePayload) {
   // 1. Import Saldo Awal
   const saRows = allowedTargets.includes('SALDO_AWAL') && Array.isArray(b.saldo_awal) ? b.saldo_awal : [];
   if (saRows.length > 0) {
-    if (session.role === 'PETUGAS_UNIT') {
+    if (getEffectiveRoleForSession_(session) === 'PETUGAS_UNIT') {
       summary.errors.push('Saldo Awal dilewati: peran PETUGAS_UNIT tidak berwenang mengimpor Saldo Awal.');
     } else {
       const byUnitDate = {};
@@ -478,7 +478,7 @@ function importDataFromTemplateRows(token, bundlePayload) {
   // 2. Import Jurnal Umum
   const juRows = allowedTargets.includes('JURNAL_UMUM') && Array.isArray(b.jurnal_umum) ? b.jurnal_umum : [];
   if (juRows.length > 0) {
-    if (session.role === 'PETUGAS_UNIT') {
+    if (getEffectiveRoleForSession_(session) === 'PETUGAS_UNIT') {
       summary.errors.push('Jurnal Umum dilewati: peran PETUGAS_UNIT tidak berwenang mengimpor Jurnal Umum.');
     } else {
       const groups = {};
