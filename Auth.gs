@@ -651,6 +651,7 @@ function uploadPrivateEvidence(token, base64Data, originalName, mimeType, noBukt
   const ts = Utilities.formatDate(now, 'Asia/Jakarta', 'yyyyMMdd_HHmmss');
 
   const desaFolder = DriveApp.getFolderById(session.evidence_folder_id);
+  enforcePrivateDriveFolder_(desaFolder, 'Folder bukti tenant');
   const rootTarget = subFolderOpt ? getOrCreateSubfolder_(desaFolder, String(subFolderOpt).replace(/[^a-zA-Z0-9_-]/g, '_')) : desaFolder;
   const yearFolder = getOrCreateSubfolder_(rootTarget, yyyy);
   const monthFolder = getOrCreateSubfolder_(yearFolder, mm);
@@ -661,9 +662,9 @@ function uploadPrivateEvidence(token, base64Data, originalName, mimeType, noBukt
 
   const blob = Utilities.newBlob(bytes, mimeType, finalName);
   const createdFile = monthFolder.createFile(blob);
-  // Pastikan izin file tetap Private (tanpa public link)
-  createdFile.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
   try {
+    // Pastikan izin file tetap Private (tanpa public link).
+    createdFile.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
     appendAuditTrail_(tenantSs, session, 'UPLOAD_PRIVATE_EVIDENCE',
       createdFile.getId(), 'Unggah bukti dukung: ' + finalName + ' (' + mimeType + ', ' + bytes.length + ' byte).');
   } catch (auditError) {
