@@ -345,7 +345,7 @@ function submitSystemSetup(payload) {
   lock.waitLock(30000);
   try {
     if (isSystemInitialized_()) {
-      throw new Error('Sistem sudah pernah dikonfigurasi. Untuk mengubah Root Folder, masuk sebagai SUPER_ADMIN.');
+      throw new Error('Sistem sudah pernah dikonfigurasi. Untuk mengubah Root Folder setelah inisialisasi, gunakan akun BPKP_DEV.');
     }
     const p = payload || {};
     assertSetupAuthorized_(p.setup_passcode);
