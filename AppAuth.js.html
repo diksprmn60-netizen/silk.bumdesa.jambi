@@ -260,8 +260,18 @@ async function bootAuthenticatedApp() {
       toggleEl('viewSuperAdmin', true);
       toggleEl('viewTenant', false);
       toggleEl('saAuthTabButton', isBpkpDev);
+      toggleEl('saMigrationTabButton', isBpkpDev);
+      const saTabButtons = document.querySelectorAll('#viewSuperAdmin .tab-bar .tab-btn');
+      saTabButtons.forEach(function (btn, idx) {
+        btn.classList.toggle('hidden', !isBpkpDev && idx !== 2);
+      });
+      ['sa-reg', 'sa-list', 'sa-system', 'sa-auth', 'sa-migration'].forEach(function (id) {
+        toggleEl(id, !isBpkpDev);
+      });
       buildSidebarSuperAdmin();
       await initSuperAdminData(data.all_bumdes_registry || data.registry || []);
+      launchSuperAdminTab(isBpkpDev ? 'reg' : 'users',
+        document.getElementById(isBpkpDev ? 'saSub-reg' : 'saSub-users'));
     } else {
       toggleEl('viewSuperAdmin', false);
       toggleEl('viewTenant', true);
@@ -287,6 +297,11 @@ async function bootAuthenticatedApp() {
 }
 
 function launchSuperAdminTab(tabKey, subEl) {
+  const isBpkpDev = !!(STATE.profile && STATE.profile.role === 'BPKP_DEV');
+  if (!isBpkpDev && tabKey !== 'users') {
+    showToast('SUPER_ADMIN hanya memiliki akses administrasi akun pengguna.', 'error');
+    return;
+  }
   const btns = document.querySelectorAll('#viewSuperAdmin .tab-bar .tab-btn');
   const idxMap = { reg: 0, list: 1, users: 2, system: 3, auth: 4, migration: 5 };
   const targetBtn = btns[idxMap[tabKey]];
@@ -315,23 +330,25 @@ function launchSuperAdminTab(tabKey, subEl) {
 }
 
 function buildSidebarSuperAdmin() {
+  const isBpkpDev = !!(STATE.profile && STATE.profile.role === 'BPKP_DEV');
+  const devLinks = isBpkpDev
+    ? '<div class="sub-nav-item active" id="saSub-reg" onclick="launchSuperAdminTab(\'reg\', this)">➕ Registrasi Desa Baru</div>' +
+      '<div class="sub-nav-item" id="saSub-list" onclick="launchSuperAdminTab(\'list\', this)">📋 Daftar BUMDesa</div>' +
+      '<div class="sub-nav-item" id="saSub-system" onclick="launchSuperAdminTab(\'system\', this)">⚙️ Drive &amp; Trigger</div>' +
+      '<div class="sub-nav-item" id="saSub-auth" onclick="launchSuperAdminTab(\'auth\', this)">🔐 Konfigurasi Kewenangan</div>' +
+      '<div class="sub-nav-item" id="saSub-migration" onclick="launchSuperAdminTab(\'migration\', this)">🗄️ Pemeliharaan Master DB</div>'
+    : '';
   document.getElementById('sidebarNav').innerHTML =
-    '<div class="nav-group-label">' + (STATE.profile && STATE.profile.role === 'BPKP_DEV' ? 'Portal Pengembang SILK' : 'Portal Super Admin') + '</div>' +
-    '<div class="nav-item active" title="Manajemen BUMDesa & Akun" onclick="launchSuperAdminTab(\'reg\', document.getElementById(\'saSub-reg\'))">' +
-      '<span class="nav-left"><span class="nav-icon">🏛️</span><span class="nav-label">Manajemen BUMDesa &amp; Akun</span></span>' +
+    '<div class="nav-group-label">' + (isBpkpDev ? 'Portal Pengembang SILK' : 'Portal Super Admin') + '</div>' +
+    '<div class="nav-item active" title="Administrasi Pengguna">' +
+      '<span class="nav-left"><span class="nav-icon">👤</span><span class="nav-label">Administrasi Pengguna</span></span>' +
     '</div>' +
     '<div class="sub-nav-wrap">' +
-      '<div class="sub-nav-item active" id="saSub-reg" onclick="launchSuperAdminTab(\'reg\', this)">➕ Registrasi Desa Baru</div>' +
-      '<div class="sub-nav-item" id="saSub-list" onclick="launchSuperAdminTab(\'list\', this)">📋 Daftar BUMDesa</div>' +
-      '<div class="sub-nav-item" id="saSub-users" onclick="launchSuperAdminTab(\'users\', this)">👤 Buat Akun Pengguna</div>' +
-      '<div class="sub-nav-item" id="saSub-system" onclick="launchSuperAdminTab(\'system\', this)">⚙️ Drive &amp; Trigger</div>' +
-      (STATE.profile && STATE.profile.role === 'BPKP_DEV' ? '<div class="sub-nav-item" id="saSub-auth" onclick="launchSuperAdminTab(\'auth\', this)">🔐 Konfigurasi Kewenangan</div>' : '') +
-      (STATE.profile && STATE.profile.role === 'BPKP_DEV' ? '<div class="sub-nav-item" id="saSub-migration" onclick="launchSuperAdminTab(\'migration\', this)">🗄️ Pemeliharaan Master DB</div>' : '') +
+      devLinks +
+      '<div class="sub-nav-item' + (isBpkpDev ? '' : ' active') + '" id="saSub-users" onclick="launchSuperAdminTab(\'users\', this)">👥 Buat / Kelola Akun Pengguna</div>' +
     '</div>';
   document.getElementById('topPageTitle').textContent =
-    (STATE.profile && STATE.profile.role === 'BPKP_DEV')
-      ? 'Portal Pengembang SILK — BPKP_DEV'
-      : 'Portal Super Admin — Administrasi Pengguna';
+    isBpkpDev ? 'Portal Pengembang SILK — BPKP_DEV' : 'Portal Super Admin — Administrasi Pengguna';
 }
 
 function getEffectiveRole_() {
