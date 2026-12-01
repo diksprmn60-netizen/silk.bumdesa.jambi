@@ -204,6 +204,57 @@ function runPreBetaSmokeTests() {
       { kode_unit: 'LKD', nama_unit: 'Unit Pengelola LKD', sektor_akuntansi: 'LKD_SPP_UEP', status_aktif: 'AKTIF' }
     ]);
 
+    runCase_('02f_Validasi_Tenant_dan_Unit_Akun', function () {
+      const registryFixture = {
+        id_bumdes: 'BMD-TEST', kode_desa: '1501010001',
+        status_aktif: 'AKTIF', db_file_id: 'DB-TEST', evidence_folder_id: 'FOLDER-TEST'
+      };
+      assertEqualSmoke_(
+        assertTenantAssignmentMatches_(registryFixture, 'BMD-TEST', '1501010001').id_bumdes,
+        'BMD-TEST',
+        'Assignment tenant yang cocok dengan registry harus diterima.'
+      );
+      let rejectedMismatchedTenant = false;
+      try {
+        assertTenantAssignmentMatches_(registryFixture, 'BMD-TEST', '1501019999');
+      } catch (e) {
+        rejectedMismatchedTenant = String(e.message).indexOf('tidak cocok') >= 0;
+      }
+      assertSmoke_(rejectedMismatchedTenant, 'Pasangan id_bumdes/kode_desa yang dimanipulasi harus ditolak.');
+
+      assertEqualSmoke_(
+        assertUnitAccessExistsInTenant_(tmpSs, 'DAG,LKD'),
+        'DAG,LKD',
+        'Daftar unit aktif tenant harus diterima.'
+      );
+      let rejectedUnknownUnit = false;
+      try {
+        assertUnitAccessExistsInTenant_(tmpSs, 'DAG,UNIT-BOGUS');
+      } catch (e) {
+        rejectedUnknownUnit = String(e.message).indexOf('UNIT-BOGUS') >= 0;
+      }
+      assertSmoke_(rejectedUnknownUnit, 'Kode unit yang tidak ada pada tenant harus ditolak.');
+      assertEqualSmoke_(
+        assertUnitAccessExistsInTenant_(tmpSs, 'ALL'),
+        'ALL',
+        'ALL harus diterima sebagai cakupan unit yang eksplisit.'
+      );
+    });
+
+    runCase_('02g_Isolasi_Pohon_Folder_Bukti', function () {
+      function iterator_(items) {
+        let i = 0;
+        return { hasNext: function () { return i < items.length; }, next: function () { return items[i++]; } };
+      }
+      const root = { getId: function () { return 'TENANT-ROOT'; }, getParents: function () { return iterator_([]); } };
+      const child = { getId: function () { return 'YEAR-FOLDER'; }, getParents: function () { return iterator_([root]); } };
+      const file = { getParents: function () { return iterator_([child]); } };
+      assertSmoke_(isFileInsideFolderTree_(file, 'TENANT-ROOT', 3),
+        'File di bawah folder tenant harus diterima.');
+      assertSmoke_(!isFileInsideFolderTree_(file, 'OTHER-TENANT-ROOT', 3),
+        'File tenant lain harus ditolak.');
+    });
+
     const coaFixtures = [
       [COA_KEYS.KAS_TUNAI, 'Kas Tunai', 4, 'DETAIL', 'DEBIT', 'ASET', 'KAS_BANK', 'KAS_IN_OUT', 'TIDAK', 'AKTIF'],
       [COA_KEYS.KAS_BANK, 'Kas di Bank', 4, 'DETAIL', 'DEBIT', 'ASET', 'KAS_BANK', 'KAS_IN_OUT', 'TIDAK', 'AKTIF'],
