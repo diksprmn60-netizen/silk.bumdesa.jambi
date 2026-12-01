@@ -475,7 +475,6 @@ function createUserAccount(token, payload) {
     if (!SECURITY_CONFIG.VALID_ROLES.includes(role)) {
       throw new Error('Peran pengguna tidak valid.');
     }
-    const actorRole = getEffectiveRoleForSession_(session);
     if (role === 'BPKP_DEV') {
       throw new Error('FORBIDDEN: BPKP_DEV adalah identitas tunggal pengembang dan tidak dapat dibuat melalui manajemen pengguna.');
     }
@@ -889,7 +888,7 @@ function assertCanManageTargetUser_(session, targetUserRow) {
  * Pembaruan Atribut Akun (Nama, Peran, Unit Akses) — Username & Password TIDAK diubah di sini.
  */
 function updateUserAccountScope(token, payload) {
-  const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR']);
+  const session = requireUserAdministration_(token);
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
@@ -948,7 +947,7 @@ function updateUserAccountScope(token, payload) {
  * Nonaktifkan / Aktifkan Kembali Akun (Soft-Deactivate — Baris Akun TIDAK Dihapus)
  */
 function setUserAccountStatus(token, userId, newStatus) {
-  const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR']);
+  const session = requireUserAdministration_(token);
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
@@ -989,7 +988,7 @@ function setUserAccountStatus(token, userId, newStatus) {
  * Reset Password oleh Admin/Direktur (Wajib Ganti Password Saat Login Berikutnya)
  */
 function resetUserPasswordByAdmin(token, userId, tempPassword) {
-  const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR']);
+  const session = requireUserAdministration_(token);
   validatePasswordStrength_(tempPassword);
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
