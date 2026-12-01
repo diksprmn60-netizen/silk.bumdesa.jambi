@@ -23,6 +23,8 @@ function renderMasterDbMigrationPreview_(p) {
   if (!p || !p.ok) {
     box.className = 'alert-box alert-WARNING';
     box.innerHTML = '<strong>Migrasi diblokir.</strong><br>' + esc((p && p.errors || ['Preview tidak tersedia.']).join(' | '));
+    const blockedButton = document.getElementById('btnApplyMasterDbMigration');
+    if (blockedButton) blockedButton.disabled = true;
     return;
   }
   const schema = (p.schema_changes || []).map(function (x) {
