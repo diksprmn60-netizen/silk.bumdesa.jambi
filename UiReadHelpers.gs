@@ -132,7 +132,7 @@ function getPinjamanLkdList(token) {
 function getBumdesUnitsForAdmin(token, idBumdes) {
   const session = requireUserAdministration_(token);
   let targetDbId = session.db_file_id;
-  if (['SUPER_ADMIN', 'BPKP_DEV'].includes(getEffectiveRoleForSession_(session))) {
+  if (String(session.role || '').toUpperCase() === 'BPKP_DEV' || getEffectiveRoleForSession_(session) === 'SUPER_ADMIN') {
     const reg = getBumdesRegistryById_(getMasterDb_(), String(idBumdes || ''));
     if (!reg || !reg.db_file_id) return { ok: true, units: [] };
     targetDbId = reg.db_file_id;
@@ -145,7 +145,7 @@ function getBumdesUnitsForAdmin(token, idBumdes) {
 }
 
 function listUsersForScope(token) {
-  const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR']);
+  const session = requireUserAdministration_(token);
   const effectiveRole = getEffectiveRoleForSession_(session);
   const isDeveloper = String(session.role || '').toUpperCase() === 'BPKP_DEV';
   if (!isDeveloper && !['SUPER_ADMIN', 'DIREKTUR'].includes(effectiveRole)) {
