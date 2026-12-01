@@ -6,7 +6,7 @@
  * ============================================================================
  */
 
-const MASTER_DB_MIGRATION_VERSION = '2026.12.01.1';
+const MASTER_DB_MIGRATION_VERSION = '2026.12.01.2';
 
 function masterDbMigrationSchema_() {
   return {
@@ -56,7 +56,13 @@ function masterDbMigrationSource_(fileCandidates, requiredHeaders, keyHeader) {
   if (!rootId) throw new Error('ROOT_FOLDER_ID tidak tersedia untuk membaca sumber referensi.');
   const folder = DriveApp.getFolderById(rootId);
   const file = findCandidateFileInFolder_(folder, fileCandidates);
-  if (!file) return { file_name: '', rows: [], errors: [] };
+  if (!file) {
+    return {
+      file_name: '',
+      rows: [],
+      errors: ['Sumber CSV wajib tidak ditemukan (' + (fileCandidates || []).join(', ') + '). Migrasi diblokir; pulihkan file sumber sebelum mencoba lagi.']
+    };
+  }
 
   let raw = file.getBlob().getDataAsString('UTF-8');
   if (raw.charCodeAt(0) === 0xFEFF) raw = raw.substring(1);
