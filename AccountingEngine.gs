@@ -497,6 +497,7 @@ function decidePendingJournal_(token, idJurnal, decision, reason) {
       throw new Error('Keputusan ditolak: jurnal sudah tidak berstatus PENDING_APPROVAL. Muat ulang riwayat jurnal.');
     }
 
+    const log = ensureJournalApprovalLogSheet_(ss);
     const now = nowWibIso_();
     const patch = { status_posting: targetStatus };
     if (action === 'APPROVE') {
@@ -507,7 +508,6 @@ function decidePendingJournal_(token, idJurnal, decision, reason) {
       throw new Error('Jurnal gagal diperbarui.');
     }
 
-    const log = ensureJournalApprovalLogSheet_(ss);
     log.appendRow(sanitizeRowForSheet_([
       'JAL-' + Utilities.getUuid().replace(/-/g, '').toUpperCase(),
       String(idJurnal), action, 'PENDING_APPROVAL', targetStatus, note,
