@@ -49,21 +49,29 @@ function getRecentJournals(token, filter) {
 function getBillingWorkspaceData(token, kodeUnit) {
   const session = requireAuth_(token, ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT']);
   const ss = getTenantDb_(session);
-  const unitCode = String(kodeUnit || '').toUpperCase().trim();
+  let unitCode = String(kodeUnit || '').toUpperCase().trim();
+  const effectiveRole = getEffectiveRoleForSession_(session);
+  const allowedUnits = effectiveRole === 'PETUGAS_UNIT'
+    ? String(session.kode_unit_akses || '').split(',').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean)
+    : [];
   if (unitCode) assertUnitAccess_(session, unitCode);
+  if (effectiveRole === 'PETUGAS_UNIT' && !unitCode && !allowedUnits.includes('ALL') && allowedUnits.length === 1) unitCode = allowedUnits[0];
+  const unitAllowed = function (row) {
+    if (unitCode) return String(row.kode_unit || '').toUpperCase() === unitCode;
+    if (effectiveRole === 'PETUGAS_UNIT' && !allowedUnits.includes('ALL')) return allowedUnits.includes(String(row.kode_unit || '').toUpperCase());
+    return true;
+  };
 
-  const tarifs = readTableAsObjects_(ss, 'tb_golongan_tarif').filter(function (t) {
-    return !unitCode || String(t.kode_unit) === unitCode;
-  });
+  const tarifs = readTableAsObjects_(ss, 'tb_golongan_tarif').filter(unitAllowed);
   const bloks = readTableAsObjects_(ss, 'tb_tarif_blok');
   const pelanggans = readTableAsObjects_(ss, 'tb_pelanggan').filter(function (p) {
-    return !unitCode || String(p.kode_unit) === unitCode;
+    return unitAllowed(p);
   });
   const plgMap = {};
   pelanggans.forEach(function (p) { plgMap[p.id_pelanggan] = p; });
 
   const tagihans = readTableAsObjects_(ss, 'tb_tagihan_rutin').filter(function (tg) {
-    return (!unitCode || String(tg.kode_unit) === unitCode) && String(tg.status_bayar) !== 'LUNAS';
+    return unitAllowed(tg) && String(tg.status_bayar) !== 'LUNAS';
   }).map(function (tg) {
     const p = plgMap[tg.id_pelanggan] || {};
     return Object.assign({}, tg, {
@@ -73,7 +81,7 @@ function getBillingWorkspaceData(token, kodeUnit) {
   });
 
   const kolektorPending = readTableAsObjects_(ss, 'tb_pembayaran_pelanggan').filter(function (byr) {
-    return (!unitCode || String(byr.kode_unit) === unitCode) && String(byr.status_setor) === 'DI_KOLEKTOR';
+    return unitAllowed(byr) && String(byr.status_setor) === 'DI_KOLEKTOR';
   }).map(function (byr) {
     const p = plgMap[byr.id_pelanggan] || {};
     return Object.assign({}, byr, {
@@ -95,7 +103,12 @@ function getBillingWorkspaceData(token, kodeUnit) {
 function getBatchProduksiList(token) {
   const session = requireAuth_(token, ['DIREKTUR', 'PENGAWAS', 'BENDAHARA', 'PETUGAS_UNIT']);
   const ss = getTenantDb_(session);
-  const items = readTableAsObjects_(ss, 'tb_batch_produksi');
+  const allowedUnits = getEffectiveRoleForSession_(session) === 'PETUGAS_UNIT'
+    ? String(session.kode_unit_akses || '').split(',').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean)
+    : ['ALL'];
+  const items = readTableAsObjects_(ss, 'tb_batch_produksi').filter(function (x) {
+    return allowedUnits.includes('ALL') || allowedUnits.includes(String(x.kode_unit || '').toUpperCase());
+  });
   items.sort(function (a, b) { return String(b.tgl_mulai).localeCompare(String(a.tgl_mulai)); });
   return { ok: true, items: items };
 }
@@ -105,9 +118,14 @@ function getPinjamanLkdList(token) {
   const ss = getTenantDb_(session);
   const mitraMap = {};
   readTableAsObjects_(ss, 'tb_mitra').forEach(function (m) { mitraMap[m.id_mitra] = m.nama_mitra; });
-  const items = readTableAsObjects_(ss, 'tb_pinjaman_lkd').map(function (p) {
-    return Object.assign({}, p, { nama_mitra_kelompok: mitraMap[p.id_mitra_kelompok] || p.id_mitra_kelompok });
-  });
+  const allowedUnits = getEffectiveRoleForSession_(session) === 'PETUGAS_UNIT'
+    ? String(session.kode_unit_akses || '').split(',').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean)
+    : ['ALL'];
+  const items = readTableAsObjects_(ss, 'tb_pinjaman_lkd')
+    .filter(function (p) { return allowedUnits.includes('ALL') || allowedUnits.includes(String(p.kode_unit || '').toUpperCase()); })
+    .map(function (p) {
+      return Object.assign({}, p, { nama_mitra_kelompok: mitraMap[p.id_mitra_kelompok] || p.id_mitra_kelompok });
+    });
   return { ok: true, items: items };
 }
 
