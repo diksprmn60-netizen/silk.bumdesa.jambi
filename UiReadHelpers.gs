@@ -114,7 +114,7 @@ function getPinjamanLkdList(token) {
 function getBumdesUnitsForAdmin(token, idBumdes) {
   const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR']);
   let targetDbId = session.db_file_id;
-  if (session.role === 'SUPER_ADMIN' || session.role === 'BPKP_DEV') {
+  if (['SUPER_ADMIN', 'BPKP_DEV'].includes(getEffectiveRoleForSession_(session))) {
     const reg = getBumdesRegistryById_(getMasterDb_(), String(idBumdes || ''));
     if (!reg || !reg.db_file_id) return { ok: true, units: [] };
     targetDbId = reg.db_file_id;
@@ -129,8 +129,8 @@ function getBumdesUnitsForAdmin(token, idBumdes) {
 function listUsersForScope(token) {
   const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR']);
   const effectiveRole = getEffectiveRoleForSession_(session);
-  if (!['SUPER_ADMIN', 'DIREKTUR'].includes(effectiveRole)) {
-    throw new Error('FORBIDDEN: Hanya SUPER_ADMIN atau DIREKTUR yang dapat melihat daftar akun.');
+  if (!['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR'].includes(effectiveRole)) {
+    throw new Error('FORBIDDEN: Hanya BPKP_DEV, SUPER_ADMIN, atau DIREKTUR yang dapat melihat daftar akun.');
   }
   const masterSs = getMasterDb_();
   let users = readTableAsObjects_(masterSs, 'tb_users');
