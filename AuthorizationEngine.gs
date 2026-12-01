@@ -38,12 +38,12 @@ function getConfiguredRolesForGuard_(defaultRoles) {
     const rows = readTableAsObjects_(master, 'tb_authority_policy')
       .filter(function (p) {
         return String(p.policy_key) === key &&
-          String(p.status).toUpperCase() === 'ACTIVE' &&
           (!p.effective_from || String(p.effective_from) <= now.substring(0, 10)) &&
           (!p.effective_to || String(p.effective_to) >= now.substring(0, 10));
       });
     if (!rows.length) return fallback;
     rows.sort(function (x, y) { return Number(y.version || 0) - Number(x.version || 0); });
+    if (String(rows[0].status).toUpperCase() !== 'ACTIVE') return fallback;
     const parsed = JSON.parse(String(rows[0].allowed_roles_json || '[]'));
     if (!Array.isArray(parsed)) return fallback;
     return parsed.map(function (r) { return String(r).toUpperCase(); });
