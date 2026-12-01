@@ -852,7 +852,7 @@ function saveMitra(token, payload) {
 }
 
 function updateBumdesInitialYear(token, idBumdes, newYear) {
-  const session = requireAuth_(token, ['SUPER_ADMIN', 'BPKP_DEV']);
+  const session = requireBpkpDeveloper_(token);
   const yr = parseInt(newYear, 10);
   if (!yr || yr < 2015 || yr > 2050) {
     throw new Error('Tahun buku awal tidak valid (masukkan tahun 4 digit, mis. 2025 atau 2026).');
