@@ -428,10 +428,10 @@ function renderUsersTable(tableId, users) {
       '<td>' + esc(u.last_login || '-') + '</td>' +
       '<td style="white-space:nowrap;">' +
         (['BPKP_DEV', 'SUPER_ADMIN'].includes(String(u.role || '').toUpperCase()) ? '' :
-          '<button type="button" class="btn btn-outline btn-sm" onclick="openEditUserScopeModal(\\'' + esc(u.user_id) + '\\',\\'' + esc(tableId) + '\\')">Ubah Peran/Unit</button> ') +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="openEditUserScopeModal(\'' + esc(u.user_id) + '\',\'' + esc(tableId) + '\')">Ubah Peran/Unit</button> ') +
         (String(u.role || '').toUpperCase() === 'BPKP_DEV' ? '' :
-          '<button type="button" class="btn btn-outline btn-sm" onclick="openResetUserPassModal(\\'' + esc(u.user_id) + '\\')">Reset Sandi</button> ' +
-          '<button type="button" class="btn ' + stBtnCls + ' btn-sm" onclick="handleToggleUserStatus(\\'' + esc(u.user_id) + '\\',\\'' + nextSt + '\\',\\'' + esc(tableId) + '\\')">' + stBtnLabel + '</button>') +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="openResetUserPassModal(\'' + esc(u.user_id) + '\')">Reset Sandi</button> ' +
+          '<button type="button" class="btn ' + stBtnCls + ' btn-sm" onclick="handleToggleUserStatus(\'' + esc(u.user_id) + '\',\'' + nextSt + '\',\'' + esc(tableId) + '\')">' + stBtnLabel + '</button>') +
       '</td></tr>';
   });
   document.getElementById(tableId).innerHTML = html + '</tbody>';
