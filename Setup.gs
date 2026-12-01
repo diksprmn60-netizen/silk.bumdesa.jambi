@@ -24,7 +24,7 @@ const APP_CONFIG = {
 };
 
 /**
- * Skema 23 Tab Database Terisolasi per BUMDesa (Multi-Tenant)
+ * Skema Database Terisolasi per BUMDesa (Multi-Tenant)
  */
 const BUMDES_DB_SCHEMA = {
   // --- KELOMPOK A: PROFIL & TATA KELOLA (5 Tab Profil + COA & Mitra) ---
@@ -172,6 +172,10 @@ const BUMDES_DB_SCHEMA = {
   tb_audit_trail: [
     'id_audit', 'timestamp_wib', 'user_id', 'username', 'role',
     'aksi', 'id_referensi', 'ringkasan_perubahan'
+  ],
+  tb_jurnal_approval_log: [
+    'id_log', 'id_jurnal', 'aksi', 'status_sebelum', 'status_sesudah',
+    'alasan', 'aktor_user_id', 'aktor_username', 'aktor_role', 'waktu_wib'
   ],
   tb_dokumen_legal: [
     'id_dokumen', 'jenis_dokumen', 'versi_ke', 'nomor_dokumen', 'tgl_ditetapkan',
