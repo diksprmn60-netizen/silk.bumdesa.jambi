@@ -5,13 +5,16 @@ async function loadAuthorizationSettings() {
   try {
     const catalog = await callServer('getAuthorizationPolicyCatalog', STATE.token);
     const policies = await callServer('getAuthorizationPolicies', STATE.token);
+    const audit = await callServer('getAuthorizationAuditTrail', STATE.token, 300);
     STATE._authPolicyCatalog = catalog.items || [];
     STATE._authPolicyRows = policies.items || [];
+    STATE._authAuditRows = audit.items || [];
     const sel = document.getElementById('authPolicyGroup');
     sel.innerHTML = STATE._authPolicyCatalog.map(function (x) {
       return '<option value="' + esc(JSON.stringify(x.base_roles)) + '">' + esc(x.base_roles.join(' + ')) + '</option>';
     }).join('');
     renderAuthorizationPoliciesTable_(STATE._authPolicyRows);
+    renderAuthorizationAuditTable_(STATE._authAuditRows);
     loadSelectedAuthorizationPolicy();
   } catch (err) {
     showToast(err.message, 'error');
@@ -45,6 +48,18 @@ function loadSelectedAuthorizationPolicy() {
     return '<label style="display:flex;gap:6px;align-items:center;margin:4px 0;"><input type="checkbox" class="auth-policy-role" value="' + role + '" ' +
       (selected.includes(role) ? 'checked' : '') + ' style="width:auto;">' + role + '</label>';
   }).join('');
+}
+
+
+function renderAuthorizationAuditTable_(rows) {
+  let html = '<thead><tr><th>Waktu</th><th>Pelaku</th><th>Aksi</th><th>Objek</th><th>Sebelum</th><th>Sesudah</th><th>Alasan</th></tr></thead><tbody>';
+  if (!rows || !rows.length) html += '<tr><td colspan="7" style="text-align:center;color:#64748B;">Belum ada perubahan otorisasi tercatat.</td></tr>';
+  (rows || []).forEach(function (x) {
+    html += '<tr><td>' + esc(x.timestamp_wib) + '</td><td>' + esc(x.actor_username + ' (' + x.actor_role + ')') +
+      '</td><td>' + esc(x.action) + '</td><td>' + esc(x.target_id) + '</td><td><code>' + esc(x.before_json) +
+      '</code></td><td><code>' + esc(x.after_json) + '</code></td><td>' + esc(x.reason) + '</td></tr>';
+  });
+  document.getElementById('tblAuthorizationAudit').innerHTML = html + '</tbody>';
 }
 
 function renderAuthorizationPoliciesTable_(rows) {
