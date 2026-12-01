@@ -181,6 +181,20 @@ function runPreBetaSmokeTests() {
       alamat_kedudukan: 'Jl. Poros Desa No. 1',
       status_operasional: 'AKTIF'
     });
+    runCase_('02h_Isolasi_Tenant_Snapshot_Import', function () {
+      const ownSnapshot = {
+        tb_profil_bumdes: { headers: ['id_bumdes'], rows: [['TEST-BMD']] }
+      };
+      assertSmoke_(assertImportSnapshotTenant_(ownSnapshot, 'TEST-BMD'),
+        'Snapshot tenant sendiri harus diterima.');
+      let rejectedForeignSnapshot = false;
+      try {
+        assertImportSnapshotTenant_(ownSnapshot, 'OTHER-BMD');
+      } catch (e) {
+        rejectedForeignSnapshot = String(e.message).indexOf('FORBIDDEN') >= 0;
+      }
+      assertSmoke_(rejectedForeignSnapshot, 'Snapshot tenant lain harus ditolak.');
+    });
     appendObjectRow_(tmpSs, 'tb_kebijakan_bumdes', {
       tahun_buku: endYear,
       tgl_mulai_buku: startYear + '-01-01',
