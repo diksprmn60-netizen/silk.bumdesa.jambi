@@ -625,14 +625,21 @@ function changePassword(token, oldPassword, newPassword) {
 
 function uploadPrivateEvidence(token, base64Data, originalName, mimeType, noBukti, subFolderOpt) {
   const session = requireAuth_(token, ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA', 'PETUGAS_UNIT']);
-  if (!session.evidence_folder_id) {
-    throw new Error('Folder bukti dukung desa tidak terdaftar.');
+  if (!session.evidence_folder_id || !session.db_file_id) {
+    throw new Error('Sesi tidak terikat pada folder bukti dan database tenant.');
+  }
+  const tenantSs = SpreadsheetApp.openById(session.db_file_id);
+  if (!tenantSs.getSheetByName('tb_audit_trail')) {
+    throw new Error('AUDIT_REQUIRED: Sheet audit tenant tidak tersedia; upload ditolak.');
   }
   if (!SECURITY_CONFIG.ALLOWED_MIME_TYPES.includes(mimeType)) {
     throw new Error('Tipe file ditolak. Hanya JPG, PNG, atau PDF yang diizinkan.');
   }
 
   const cleanB64 = String(base64Data || '').replace(/^data:[^;]+;base64,/, '');
+  if (cleanB64.length > Math.ceil(SECURITY_CONFIG.MAX_UPLOAD_BYTES * 4 / 3) + 8) {
+    throw new Error('Ukuran file melebihi batas 5 MB.');
+  }
   const bytes = Utilities.base64Decode(cleanB64);
   if (bytes.length > SECURITY_CONFIG.MAX_UPLOAD_BYTES) {
     throw new Error('Ukuran file melebihi batas 5 MB.');
@@ -657,12 +664,8 @@ function uploadPrivateEvidence(token, base64Data, originalName, mimeType, noBukt
   // Pastikan izin file tetap Private (tanpa public link)
   createdFile.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
   try {
-    if (session.db_file_id) {
-      appendAuditTrail_(SpreadsheetApp.openById(session.db_file_id), session, 'UPLOAD_PRIVATE_EVIDENCE',
-        createdFile.getId(), 'Unggah bukti dukung: ' + finalName + ' (' + mimeType + ', ' + bytes.length + ' byte).');
-    } else {
-      throw new Error('DATA_INTEGRITY: Sesi upload tidak terikat pada database tenant.');
-    }
+    appendAuditTrail_(tenantSs, session, 'UPLOAD_PRIVATE_EVIDENCE',
+      createdFile.getId(), 'Unggah bukti dukung: ' + finalName + ' (' + mimeType + ', ' + bytes.length + ' byte).');
   } catch (auditError) {
     try { createdFile.setTrashed(true); } catch (cleanupError) {}
     throw new Error('AUDIT_REQUIRED: File dibatalkan karena audit upload gagal dicatat: ' + auditError.message);
@@ -692,13 +695,17 @@ function getPrivateEvidenceBase64(token, fileId) {
       !isFileInsideFolderTree_(file, evidenceFolderId, SECURITY_CONFIG.EVIDENCE_FOLDER_MAX_DEPTH)) {
     throw new Error('FORBIDDEN: File tidak berada dalam folder bukti dukung tenant yang sedang aktif.');
   }
-  const blob = file.getBlob();
-  if (!SECURITY_CONFIG.ALLOWED_MIME_TYPES.includes(blob.getContentType())) {
-    throw new Error('FORBIDDEN: Tipe file bukan bukti dukung yang diizinkan.');
+  const fileMime = file.getMimeType();
+  if (!SECURITY_CONFIG.ALLOWED_MIME_TYPES.includes(fileMime) ||
+      file.getSize() > SECURITY_CONFIG.MAX_UPLOAD_BYTES) {
+    throw new Error('FORBIDDEN: Tipe atau ukuran file bukan bukti dukung yang diizinkan.');
   }
+  const blob = file.getBlob();
   try {
     if (!session.db_file_id) throw new Error('Sesi tidak terikat pada database tenant.');
-    appendAuditTrail_(SpreadsheetApp.openById(session.db_file_id), session, 'READ_PRIVATE_EVIDENCE',
+    const tenantSs = SpreadsheetApp.openById(session.db_file_id);
+    if (!tenantSs.getSheetByName('tb_audit_trail')) throw new Error('Sheet audit tenant tidak tersedia.');
+    appendAuditTrail_(tenantSs, session, 'READ_PRIVATE_EVIDENCE',
       file.getId(), 'Akses baca bukti dukung: ' + file.getName() + ' (' + blob.getContentType() + ').');
   } catch (auditError) {
     throw new Error('AUDIT_REQUIRED: Akses file ditolak karena audit pembacaan gagal dicatat: ' + auditError.message);
