@@ -645,15 +645,15 @@ function buildPreCloseChecklistInternal_(ss, sessionOpt) {
 
   // 1. Jurnal Pending / Draft (HARD)
   const headers = readTableAsObjects_(ss, 'tb_jurnal_header');
-  const pendingCount = headers.filter(function (h) { return String(h.status_posting).toUpperCase() !== 'POSTED'; }).length;
+  const pendingCount = headers.filter(function (h) { return !['POSTED', 'REJECTED'].includes(String(h.status_posting).toUpperCase()); }).length;
   items.push({
     key: 'pending_journals',
     severity: 'HARD',
     passed: pendingCount === 0,
-    title: '0 Jurnal Berstatus DRAFT / PENDING_APPROVAL',
+    title: 'Tidak Ada Jurnal DRAFT / PENDING_APPROVAL / RETURNED',
     detail: pendingCount === 0
       ? 'Seluruh jurnal telah disetujui (POSTED).'
-      : ('Masih ada ' + pendingCount + ' jurnal belum disetujui Direktur di Riwayat Jurnal.')
+      : ('Masih ada ' + pendingCount + ' jurnal yang masih perlu diselesaikan di Riwayat Jurnal.')
   });
 
   // 2 & 3. Neraca Balance & Eliminasi RK Nol (HARD)
@@ -772,9 +772,9 @@ function runTutupBukuTahunan(token, payload) {
 
   // 1. Pra-Validasi 3 Syarat Ketat
   const headers = readTableAsObjects_(ss, 'tb_jurnal_header');
-  const pending = headers.filter(function (h) { return String(h.status_posting) !== 'POSTED'; });
+  const pending = headers.filter(function (h) { return !['POSTED', 'REJECTED'].includes(String(h.status_posting).toUpperCase()); });
   if (pending.length > 0) {
-    throw new Error('Masih terdapat ' + pending.length + ' jurnal berstatus DRAFT/PENDING_APPROVAL. Selesaikan terlebih dahulu.');
+    throw new Error('Masih terdapat ' + pending.length + ' jurnal berstatus DRAFT/PENDING_APPROVAL/RETURNED. Selesaikan terlebih dahulu.');
   }
 
   const lap = buildLaporanKeuanganLengkapFromSs_(ss, session, {});
