@@ -228,7 +228,7 @@
             <button class="tab-btn" onclick="switchSubTab('sa', 'list', this)">Daftar BUMDesa Terdaftar</button>
             <button class="tab-btn" onclick="switchSubTab('sa', 'users', this)">Buat Akun Pengguna</button>
             <button class="tab-btn" onclick="switchSubTab('sa', 'system', this); loadSystemStorageConfig();">Konfigurasi Drive &amp; Trigger</button>
-            <button class="tab-btn hidden" id="saAuthTabButton" onclick="switchSubTab('sa', 'auth', this); loadAuthorizationSettings();">Konfigurasi Kewenangan</button>
+            <button class="tab-btn hidden" id="saAuthTabButton" onclick="launchSuperAdminTab('auth', this);">Konfigurasi Kewenangan</button>
           </div>
 
           <div id="sa-reg" class="card">
