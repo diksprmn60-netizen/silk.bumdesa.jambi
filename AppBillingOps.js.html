@@ -814,25 +814,34 @@ async function loadRecentJournals() {
   try {
     const status = document.getElementById('riwFilterStatus').value;
     const res = await callServer('getRecentJournals', STATE.token, { status_posting: status, limit: 100 });
-    const isDir = STATE.profile && STATE.profile.role === 'DIREKTUR';
-    const isCanRev = STATE.profile && ['DIREKTUR', 'BENDAHARA'].includes(STATE.profile.role);
+    const effectiveRole = typeof getEffectiveRole_ === 'function'
+      ? getEffectiveRole_()
+      : (STATE.profile ? String(STATE.profile.role || '').toUpperCase() : '');
+    const isDir = effectiveRole === 'DIREKTUR';
+    const isCanRev = ['DIREKTUR', 'BENDAHARA'].includes(effectiveRole);
 
-    let html = '<thead><tr><th>Tanggal</th><th>No. Bukti</th><th>Unit</th><th>Jenis</th><th>Keterangan</th><th class="num">Nominal</th><th>Status</th><th>Aksi</th></tr></thead><tbody>';
+    let html = '<thead><tr><th>Tanggal</th><th>No. Bukti</th><th>Unit</th><th>Jenis</th><th>Keterangan</th><th class="num">Nominal</th><th>Status</th><th>Catatan Keputusan</th><th>Aksi</th></tr></thead><tbody>';
     (res.items || []).forEach(function (j) {
       let acts = '';
       if (j.url_bukti_dukung) {
         acts += '<button class="btn btn-outline btn-sm" onclick="previewPrivateEvidence(\'' + esc(j.url_bukti_dukung) + '\')">Bukti</button> ';
       }
       if (j.status_posting === 'PENDING_APPROVAL' && isDir) {
-        acts += '<button class="btn btn-success btn-sm" onclick="handleApproveJournal(\'' + esc(j.id_jurnal) + '\')">Setujui</button> ';
+        acts += '<button class="btn btn-success btn-sm" onclick="handleApproveJournal(\'' + esc(j.id_jurnal) + '\')">Setujui</button> ' +
+          '<button class="btn btn-danger btn-sm" onclick="handleRejectJournal(\'' + esc(j.id_jurnal) + '\',\'' + esc(j.no_bukti) + '\')">Tolak</button> ' +
+          '<button class="btn btn-outline btn-sm" onclick="handleReturnJournal(\'' + esc(j.id_jurnal) + '\',\'' + esc(j.no_bukti) + '\')">Kembalikan</button>';
       }
       if (j.status_posting === 'POSTED' && isCanRev && j.jenis_jurnal !== 'KOREKSI' && j.jenis_jurnal !== 'PENUTUP') {
         acts += '<button class="btn btn-danger btn-sm" onclick="handleKoreksiJournal(\'' + esc(j.id_jurnal) + '\',\'' + esc(j.no_bukti) + '\')">Koreksi</button>';
       }
-      const badgeCls = j.status_posting === 'POSTED' ? 'badge-green' : 'badge-amber';
+      const badgeCls = j.status_posting === 'POSTED' ? 'badge-green' : (j.status_posting === 'REJECTED' ? 'badge-red' : (j.status_posting === 'RETURNED' ? 'badge-blue' : 'badge-amber'));
+      const decisionNote = j.approval_note
+        ? '<div style="max-width:240px;white-space:normal;"><strong>' + esc(j.approval_action || 'KEPUTUSAN') + '</strong><br>' + esc(j.approval_note) +
+          '<br><small>' + esc(j.approval_actor || '-') + ' · ' + esc(j.approval_at || '-') + '</small></div>'
+        : '-';
       html += '<tr><td>' + esc(j.tgl_transaksi) + '</td><td><strong>' + esc(j.no_bukti) + '</strong></td><td>' + esc(j.kode_unit) +
         '</td><td>' + esc(j.jenis_jurnal) + '</td><td>' + esc(j.keterangan_umum) + '</td><td class="num">' + fmtRp(j.total_debit) +
-        '</td><td><span class="badge ' + badgeCls + '">' + esc(j.status_posting) + '</span></td><td style="white-space:nowrap;">' + (acts || '-') + '</td></tr>';
+        '</td><td><span class="badge ' + badgeCls + '">' + esc(j.status_posting) + '</span></td><td>' + decisionNote + '</td><td style="white-space:nowrap;">' + (acts || '-') + '</td></tr>';
     });
     document.getElementById('tblRecentJournals').innerHTML = html + '</tbody>';
   } catch (err) { showToast(err.message, 'error'); }
@@ -853,12 +862,62 @@ async function previewPrivateEvidence(fileId) {
 }
 
 async function handleApproveJournal(idJurnal) {
-  if (!confirm('Setujui dan posting jurnal ini secara resmi?')) return;
+  if (!confirm('Setujui dan posting jurnal ini secara resmi? Setelah diposting, koreksi dilakukan melalui jurnal pembalik.')) return;
   showLoader('Menyetujui jurnal...');
   try {
     await callServer('approvePendingJournal', STATE.token, idJurnal);
     showToast('Jurnal disetujui dan diposting.');
-    loadRecentJournals();
+    await loadRecentJournals();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { hideLoader(); }
+}
+
+function openJournalDecisionModal_(idJurnal, noBukti, action) {
+  const isReject = action === 'REJECT';
+  const title = isReject ? 'Tolak Pengajuan ' : 'Kembalikan untuk Perbaikan ';
+  const prompt = isReject
+    ? 'Jelaskan alasan penolakan. Status REJECTED bersifat final dan tidak masuk laporan keuangan.'
+    : 'Jelaskan perbaikan yang wajib dilakukan. Status RETURNED tidak diposting; pengaju harus membuat pengajuan pengganti setelah memperbaiki data.';
+  const submitFn = isReject ? 'submitRejectJournal_' : 'submitReturnJournal_';
+  const html = '<div class="alert-box alert-INFO" style="margin-bottom:10px;">' + prompt + '</div>' +
+    '<form onsubmit="' + submitFn + '(event, \'' + esc(idJurnal) + '\');">' +
+      '<div class="form-group"><label>No. Bukti</label><input value="' + esc(noBukti) + '" disabled></div>' +
+      '<div class="form-group"><label>Alasan / Catatan (wajib)</label><textarea id="journalDecisionReason" rows="3" required minlength="5" maxlength="1000" placeholder="Tuliskan alasan yang spesifik dan dapat ditindaklanjuti"></textarea></div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">' +
+        '<button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+        '<button type="submit" class="btn ' + (isReject ? 'btn-danger' : 'btn-primary') + '">' + (isReject ? 'Konfirmasi Tolak' : 'Kembalikan') + '</button>' +
+      '</div>' +
+    '</form>';
+  openModal(title + noBukti, html);
+}
+
+function handleRejectJournal(idJurnal, noBukti) {
+  openJournalDecisionModal_(idJurnal, noBukti, 'REJECT');
+}
+
+function handleReturnJournal(idJurnal, noBukti) {
+  openJournalDecisionModal_(idJurnal, noBukti, 'RETURN');
+}
+
+async function submitRejectJournal_(ev, idJurnal) {
+  ev.preventDefault();
+  await submitJournalDecision_(ev, idJurnal, 'rejectPendingJournal', 'Menolak pengajuan...');
+}
+
+async function submitReturnJournal_(ev, idJurnal) {
+  ev.preventDefault();
+  await submitJournalDecision_(ev, idJurnal, 'returnPendingJournal', 'Mengembalikan pengajuan...');
+}
+
+async function submitJournalDecision_(ev, idJurnal, serverFn, loadingText) {
+  const reason = document.getElementById('journalDecisionReason').value.trim();
+  if (reason.length < 5) return showToast('Alasan minimal 5 karakter.', 'warn');
+  closeModal();
+  showLoader(loadingText);
+  try {
+    const res = await callServer(serverFn, STATE.token, idJurnal, reason);
+    showToast('Keputusan tersimpan: ' + res.status_posting + '.');
+    await loadRecentJournals();
   } catch (err) { showToast(err.message, 'error'); }
   finally { hideLoader(); }
 }
