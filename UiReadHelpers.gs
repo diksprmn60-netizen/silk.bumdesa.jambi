@@ -130,7 +130,7 @@ function getPinjamanLkdList(token) {
 }
 
 function getBumdesUnitsForAdmin(token, idBumdes) {
-  const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR']);
+  const session = requireUserAdministration_(token);
   let targetDbId = session.db_file_id;
   if (['SUPER_ADMIN', 'BPKP_DEV'].includes(getEffectiveRoleForSession_(session))) {
     const reg = getBumdesRegistryById_(getMasterDb_(), String(idBumdes || ''));
