@@ -690,11 +690,22 @@ function updateRootFolderConfig(token, payload) {
       updateProps.MASTER_DB_ID = mIt.next().getId();
     }
 
-    const previousRootId = String(props.getProperty('ROOT_FOLDER_ID') || '');
+    const previousValues = {};
+    Object.keys(updateProps).forEach(function (key) {
+      previousValues[key] = props.getProperty(key);
+    });
     props.setProperties(updateProps);
-    appendAuthorizationAudit_(session, 'UPDATE_ROOT_FOLDER_CONFIG', newRoot.getId(),
-      { root_folder_id: previousRootId }, updateProps,
-      String(p.reason || 'Perubahan konfigurasi lokasi penyimpanan Drive'));
+    try {
+      appendAuthorizationAudit_(session, 'UPDATE_ROOT_FOLDER_CONFIG', newRoot.getId(),
+        previousValues, updateProps,
+        String(p.reason || 'Perubahan konfigurasi lokasi penyimpanan Drive'));
+    } catch (auditError) {
+      Object.keys(previousValues).forEach(function (key) {
+        if (previousValues[key] === null) props.deleteProperty(key);
+        else props.setProperty(key, previousValues[key]);
+      });
+      throw new Error('AUDIT_REQUIRED: Perubahan ROOT_FOLDER_ID dibatalkan karena audit gagal dicatat: ' + auditError.message);
+    }
     return {
       ok: true,
       root_folder_id: newRoot.getId(),
