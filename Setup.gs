@@ -1062,7 +1062,9 @@ function runWeeklyBackupAndQuotaCheck() {
 function enforcePrivateDriveFolder_(folder, labelOpt) {
   if (!folder) throw new Error('SECURITY_ERROR: Folder Drive tidak tersedia.');
   try {
-    folder.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+    if (folder.getSharingAccess() !== DriveApp.Access.PRIVATE) {
+      folder.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+    }
     if (folder.getSharingAccess() !== DriveApp.Access.PRIVATE) {
       throw new Error('Mode akses folder masih bukan PRIVATE.');
     }
