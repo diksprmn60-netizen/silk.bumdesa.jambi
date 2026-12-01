@@ -218,10 +218,10 @@ function isOwnerVerifiedForSetup_() {
 }
 
 /**
- * Jalankan fungsi ini 1 kali di Editor Apps Script sebelum deploy publik
- * untuk memasang Setup Passcode sementara bagi Wizard Setup Pra-Login.
+ * Helper internal untuk memasang Setup Passcode. Untuk deployment publik,
+ * atur SETUP_PASSCODE langsung melalui Project Settings -> Script Properties.
  */
-function setSetupPasscode(passcode) {
+function setSetupPasscode_(passcode) {
   const clean = String(passcode || '').trim();
   if (clean.length < 6) {
     throw new Error('Passcode setup minimal 6 karakter.');
@@ -234,32 +234,24 @@ function getPublicSystemStatus() {
   const props = PropertiesService.getScriptProperties();
   const initialized = isSystemInitialized_();
   const hasPasscode = !!String(props.getProperty('SETUP_PASSCODE') || '').trim();
-  const ownerInfo = isOwnerVerifiedForSetup_();
   return {
     ok: true,
     initialized: initialized,
-    requires_passcode: hasPasscode,
-    owner_verified: ownerInfo.isOwner,
-    setup_ready: !initialized && (hasPasscode || ownerInfo.isOwner)
+    requires_passcode: true,
+    setup_ready: !initialized && hasPasscode
   };
 }
 
 function assertSetupAuthorized_(setupPasscodeInput) {
   const props = PropertiesService.getScriptProperties();
   const storedPass = String(props.getProperty('SETUP_PASSCODE') || '').trim();
-  if (storedPass) {
-    if (!constantTimeEquals_(String(setupPasscodeInput || '').trim(), storedPass)) {
-      throw new Error('SETUP_PASSCODE_INVALID: Kode otorisasi setup tidak sesuai.');
-    }
-    return true;
+  if (!storedPass) {
+    throw new Error('SETUP_UNAUTHORIZED: SETUP_PASSCODE wajib dikonfigurasi di Project Settings -> Script Properties sebelum wizard setup digunakan.');
   }
-  const ownerInfo = isOwnerVerifiedForSetup_();
-  if (ownerInfo.isOwner) {
-    return true;
+  if (!constantTimeEquals_(String(setupPasscodeInput || '').trim(), storedPass)) {
+    throw new Error('SETUP_PASSCODE_INVALID: Kode otorisasi setup tidak sesuai.');
   }
-  throw new Error(
-    'SETUP_UNAUTHORIZED: Untuk keamanan deployment publik, set property SETUP_PASSCODE terlebih dahulu di Project Settings -> Script Properties Google Apps Script (atau jalankan setSetupPasscode() di Editor).'
-  );
+  return true;
 }
 
 function findCandidateFileInFolder_(folder, candidateNames) {
@@ -424,9 +416,8 @@ function upsertFolderTextFile_(folder, filename, content, mimeType) {
 
 /**
  * ============================================================================
- * FUNGSI UTAMA: runInitialSetup_(options)
- * Dapat dijalankan dari Setup Pra-Login maupun dari editor Google Apps Script
- * dengan menyertakan { rootFolderId, adminPassword, bpkpPassword }.
+ * FUNGSI INTERNAL: runInitialSetup_(options)
+ * Hanya dipanggil oleh submitSystemSetup() setelah verifikasi SETUP_PASSCODE.
  * ============================================================================
  */
 function runInitialSetup_(options) {
