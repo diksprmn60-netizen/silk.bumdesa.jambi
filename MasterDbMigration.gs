@@ -268,8 +268,8 @@ function applyMasterDbMigration(token, reasonOpt) {
     const coaExistingRows = readTableAsObjects_(master, 'tb_coa_standar');
     const coaExisting = {};
     coaExistingRows.forEach(function (r) { coaExisting[String(r.kode_akun || '').trim()] = r; });
-    const pending = readTableAsObjects_(master, 'tb_master_data_change_review').filter(function (r) {
-      return r.dataset === 'COA_STANDAR' && r.status === 'PENDING';
+    const existingRequests = readTableAsObjects_(master, 'tb_master_data_change_review').filter(function (r) {
+      return r.dataset === 'COA_STANDAR' && (r.status === 'PENDING' || r.status === 'REJECTED');
     });
     sourcePlan.coa_source.rows.forEach(function (r) {
       const old = coaExisting[r.kode_akun];
@@ -280,10 +280,10 @@ function applyMasterDbMigration(token, reasonOpt) {
         coaUnchanged++;
       } else {
         const proposedJson = JSON.stringify(r);
-        const duplicatePending = pending.some(function (p) {
+        const duplicateRequest = existingRequests.some(function (p) {
           return String(p.record_key) === r.kode_akun && String(p.proposed_json) === proposedJson;
         });
-        if (!duplicatePending) {
+        if (!duplicateRequest) {
           appendObjectRow_(master, 'tb_master_data_change_review', {
             id_request: generateId_('MDR'),
             dataset: 'COA_STANDAR',
