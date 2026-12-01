@@ -486,6 +486,11 @@ function runInitialSetup(options) {
         'user_id', 'username', 'nama_lengkap', 'role', 'kode_desa', 'id_bumdes',
         'kode_unit_akses', 'salt_hex', 'password_hash', 'wajib_ganti_password',
         'status_aktif', 'created_at', 'last_login'
+      ],
+      tb_authority_policy: [
+        'id_policy', 'policy_key', 'policy_name', 'allowed_roles_json',
+        'source_reference', 'source_article', 'effective_from', 'effective_to',
+        'version', 'status', 'changed_by', 'changed_at', 'reason'
       ]
     };
 
