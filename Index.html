@@ -228,6 +228,7 @@
             <button class="tab-btn" onclick="switchSubTab('sa', 'list', this)">Daftar BUMDesa Terdaftar</button>
             <button class="tab-btn" onclick="switchSubTab('sa', 'users', this)">Buat Akun Pengguna</button>
             <button class="tab-btn" onclick="switchSubTab('sa', 'system', this); loadSystemStorageConfig();">Konfigurasi Drive &amp; Trigger</button>
+            <button class="tab-btn hidden" id="saAuthTabButton" onclick="switchSubTab('sa', 'auth', this); loadAuthorizationSettings();">Konfigurasi Kewenangan</button>
           </div>
 
           <div id="sa-reg" class="card">
@@ -344,6 +345,41 @@
               </div>
             </form>
             <div id="saTriggerListBox" style="margin-top:12px;"></div>
+          </div>
+          <div id="sa-auth" class="card hidden">
+            <div class="card-title">Konfigurasi Kewenangan Sistem — Khusus BPKP_DEV</div>
+            <div class="alert-box alert-INFO">
+              Perubahan di sini mengatur role yang diizinkan pada kelompok endpoint dengan guard yang sama.
+              Referensi AD/ART, Perdes, keputusan Musdes, SOP, atau dokumen dasar wajib dicatat.
+              Setiap perubahan membuat versi baru dan dicatat dalam audit otorisasi Master DB.
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label>Kelompok Guard / Endpoint</label>
+                <select id="authPolicyGroup" onchange="loadSelectedAuthorizationPolicy()"></select>
+              </div>
+              <div class="form-group">
+                <label>Nama Kebijakan</label>
+                <input type="text" id="authPolicyName" placeholder="Contoh: Akses baca laporan keuangan">
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Role yang Diizinkan</label>
+              <div id="authPolicyRoles" class="grid-3"></div>
+            </div>
+            <div class="grid-2">
+              <div class="form-group"><label>Referensi Dokumen Dasar (Wajib)</label><input type="text" id="authPolicySource" placeholder="Nomor/tanggal AD-ART, Perdes, SK, SOP, BA Musdes"></div>
+              <div class="form-group"><label>Pasal / Klausul</label><input type="text" id="authPolicyArticle" placeholder="Pasal / Bab / Klausul"></div>
+            </div>
+            <div class="grid-3">
+              <div class="form-group"><label>Berlaku Mulai</label><input type="date" id="authPolicyFrom"></div>
+              <div class="form-group"><label>Berlaku Sampai</label><input type="date" id="authPolicyTo"></div>
+              <div class="form-group"><label>Status</label><select id="authPolicyStatus"><option value="ACTIVE">Aktif</option><option value="INACTIVE">Nonaktif / Kembali ke default kode</option></select></div>
+            </div>
+            <div class="form-group"><label>Alasan Perubahan</label><textarea id="authPolicyReason" rows="2" placeholder="Jelaskan alasan perubahan dan dasar penetapannya"></textarea></div>
+            <button type="button" class="btn btn-primary" onclick="saveAuthorizationSettings()">Simpan Versi Kebijakan</button>
+            <div class="card-title" style="margin-top:18px;">Riwayat Versi Konfigurasi Kewenangan</div>
+            <div class="table-wrap"><table id="tblAuthorizationPolicies"></table></div>
           </div>
         </section>
 
