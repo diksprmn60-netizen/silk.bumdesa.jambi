@@ -64,7 +64,10 @@ function getAuthorizationPolicyCatalog(token) {
     ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT'],
     ['DIREKTUR', 'PENGAWAS', 'BENDAHARA', 'PETUGAS_UNIT'],
     ['DIREKTUR', 'PENGAWAS', 'BENDAHARA'],
-    ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA']
+    ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA'],
+    ['DIREKTUR', 'BENDAHARA', 'PENGAWAS', 'BPKP_DEV'],
+    ['BPKP_DEV', 'SUPER_ADMIN', 'PENASIHAT', 'PENGAWAS', 'DIREKTUR', 'BENDAHARA', 'SEKRETARIS'],
+    ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR', 'PENGAWAS', 'PENASIHAT']
   ];
   return { ok: true, items: groups.map(function (roles) {
     return { base_roles: roles, policy_key: authorizationPolicyKey_(roles) };
