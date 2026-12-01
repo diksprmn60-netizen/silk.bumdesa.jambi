@@ -195,7 +195,8 @@ function getCoaMap_(ss) {
 }
 
 function assertUnitAccess_(session, kodeUnit) {
-  if (session.role === 'PETUGAS_UNIT' && session.kode_unit_akses !== 'ALL') {
+  const effectiveRole = getEffectiveRoleForSession_(session);
+  if (effectiveRole === 'PETUGAS_UNIT' && session.kode_unit_akses !== 'ALL') {
     const allowed = String(session.kode_unit_akses || '').split(',').map(function (s) { return s.trim().toUpperCase(); });
     if (!allowed.includes(String(kodeUnit || '').trim().toUpperCase())) {
       throw new Error('FORBIDDEN: Petugas hanya berwenang pada unit ' + session.kode_unit_akses + '.');
