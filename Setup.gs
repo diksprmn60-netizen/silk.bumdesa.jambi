@@ -630,7 +630,7 @@ function runInitialSetup(options) {
 }
 
 function getSystemStorageConfig(token) {
-  requireAuth_(token, ['SUPER_ADMIN', 'BPKP_DEV']);
+  requireBpkpDeveloper_(token);
   const props = PropertiesService.getScriptProperties();
   const rootId = String(props.getProperty('ROOT_FOLDER_ID') || '');
   let rootName = '';
@@ -662,7 +662,7 @@ function getSystemStorageConfig(token) {
 }
 
 function updateRootFolderConfig(token, payload) {
-  requireAuth_(token, ['SUPER_ADMIN', 'BPKP_DEV']);
+  const session = requireBpkpDeveloper_(token);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -691,6 +691,9 @@ function updateRootFolderConfig(token, payload) {
     }
 
     props.setProperties(updateProps);
+    appendAuthorizationAudit_(session, 'UPDATE_ROOT_FOLDER_CONFIG', newRoot.getId(),
+      { root_folder_id: props.getProperty('ROOT_FOLDER_ID') }, updateProps,
+      String(p.reason || 'Perubahan konfigurasi lokasi penyimpanan Drive'));
     return {
       ok: true,
       root_folder_id: newRoot.getId(),
@@ -703,7 +706,7 @@ function updateRootFolderConfig(token, payload) {
 }
 
 function installMaintenanceTriggersAdmin(token) {
-  requireAuth_(token, ['SUPER_ADMIN', 'BPKP_DEV']);
+  requireBpkpDeveloper_(token);
   const msg = installMaintenanceTriggers();
   return { ok: true, message: msg };
 }
@@ -711,11 +714,11 @@ function installMaintenanceTriggersAdmin(token) {
 /**
  * ============================================================================
  * PROVISIONING MULTI-TENANT: Membuat Database BUMDesa Baru (23 Tab Otomatis)
- * Hanya boleh dipanggil oleh SUPER_ADMIN melalui wrapper terautentikasi.
+ * Hanya boleh dipanggil oleh BPKP_DEV melalui wrapper terautentikasi.
  * ============================================================================
  */
 function registerNewBumdes(token, payload) {
-  const session = requireAuth_(token, ['SUPER_ADMIN']);
+  const session = requireBpkpDeveloper_(token);
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
 
