@@ -601,7 +601,9 @@ async function loadBpkpUnitScopeOptions_(idBumdes, effectiveRole) {
   const res = await callServer('getBumdesUnitsForAdmin', STATE.token, idBumdes);
   const units = res.units || [];
   const current = String((STATE.profile && STATE.profile.kode_unit_akses) || 'ALL');
-  const selected = current === 'ALL' ? units.map(function (u) { return String(u.kode_unit); }) : current.split(',').map(function (s) { return s.trim(); });
+  const requested = current === 'ALL' ? units.map(function (u) { return String(u.kode_unit); }) : current.split(',').map(function (s) { return s.trim(); });
+  const validRequested = requested.filter(function (code) { return units.some(function (u) { return String(u.kode_unit) === code; }); });
+  const selected = validRequested.length ? validRequested : units.map(function (u) { return String(u.kode_unit); });
   select.innerHTML = units.map(function (u) {
     const code = String(u.kode_unit);
     return '<option value="' + esc(code) + '"' + (selected.includes(code) ? ' selected' : '') + '>' +
