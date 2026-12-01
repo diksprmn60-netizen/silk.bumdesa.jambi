@@ -495,23 +495,40 @@ function runInitialSetup(options) {
       tb_authorization_audit: [
         'id_audit', 'timestamp_wib', 'actor_user_id', 'actor_username', 'actor_role',
         'action', 'target_id', 'before_json', 'after_json', 'reason'
+      ],
+      tb_schema_migrations: [
+        'id_migration', 'migration_version', 'migration_key', 'applied_at',
+        'applied_by', 'status', 'summary_json'
+      ],
+      tb_master_data_change_review: [
+        'id_request', 'dataset', 'record_key', 'change_type', 'before_json',
+        'proposed_json', 'source_file', 'status', 'requested_at', 'requested_by',
+        'reviewed_at', 'reviewed_by', 'review_note'
       ]
     };
 
     initSheetsBySchema_(masterSs, masterSchema);
 
-    // 4. Impor otomatis CSV Wilayah Jambi & COA Standar dari Root Drive
-    const wilayahCount = importCsvFromFolderToSheet_(
-      rootFolder, APP_CONFIG.WILAYAH_CSV_CANDIDATES,
-      masterSs.getSheetByName('tb_wilayah_jambi'), [1, 2, 4, 6]
-    );
-    const coaCount = importCsvFromFolderToSheet_(
-      rootFolder, APP_CONFIG.COA_CSV_CANDIDATES,
-      masterSs.getSheetByName('tb_coa_standar'), [1]
-    );
+    // 4. Jangan impor ulang CSV pada Master DB yang sudah memiliki pengguna.
+    // Relink/setup ulang tidak boleh menimpa data referensi yang sudah berjalan.
+    const userSheet = masterSs.getSheetByName('tb_users');
+    const isExistingMasterWithUsers = !!(userSheet && userSheet.getLastRow() > 1);
+    let wilayahCount = 0;
+    let coaCount = 0;
+    if (!isExistingMasterWithUsers) {
+      wilayahCount = importCsvFromFolderToSheet_(
+        rootFolder, APP_CONFIG.WILAYAH_CSV_CANDIDATES,
+        masterSs.getSheetByName('tb_wilayah_jambi'), [1, 2, 4, 6]
+      );
+      coaCount = importCsvFromFolderToSheet_(
+        rootFolder, APP_CONFIG.COA_CSV_CANDIDATES,
+        masterSs.getSheetByName('tb_coa_standar'), [1]
+      );
+    } else {
+      Logger.log('MASTER_DB_RELINK: Impor CSV dilewati. Gunakan previewMasterDbMigration/applyMasterDbMigration untuk sinkronisasi terkontrol.');
+    }
 
     // 5. Buat akun SUPER_ADMIN & BPKP_DEV awal jika tb_users masih kosong (tanpa password hardcoded)
-    const userSheet = masterSs.getSheetByName('tb_users');
     let adminSeeded = false;
     let generatedNote = '';
     if (userSheet.getLastRow() <= 1) {
@@ -1024,12 +1041,29 @@ function initSheetsBySchema_(ss, schemaObj) {
       sh = ss.insertSheet(tabName);
     }
     const headers = schemaObj[tabName];
-    if (sh.getLastRow() === 0) {
+    if (sh.getLastRow() === 0 || sh.getLastColumn() === 0) {
       sh.getRange(1, 1, 1, headers.length).setValues([headers]);
       sh.getRange(1, 1, 1, headers.length)
         .setFontWeight('bold')
         .setBackground('#1B365D')
         .setFontColor('#FFFFFF');
+      sh.setFrozenRows(1);
+    } else {
+      const existingHeaders = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0]
+        .map(function (h) { return String(h || '').trim(); });
+      const nonEmptyHeaders = existingHeaders.filter(Boolean);
+      if (new Set(nonEmptyHeaders).size !== nonEmptyHeaders.length) {
+        throw new Error('SCHEMA_DUPLICATE_HEADER: Header duplikat ditemukan pada sheet ' + tabName + '.');
+      }
+      const missingHeaders = headers.filter(function (h) { return existingHeaders.indexOf(h) === -1; });
+      if (missingHeaders.length) {
+        const startCol = sh.getLastColumn() + 1;
+        sh.getRange(1, startCol, 1, missingHeaders.length).setValues([missingHeaders]);
+        sh.getRange(1, startCol, 1, missingHeaders.length)
+          .setFontWeight('bold')
+          .setBackground('#1B365D')
+          .setFontColor('#FFFFFF');
+      }
       sh.setFrozenRows(1);
     }
   });
