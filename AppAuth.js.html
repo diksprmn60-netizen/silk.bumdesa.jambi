@@ -259,6 +259,7 @@ async function bootAuthenticatedApp() {
     if (data.mode === 'SUPER_ADMIN' || data.mode === 'BPKP_DEV' || effRole === 'SUPER_ADMIN') {
       toggleEl('viewSuperAdmin', true);
       toggleEl('viewTenant', false);
+      toggleEl('saAuthTabButton', isBpkpDev);
       buildSidebarSuperAdmin();
       await initSuperAdminData(data.all_bumdes_registry || data.registry || []);
     } else {
@@ -320,7 +321,10 @@ function buildSidebarSuperAdmin() {
       '<div class="sub-nav-item" id="saSub-users" onclick="launchSuperAdminTab(\'users\', this)">👤 Buat Akun Pengguna</div>' +
       '<div class="sub-nav-item" id="saSub-system" onclick="launchSuperAdminTab(\'system\', this)">⚙️ Drive &amp; Trigger</div>' +
     '</div>';
-  document.getElementById('topPageTitle').textContent = 'Portal Pembina Provinsi Jambi (Super Admin)';
+  document.getElementById('topPageTitle').textContent =
+    (STATE.profile && STATE.profile.role === 'BPKP_DEV')
+      ? 'Portal Pengembang SILK — BPKP_DEV'
+      : 'Portal Super Admin — Administrasi Pengguna';
 }
 
 function getEffectiveRole_() {
