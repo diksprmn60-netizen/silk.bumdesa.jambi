@@ -956,10 +956,10 @@ function setUserAccountStatus(token, userId, newStatus) {
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]).trim() === cleanUserId) {
         assertCanManageTargetUser_(session, data[i]);
+        userSheet.getRange(i + 1, 11).setValue(statusUpper);
         appendAuthorizationAudit_(session, 'SET_USER_STATUS', cleanUserId,
           { status_aktif: data[i][10] }, { status_aktif: statusUpper },
           'Perubahan status akun');
-        userSheet.getRange(i + 1, 11).setValue(statusUpper);
         const logTargetSs = targetTenantDbForAudit_(session, String(data[i][5] || ''));
         if (logTargetSs) {
           appendAuditTrail_(logTargetSs, session, 'SET_USER_STATUS', cleanUserId,
@@ -992,10 +992,10 @@ function resetUserPasswordByAdmin(token, userId, tempPassword) {
         assertCanManageTargetUser_(session, data[i]);
         const newSalt = generateRandomHex_(16);
         const newHash = hashPassword_(String(tempPassword), newSalt);
+        userSheet.getRange(i + 1, 8, 1, 3).setValues([[newSalt, newHash, 'TRUE']]);
         appendAuthorizationAudit_(session, 'RESET_USER_PASSWORD', cleanUserId,
           { wajib_ganti_password: data[i][9] }, { wajib_ganti_password: 'TRUE' },
           'Reset password administratif; nilai password tidak dicatat.');
-        userSheet.getRange(i + 1, 8, 1, 3).setValues([[newSalt, newHash, 'TRUE']]);
         const logTargetSs = targetTenantDbForAudit_(session, String(data[i][5] || ''));
         if (logTargetSs) {
           appendAuditTrail_(logTargetSs, session, 'RESET_USER_PASSWORD', cleanUserId,
