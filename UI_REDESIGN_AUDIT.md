@@ -75,3 +75,27 @@ No merge to `main` until browser QA and GAS end-to-end checks are complete and t
 - Validate all eight core transaction forms at desktop, tablet and mobile widths, including conditional prepaid fields, evidence upload controls, and dynamic journal lines.
 - Exercise the eight transaction flows against a dedicated test tenant, verify duplicate-submit protection/offline queue behavior, and reconcile resulting journals and audit trails.
 - Confirm dashboard chart and recent-transaction rendering with empty, zero-value, and high-volume datasets.
+
+
+## Perbaikan Alur Persetujuan Jurnal dan Simulasi Role BPKP Dev
+
+Tanggal: 2026-12-01
+
+### Perubahan
+- Riwayat jurnal untuk role efektif DIREKTUR menampilkan aksi **Setujui**, **Tolak**, dan **Kembalikan** hanya pada status \`PENDING_APPROVAL\`.
+- Penolakan dan pengembalian mewajibkan alasan minimal 5 karakter; alasan, aktor, role simulasi, status sebelum/sesudah, dan waktu WIB dicatat pada sheet append-only \`tb_jurnal_approval_log\`, serta event dicatat di \`tb_audit_trail\`.
+- Backend mengunci proses keputusan, membaca ulang status jurnal, dan hanya menerima keputusan jika status masih \`PENDING_APPROVAL\`. Jurnal yang sudah \`POSTED\` tidak dapat ditolak atau dikembalikan melalui endpoint ini.
+- Status \`REJECTED\` dan \`RETURNED\` tidak diposting. Jurnal yang dikembalikan harus diperbaiki dan diajukan kembali sebagai transaksi pengganti; antarmuka edit-in-place/resubmit untuk jurnal lama belum disediakan.
+- Role BPKP Dev diselaraskan antara frontend dan backend melalui role efektif. Mode \`ALL\` pada tenant dipetakan ke DIREKTUR, bukan wildcard yang melewati seluruh pemeriksaan role backend.
+- Simulasi \`PETUGAS_UNIT\` BPKP Dev dapat memilih satu atau lebih unit akses aktif; validasi unit dilakukan server-side.
+- Pemeriksaan role efektif diterapkan pada otorisasi endpoint, pembatasan riwayat jurnal/dashboard, manajemen akun, bukti dukung, impor, dan status posting jurnal.
+
+### Pengujian yang dilakukan
+- Pemeriksaan sintaks JavaScript pada file \`.gs\` dan modul \`.js.html\` yang diubah.
+- Pemeriksaan statis bahwa endpoint keputusan, tombol frontend, validasi alasan, validasi status pending, log keputusan, serta role efektif terhubung.
+- TestSuite ditambah smoke test pemetaan role BPKP Dev dan struktur sheet log keputusan.
+
+### Batasan verifikasi
+- Smoke test Google Apps Script belum dijalankan pada runtime GAS.
+- Belum dilakukan pengujian integrasi terhadap spreadsheet tenant riil, browser visual QA, atau deployment Web App.
+- Perubahan berada di branch pengembangan; belum digabung ke \`main\` dan belum di-deploy.
