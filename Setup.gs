@@ -1073,7 +1073,8 @@ function initSheetsBySchema_(ss, schemaObj) {
   });
   // Hapus sheet bawaan kosong ("Sheet1") jika masih ada
   const def = ss.getSheetByName('Sheet1');
-  if (def && ss.getSheets().length > 1) {
+  // Jangan pernah menghapus Sheet1 yang berisi data buatan pengguna.
+  if (def && ss.getSheets().length > 1 && def.getLastRow() === 0 && def.getLastColumn() === 0) {
     ss.deleteSheet(def);
   }
 }
