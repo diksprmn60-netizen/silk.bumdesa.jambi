@@ -690,6 +690,13 @@ function getPrivateEvidenceBase64(token, fileId) {
   if (!SECURITY_CONFIG.ALLOWED_MIME_TYPES.includes(blob.getContentType())) {
     throw new Error('FORBIDDEN: Tipe file bukan bukti dukung yang diizinkan.');
   }
+  try {
+    if (!session.db_file_id) throw new Error('Sesi tidak terikat pada database tenant.');
+    appendAuditTrail_(SpreadsheetApp.openById(session.db_file_id), session, 'READ_PRIVATE_EVIDENCE',
+      file.getId(), 'Akses baca bukti dukung: ' + file.getName() + ' (' + blob.getContentType() + ').');
+  } catch (auditError) {
+    throw new Error('AUDIT_REQUIRED: Akses file ditolak karena audit pembacaan gagal dicatat: ' + auditError.message);
+  }
   const mime = blob.getContentType();
   const b64 = Utilities.base64Encode(blob.getBytes());
   return {
@@ -986,20 +993,14 @@ function updateUserAccountScope(token, payload) {
       if (String(data[i][0]).trim() === userId) {
         assertCanManageTargetUser_(session, data[i]);
         const existingTargetRole = String(data[i][3] || '').toUpperCase();
-        let targetRegistry = null;
-        if (existingTargetRole === 'SUPER_ADMIN' &&
-            String(data[i][5] || '') === 'ALL' && String(data[i][4] || '') === 'ALL') {
-          if (String(session.role || '').toUpperCase() !== 'BPKP_DEV') {
-            throw new Error('FORBIDDEN: Hanya BPKP_DEV yang dapat mengelola akun SUPER_ADMIN.');
-          }
-        } else {
-          targetRegistry = assertTenantAssignmentMatches_(
-            getBumdesRegistryById_(masterSs, String(data[i][5] || '')),
-            String(data[i][5] || ''), String(data[i][4] || '')
-          );
+        if (existingTargetRole === 'SUPER_ADMIN') {
+          throw new Error('FORBIDDEN: Akun SUPER_ADMIN tidak dapat diubah melalui formulir cakupan tenant; BPKP_DEV dapat melakukan reset sandi atau perubahan status melalui fungsi khusus.');
         }
+        const targetRegistry = assertTenantAssignmentMatches_(
+          getBumdesRegistryById_(masterSs, String(data[i][5] || '')),
+          String(data[i][5] || ''), String(data[i][4] || '')
+        );
         if (role === 'PETUGAS_UNIT') {
-          if (!targetRegistry) throw new Error('FORBIDDEN: PETUGAS_UNIT wajib terikat pada BUMDesa yang terdaftar.');
           cleanUnit = assertUnitAccessExistsInTenant_(
             SpreadsheetApp.openById(targetRegistry.db_file_id), cleanUnit
           );
