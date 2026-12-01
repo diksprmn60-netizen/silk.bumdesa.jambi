@@ -585,7 +585,7 @@ function getBukuPembantu(token, jenisBp, filterOpt) {
     return { ok: true, items: readTableAsObjects_(ss, 'tb_jadwal_deferral').filter(inUnitScope) };
   }
   if (j === 'AUDIT_TRAIL') {
-    requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR', 'PENGAWAS', 'PENASIHAT']);
+    requireAuth_(token, ['BPKP_DEV', 'DIREKTUR', 'PENGAWAS', 'PENASIHAT']);
     const f = filterOpt || {};
     const tglMulai = String(f.tgl_mulai || '').trim();
     const tglAkhir = String(f.tgl_akhir || '').trim();
@@ -618,7 +618,7 @@ function getBukuPembantu(token, jenisBp, filterOpt) {
  * Generator Data Poster 1-Halaman Papan Pengumuman Fisik (Kepmendesa PDT 578/2026 Bab III.C.1)
  */
 function getRingkasanPublikasiPapan(token) {
-  const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'PENASIHAT', 'PENGAWAS', 'DIREKTUR', 'BENDAHARA', 'SEKRETARIS']);
+  const session = requireAuth_(token, ['BPKP_DEV', 'PENASIHAT', 'PENGAWAS', 'DIREKTUR', 'BENDAHARA', 'SEKRETARIS']);
   const ss = getTenantDb_(session);
   const prof = getFullBumdesProfile(token);
   const lap = getLaporanKeuanganLengkap(token, {});
@@ -888,7 +888,7 @@ function runTutupBukuTahunan(token, payload) {
 }
 
 function getSubledgerGlReconciliationSummary(token) {
-  const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'PENASIHAT', 'PENGAWAS', 'DIREKTUR', 'BENDAHARA', 'SEKRETARIS']);
+  const session = requireAuth_(token, ['BPKP_DEV', 'PENASIHAT', 'PENGAWAS', 'DIREKTUR', 'BENDAHARA', 'SEKRETARIS']);
   const ss = getTenantDb_(session);
   return getSubledgerGlReconciliationInternal_(ss);
 }
