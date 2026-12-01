@@ -99,6 +99,26 @@ function runPreBetaSmokeTests() {
       assertEqualSmoke_(getEffectiveRoleForSession_({ role: 'BPKP_DEV', effective_role: 'PENGAWAS' }), 'PENGAWAS', 'BPKP_DEV simulasi Pengawas harus mempertahankan role Pengawas.');
     });
 
+    runCase_('02c_Kunci_Kebijakan_Otorisasi_dan_Cakupan_Unit', function () {
+      assertEqualSmoke_(
+        authorizationPolicyKey_(['BPKP_DEV', 'DIREKTUR', 'SUPER_ADMIN']),
+        'ROLESET:DIREKTUR|SUPER_ADMIN',
+        'Policy key harus stabil dan tidak menjadikan BPKP_DEV role tenant.'
+      );
+      assertEqualSmoke_(
+        resolveReportUnitScope_({ role: 'PETUGAS_UNIT', kode_unit_akses: 'DAG' }, 'ALL', tmpSs),
+        'DAG',
+        'Petugas dengan satu unit hanya boleh melihat laporan unit tersebut.'
+      );
+      let deniedConsolidation = false;
+      try {
+        resolveReportUnitScope_({ role: 'PETUGAS_UNIT', kode_unit_akses: 'DAG,LKD' }, 'ALL', tmpSs);
+      } catch (e) {
+        deniedConsolidation = String(e.message).indexOf('konsolidasi') >= 0;
+      }
+      assertSmoke_(deniedConsolidation, 'Petugas multi-unit tidak boleh meminta laporan konsolidasi tanpa memilih unit.');
+    });
+
     runCase_('02c_Skema_Log_Keputusan_Jurnal', function () {
       const logSheet = ensureJournalApprovalLogSheet_(tmpSs);
       const logHeaders = logSheet.getRange(1, 1, 1, logSheet.getLastColumn()).getValues()[0];
