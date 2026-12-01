@@ -462,6 +462,35 @@ function appendAuthorizationAudit_(session, action, targetId, beforeValue, after
 /**
  * Manajemen Akun Pengguna Baru (Hanya SUPER_ADMIN atau DIREKTUR untuk desanya sendiri)
  */
+function assertTenantAssignmentMatches_(registry, expectedId, expectedKode) {
+  if (!registry || String(registry.status_aktif || '').toUpperCase() !== 'AKTIF') {
+    throw new Error('FORBIDDEN: BUMDesa tujuan tidak ditemukan atau tidak aktif di registry.');
+  }
+  if (String(registry.id_bumdes || '') !== String(expectedId || '') ||
+      String(registry.kode_desa || '') !== String(expectedKode || '')) {
+    throw new Error('FORBIDDEN: Pasangan id_bumdes dan kode_desa tidak cocok dengan registry resmi.');
+  }
+  if (!registry.db_file_id || !registry.evidence_folder_id) {
+    throw new Error('DATA_INTEGRITY: Metadata database atau folder bukti tenant belum lengkap.');
+  }
+  return registry;
+}
+
+function assertUnitAccessExistsInTenant_(tenantSs, rawUnitAccess) {
+  const normalized = normalizeUnitAccessList_(rawUnitAccess);
+  if (!normalized) throw new Error('Untuk PETUGAS_UNIT, pilih minimal satu unit atau ALL.');
+  if (normalized === 'ALL') return 'ALL';
+  const activeCodes = readTableAsObjects_(tenantSs, 'tb_unit_usaha')
+    .filter(function (u) { return String(u.status_aktif || '').toUpperCase() === 'AKTIF'; })
+    .map(function (u) { return String(u.kode_unit || '').trim().toUpperCase(); });
+  const requested = normalized.split(',').map(function (x) { return x.trim().toUpperCase(); });
+  const invalid = requested.filter(function (code) { return activeCodes.indexOf(code) === -1; });
+  if (invalid.length) {
+    throw new Error('FORBIDDEN: Kode unit tidak terdaftar atau nonaktif pada BUMDesa tujuan: ' + invalid.join(', '));
+  }
+  return normalized;
+}
+
 function createUserAccount(token, payload) {
   const session = requireUserAdministration_(token);
   const lock = LockService.getScriptLock();
@@ -487,11 +516,23 @@ function createUserAccount(token, payload) {
     }
     validatePasswordStrength_(password);
 
-    const isGlobalAdmin = String(session.role || '').toUpperCase() === 'BPKP_DEV' || getEffectiveRoleForSession_(session) === 'SUPER_ADMIN';
-    const targetIdBumdes = isGlobalAdmin ? String(payload.id_bumdes || '') : session.id_bumdes;
-    const targetKodeDesa = isGlobalAdmin ? String(payload.kode_desa || '') : session.kode_desa;
-
+    const isDeveloper = String(session.role || '').toUpperCase() === 'BPKP_DEV';
+    const isGlobalAdmin = isDeveloper || getEffectiveRoleForSession_(session) === 'SUPER_ADMIN';
     const masterSs = getMasterDb_();
+    let targetIdBumdes = '';
+    let targetKodeDesa = '';
+    let targetRegistry = null;
+    if (role === 'SUPER_ADMIN') {
+      if (!isDeveloper) throw new Error('FORBIDDEN: Hanya BPKP_DEV yang dapat membuat akun SUPER_ADMIN.');
+      targetIdBumdes = 'ALL';
+      targetKodeDesa = 'ALL';
+    } else {
+      targetIdBumdes = isGlobalAdmin ? String(payload.id_bumdes || '').trim() : String(session.id_bumdes || '');
+      targetKodeDesa = isGlobalAdmin ? String(payload.kode_desa || '').trim() : String(session.kode_desa || '');
+      targetRegistry = assertTenantAssignmentMatches_(
+        getBumdesRegistryById_(masterSs, targetIdBumdes), targetIdBumdes, targetKodeDesa
+      );
+    }
     const userSheet = masterSs.getSheetByName('tb_users');
     const rows = userSheet.getDataRange().getValues();
     for (let i = 1; i < rows.length; i++) {
@@ -503,11 +544,14 @@ function createUserAccount(token, payload) {
     if (!namaLengkap) {
       throw new Error('Nama lengkap pengguna wajib diisi.');
     }
-    const cleanUnitAccess = role === 'PETUGAS_UNIT'
+    let cleanUnitAccess = role === 'PETUGAS_UNIT'
       ? normalizeUnitAccessList_(payload.kode_unit_akses)
       : 'ALL';
-    if (role === 'PETUGAS_UNIT' && !cleanUnitAccess) {
-      throw new Error('Untuk peran PETUGAS_UNIT, pilih minimal satu kode unit usaha atau ALL.');
+    if (role === 'PETUGAS_UNIT') {
+      if (!targetRegistry) throw new Error('FORBIDDEN: PETUGAS_UNIT wajib terikat pada BUMDesa yang terdaftar.');
+      cleanUnitAccess = assertUnitAccessExistsInTenant_(
+        SpreadsheetApp.openById(targetRegistry.db_file_id), cleanUnitAccess
+      );
     }
 
     const userId = generateId_('USR');
@@ -606,6 +650,17 @@ function uploadPrivateEvidence(token, base64Data, originalName, mimeType, noBukt
   const createdFile = monthFolder.createFile(blob);
   // Pastikan izin file tetap Private (tanpa public link)
   createdFile.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+  try {
+    if (session.db_file_id) {
+      appendAuditTrail_(SpreadsheetApp.openById(session.db_file_id), session, 'UPLOAD_PRIVATE_EVIDENCE',
+        createdFile.getId(), 'Unggah bukti dukung: ' + finalName + ' (' + mimeType + ', ' + bytes.length + ' byte).');
+    } else {
+      throw new Error('DATA_INTEGRITY: Sesi upload tidak terikat pada database tenant.');
+    }
+  } catch (auditError) {
+    try { createdFile.setTrashed(true); } catch (cleanupError) {}
+    throw new Error('AUDIT_REQUIRED: File dibatalkan karena audit upload gagal dicatat: ' + auditError.message);
+  }
 
   return {
     ok: true,
@@ -620,15 +675,21 @@ function getPrivateEvidenceBase64(token, fileId) {
     throw new Error('ID file tidak valid.');
   }
 
-  const file = DriveApp.getFileById(String(fileId));
-  // Verifikasi isolasi tenant: file wajib berada di dalam subfolder bukti dukung milik desa user
-  if (getEffectiveRoleForSession_(session) !== 'SUPER_ADMIN') {
-    if (!isFileInsideFolderTree_(file, session.evidence_folder_id, SECURITY_CONFIG.EVIDENCE_FOLDER_MAX_DEPTH)) {
-      throw new Error('FORBIDDEN: Anda tidak memiliki izin melihat bukti dukung desa lain.');
-    }
+  const evidenceFolderId = String(session.evidence_folder_id || '').trim();
+  if (!evidenceFolderId) {
+    throw new Error('FORBIDDEN: Sesi tidak terikat pada folder bukti dukung tenant.');
   }
-
+  const file = DriveApp.getFileById(String(fileId));
+  // Tidak ada bypass SUPER_ADMIN: semua pembaca wajib membuktikan file berada
+  // di bawah folder bukti tenant yang terikat pada sesi aktif.
+  if (file.isTrashed() ||
+      !isFileInsideFolderTree_(file, evidenceFolderId, SECURITY_CONFIG.EVIDENCE_FOLDER_MAX_DEPTH)) {
+    throw new Error('FORBIDDEN: File tidak berada dalam folder bukti dukung tenant yang sedang aktif.');
+  }
   const blob = file.getBlob();
+  if (!SECURITY_CONFIG.ALLOWED_MIME_TYPES.includes(blob.getContentType())) {
+    throw new Error('FORBIDDEN: Tipe file bukan bukti dukung yang diizinkan.');
+  }
   const mime = blob.getContentType();
   const b64 = Utilities.base64Encode(blob.getBytes());
   return {
@@ -903,15 +964,15 @@ function updateUserAccountScope(token, payload) {
     if (!namaLengkap) throw new Error('Nama lengkap wajib diisi.');
     if (!SECURITY_CONFIG.VALID_ROLES.includes(role)) throw new Error('Peran pengguna tidak valid.');
     if (role === 'BPKP_DEV') throw new Error('FORBIDDEN: Role BPKP_DEV tidak dapat ditetapkan melalui administrasi akun.');
-    if (role === 'SUPER_ADMIN' && String(session.role).toUpperCase() !== 'BPKP_DEV') {
-      throw new Error('FORBIDDEN: Hanya BPKP_DEV yang dapat menetapkan role SUPER_ADMIN.');
+    if (role === 'SUPER_ADMIN') {
+      throw new Error('FORBIDDEN: Role SUPER_ADMIN hanya dapat ditetapkan saat pembuatan akun oleh BPKP_DEV; tidak dapat diberikan melalui perubahan akun.');
     }
     if (String(session.role || '').toUpperCase() !== 'BPKP_DEV' &&
         getEffectiveRoleForSession_(session) === 'DIREKTUR' && role === 'SUPER_ADMIN') {
       throw new Error('FORBIDDEN: Direktur tidak dapat menetapkan peran SUPER_ADMIN.');
     }
 
-    const cleanUnit = role === 'PETUGAS_UNIT'
+    let cleanUnit = role === 'PETUGAS_UNIT'
       ? normalizeUnitAccessList_(payload.kode_unit_akses)
       : 'ALL';
     if (role === 'PETUGAS_UNIT' && !cleanUnit) {
@@ -924,6 +985,15 @@ function updateUserAccountScope(token, payload) {
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]).trim() === userId) {
         assertCanManageTargetUser_(session, data[i]);
+        const targetRegistry = assertTenantAssignmentMatches_(
+          getBumdesRegistryById_(masterSs, String(data[i][5] || '')),
+          String(data[i][5] || ''), String(data[i][4] || '')
+        );
+        if (role === 'PETUGAS_UNIT') {
+          cleanUnit = assertUnitAccessExistsInTenant_(
+            SpreadsheetApp.openById(targetRegistry.db_file_id), cleanUnit
+          );
+        }
         const oldSummary = 'nama=' + data[i][2] + ', role=' + data[i][3] + ', unit=' + data[i][6];
         const beforeAuth = { nama_lengkap: data[i][2], role: data[i][3], kode_unit_akses: data[i][6] };
         const afterAuth = { nama_lengkap: namaLengkap, role: role, kode_unit_akses: cleanUnit };
