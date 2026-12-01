@@ -481,7 +481,7 @@ function decidePendingJournal_(token, idJurnal, decision, reason) {
   const note = String(reason || '').trim();
   if (action !== 'APPROVE' && note.length < 5) throw new Error('Alasan penolakan atau pengembalian wajib diisi (minimal 5 karakter).');
   if (note.length > 1000) throw new Error('Alasan maksimal 1.000 karakter.');
-  if (session.role === 'BPKP_DEV' && !['DIREKTUR', 'ALL'].includes(String(session.effective_role || '').toUpperCase())) {
+  if (getEffectiveRoleForSession_(session) !== 'DIREKTUR') {
     throw new Error('FORBIDDEN: Ganti konteks simulasi BPKP Dev ke DIREKTUR untuk memutus pengajuan.');
   }
 
