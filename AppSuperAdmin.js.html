@@ -213,9 +213,10 @@ async function saveAuthorizationSettings() {
 }
 
 async function initSuperAdminData(registry) {
-  renderRegistryTable(registry);
+  const isBpkpDev = !!(STATE.profile && STATE.profile.role === 'BPKP_DEV');
+  if (isBpkpDev) renderRegistryTable(registry);
   populateSaUserBumdes(registry);
-  if (!STATE.wilayahTree) {
+  if (isBpkpDev && !STATE.wilayahTree) {
     const w = await callServer('getWilayahJambiCached', STATE.token);
     STATE.wilayahTree = w.tree || {};
     const kabSel = document.getElementById('regKab');
