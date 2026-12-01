@@ -690,9 +690,10 @@ function updateRootFolderConfig(token, payload) {
       updateProps.MASTER_DB_ID = mIt.next().getId();
     }
 
+    const previousRootId = String(props.getProperty('ROOT_FOLDER_ID') || '');
     props.setProperties(updateProps);
     appendAuthorizationAudit_(session, 'UPDATE_ROOT_FOLDER_CONFIG', newRoot.getId(),
-      { root_folder_id: props.getProperty('ROOT_FOLDER_ID') }, updateProps,
+      { root_folder_id: previousRootId }, updateProps,
       String(p.reason || 'Perubahan konfigurasi lokasi penyimpanan Drive'));
     return {
       ok: true,
