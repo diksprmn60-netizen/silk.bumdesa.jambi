@@ -558,14 +558,20 @@ function createUserAccount(token, payload) {
     const salt = generateRandomHex_(16);
     const hash = hashPassword_(password, salt);
 
+    const createdUserRow = userSheet.getLastRow() + 1;
     userSheet.appendRow(sanitizeRowForSheet_([
       userId, username, namaLengkap, role, targetKodeDesa, targetIdBumdes,
       cleanUnitAccess, salt, hash, 'TRUE', 'AKTIF', nowWibIso_(), ''
     ]));
-    appendAuthorizationAudit_(session, 'CREATE_USER', userId, null, {
+    try {
+      appendAuthorizationAudit_(session, 'CREATE_USER', userId, null, {
       username: username, role: role, kode_desa: targetKodeDesa,
       id_bumdes: targetIdBumdes, kode_unit_akses: cleanUnitAccess, status_aktif: 'AKTIF'
-    }, String(payload.reason || 'Pembuatan akun'));
+      }, String(payload.reason || 'Pembuatan akun'));
+    } catch (auditError) {
+      try { userSheet.deleteRow(createdUserRow); } catch (rollbackError) {}
+      throw new Error('AUDIT_REQUIRED: Akun tidak dibuat karena audit otorisasi gagal dicatat: ' + auditError.message);
+    }
 
     if (session.db_file_id) {
       appendAuditTrail_(SpreadsheetApp.openById(session.db_file_id), session,
@@ -974,11 +980,6 @@ function updateUserAccountScope(token, payload) {
     if (role === 'SUPER_ADMIN') {
       throw new Error('FORBIDDEN: Role SUPER_ADMIN hanya dapat ditetapkan saat pembuatan akun oleh BPKP_DEV; tidak dapat diberikan melalui perubahan akun.');
     }
-    if (String(session.role || '').toUpperCase() !== 'BPKP_DEV' &&
-        getEffectiveRoleForSession_(session) === 'DIREKTUR' && role === 'SUPER_ADMIN') {
-      throw new Error('FORBIDDEN: Direktur tidak dapat menetapkan peran SUPER_ADMIN.');
-    }
-
     let cleanUnit = role === 'PETUGAS_UNIT'
       ? normalizeUnitAccessList_(payload.kode_unit_akses)
       : 'ALL';
@@ -1011,8 +1012,15 @@ function updateUserAccountScope(token, payload) {
         userSheet.getRange(i + 1, 3).setValue(sanitizeForSheet_(namaLengkap));
         userSheet.getRange(i + 1, 4).setValue(role);
         userSheet.getRange(i + 1, 7).setValue(cleanUnit);
-        appendAuthorizationAudit_(session, 'UPDATE_USER_AUTHORIZATION', userId, beforeAuth, afterAuth,
-          String(payload.reason || 'Perubahan role atau cakupan unit'));
+        try {
+          appendAuthorizationAudit_(session, 'UPDATE_USER_AUTHORIZATION', userId, beforeAuth, afterAuth,
+            String(payload.reason || 'Perubahan role atau cakupan unit'));
+        } catch (auditError) {
+          userSheet.getRange(i + 1, 3).setValue(data[i][2]);
+          userSheet.getRange(i + 1, 4).setValue(data[i][3]);
+          userSheet.getRange(i + 1, 7).setValue(data[i][6]);
+          throw new Error('AUDIT_REQUIRED: Perubahan akun dibatalkan karena audit otorisasi gagal dicatat: ' + auditError.message);
+        }
 
         const logTargetSs = targetTenantDbForAudit_(session, String(data[i][5] || ''));
         if (logTargetSs) {
@@ -1052,9 +1060,14 @@ function setUserAccountStatus(token, userId, newStatus) {
       if (String(data[i][0]).trim() === cleanUserId) {
         assertCanManageTargetUser_(session, data[i]);
         userSheet.getRange(i + 1, 11).setValue(statusUpper);
-        appendAuthorizationAudit_(session, 'SET_USER_STATUS', cleanUserId,
-          { status_aktif: data[i][10] }, { status_aktif: statusUpper },
-          'Perubahan status akun');
+        try {
+          appendAuthorizationAudit_(session, 'SET_USER_STATUS', cleanUserId,
+            { status_aktif: data[i][10] }, { status_aktif: statusUpper },
+            'Perubahan status akun');
+        } catch (auditError) {
+          userSheet.getRange(i + 1, 11).setValue(data[i][10]);
+          throw new Error('AUDIT_REQUIRED: Perubahan status dibatalkan karena audit otorisasi gagal dicatat: ' + auditError.message);
+        }
         const logTargetSs = targetTenantDbForAudit_(session, String(data[i][5] || ''));
         if (logTargetSs) {
           appendAuditTrail_(logTargetSs, session, 'SET_USER_STATUS', cleanUserId,
@@ -1088,9 +1101,14 @@ function resetUserPasswordByAdmin(token, userId, tempPassword) {
         const newSalt = generateRandomHex_(16);
         const newHash = hashPassword_(String(tempPassword), newSalt);
         userSheet.getRange(i + 1, 8, 1, 3).setValues([[newSalt, newHash, 'TRUE']]);
-        appendAuthorizationAudit_(session, 'RESET_USER_PASSWORD', cleanUserId,
-          { wajib_ganti_password: data[i][9] }, { wajib_ganti_password: 'TRUE' },
-          'Reset password administratif; nilai password tidak dicatat.');
+        try {
+          appendAuthorizationAudit_(session, 'RESET_USER_PASSWORD', cleanUserId,
+            { wajib_ganti_password: data[i][9] }, { wajib_ganti_password: 'TRUE' },
+            'Reset password administratif; nilai password tidak dicatat.');
+        } catch (auditError) {
+          userSheet.getRange(i + 1, 8, 1, 3).setValues([[data[i][7], data[i][8], data[i][9]]]);
+          throw new Error('AUDIT_REQUIRED: Reset sandi dibatalkan karena audit otorisasi gagal dicatat: ' + auditError.message);
+        }
         const logTargetSs = targetTenantDbForAudit_(session, String(data[i][5] || ''));
         if (logTargetSs) {
           appendAuditTrail_(logTargetSs, session, 'RESET_USER_PASSWORD', cleanUserId,
