@@ -583,6 +583,31 @@ async function populateBpkpContextBar(data) {
   if (roleSel && STATE.profile && STATE.profile.effective_role) {
     roleSel.value = STATE.profile.effective_role;
   }
+  await loadBpkpUnitScopeOptions_(curIdBumdes, roleSel ? roleSel.value : 'ALL');
+}
+
+async function loadBpkpUnitScopeOptions_(idBumdes, effectiveRole) {
+  const select = document.getElementById('bpkpUnitAccessSelect');
+  const applyBtn = document.getElementById('btnApplyBpkpUnitScope');
+  if (!select || !applyBtn) return;
+  const show = String(effectiveRole || '').toUpperCase() === 'PETUGAS_UNIT';
+  select.classList.toggle('hidden', !show);
+  applyBtn.classList.toggle('hidden', !show);
+  if (!show) return;
+  if (!idBumdes || idBumdes === 'NONE') {
+    select.innerHTML = '';
+    return;
+  }
+  const res = await callServer('getBumdesUnitsForAdmin', STATE.token, idBumdes);
+  const units = res.units || [];
+  const current = String((STATE.profile && STATE.profile.kode_unit_akses) || 'ALL');
+  const selected = current === 'ALL' ? units.map(function (u) { return String(u.kode_unit); }) : current.split(',').map(function (s) { return s.trim(); });
+  select.innerHTML = units.map(function (u) {
+    const code = String(u.kode_unit);
+    return '<option value="' + esc(code) + '"' + (selected.includes(code) ? ' selected' : '') + '>' +
+      esc(code + ' — ' + u.nama_unit) + '</option>';
+  }).join('');
+  STATE._bpkpUnitTenantId = String(idBumdes);
 }
 
 function onBpkpFilterKabChange() {
@@ -613,7 +638,16 @@ async function applyBpkpContextSwitch() {
   const effRole = rSel.value;
   showLoader('Mengalihkan konteks desa & peran tinjauan...');
   try {
-    const res = await callServer('switchBpkpContext', STATE.token, targetId, effRole);
+    let unitAccess = [];
+    if (effRole === 'PETUGAS_UNIT') {
+      if (STATE._bpkpUnitTenantId !== String(targetId)) {
+        await loadBpkpUnitScopeOptions_(targetId, effRole);
+      }
+      const unitSelect = document.getElementById('bpkpUnitAccessSelect');
+      unitAccess = Array.prototype.slice.call(unitSelect ? unitSelect.selectedOptions : []).map(function (o) { return o.value; });
+      if (!unitAccess.length) throw new Error('Pilih minimal satu unit untuk simulasi PETUGAS_UNIT.');
+    }
+    const res = await callServer('switchBpkpContext', STATE.token, targetId, effRole, unitAccess);
     STATE.profile = res.profile;
     sessionStorage.setItem('SILK_PROFILE', JSON.stringify(STATE.profile));
     await bootAuthenticatedApp();
