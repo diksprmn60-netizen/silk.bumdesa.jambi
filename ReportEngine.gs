@@ -772,7 +772,7 @@ function runTutupBukuTahunan(token, payload) {
 
   // 1. Pra-Validasi 3 Syarat Ketat
   const headers = readTableAsObjects_(ss, 'tb_jurnal_header');
-  const pending = headers.filter(function (h) { return !['POSTED', 'REJECTED'].includes(String(h.status_posting).toUpperCase()); });
+  const pending = headers.filter(function (h) { return !['POSTED', 'REJECTED', 'RETURNED'].includes(String(h.status_posting).toUpperCase()); });
   if (pending.length > 0) {
     throw new Error('Masih terdapat ' + pending.length + ' jurnal berstatus DRAFT/PENDING_APPROVAL. Selesaikan terlebih dahulu.');
   }
