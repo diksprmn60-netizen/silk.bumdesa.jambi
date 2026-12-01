@@ -105,6 +105,11 @@ function runPreBetaSmokeTests() {
       assertEqualSmoke_(testSheet.getRange(2, 2).getValue(), 'DATA-LAMA', 'Migrasi berulang harus mempertahankan data lama.');
       assertSmoke_(masterDbMigrationSchema_().tb_master_data_change_review.indexOf('id_request') === 0,
         'Skema antrean review COA harus memiliki id_request sebagai kolom pertama.');
+      const userSheet = tmpSs.insertSheet('Sheet1');
+      userSheet.getRange('A1').setValue('DATA PENGGUNA');
+      initSheetsBySchema_(tmpSs, { tb_migration_schema_test: ['record_id', 'legacy_value', 'new_column'] });
+      assertEqualSmoke_(tmpSs.getSheetByName('Sheet1').getRange('A1').getValue(), 'DATA PENGGUNA',
+        'Sheet1 yang berisi data pengguna tidak boleh dihapus oleh inisialisasi schema.');
       assertEqualSmoke_(
         masterDbComparable_({ kode_desa: '001', nama_desa: 'Desa A' }, ['kode_desa', 'nama_desa']),
         masterDbComparable_({ kode_desa: '001', nama_desa: 'Desa A' }, ['kode_desa', 'nama_desa']),
