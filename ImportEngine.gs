@@ -51,10 +51,13 @@ function getTenantImportBackupFolder_(session, createIfMissing) {
   if (!rootId || !tenantId || tenantId === 'ALL') return null;
   const safeTenantId = tenantId.replace(/[^a-zA-Z0-9_-]/g, '_');
   const root = DriveApp.getFolderById(rootId);
+  enforcePrivateDriveFolder_(root, 'Folder backup');
   const folderName = 'TENANT_' + safeTenantId;
   const iter = root.getFoldersByName(folderName);
-  if (iter.hasNext()) return iter.next();
-  return createIfMissing ? root.createFolder(folderName) : null;
+  if (iter.hasNext()) return enforcePrivateDriveFolder_(iter.next(), 'Folder backup tenant');
+  return createIfMissing
+    ? enforcePrivateDriveFolder_(root.createFolder(folderName), 'Folder backup tenant')
+    : null;
 }
 
 function assertImportSnapshotTenant_(snapshot, expectedTenantId) {
