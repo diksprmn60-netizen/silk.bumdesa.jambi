@@ -91,6 +91,27 @@ function runPreBetaSmokeTests() {
     tmpSs = SpreadsheetApp.create('__SILK_SMOKE_TEST_TMP__');
     initSheetsBySchema_(tmpSs, BUMDES_DB_SCHEMA);
 
+    runCase_('02e_Migrasi_Master_Schema_Additive_dan_Idempotent', function () {
+      const testSheet = tmpSs.insertSheet('tb_migration_schema_test');
+      testSheet.getRange(1, 1, 2, 2).setValues([['record_id', 'legacy_value'], ['ROW-1', 'DATA-LAMA']]);
+      initSheetsBySchema_(tmpSs, { tb_migration_schema_test: ['record_id', 'legacy_value', 'new_column'] });
+      const headers1 = testSheet.getRange(1, 1, 1, testSheet.getLastColumn()).getValues()[0];
+      assertEqualSmoke_(headers1[0], 'record_id', 'Urutan header lama harus dipertahankan.');
+      assertEqualSmoke_(headers1[1], 'legacy_value', 'Header lama tidak boleh ditimpa.');
+      assertEqualSmoke_(headers1[2], 'new_column', 'Kolom baru harus ditambahkan di bagian akhir.');
+      assertEqualSmoke_(testSheet.getRange(2, 2).getValue(), 'DATA-LAMA', 'Data lama harus tetap utuh setelah penambahan kolom.');
+      initSheetsBySchema_(tmpSs, { tb_migration_schema_test: ['record_id', 'legacy_value', 'new_column'] });
+      assertEqualSmoke_(testSheet.getLastColumn(), 3, 'Migrasi berulang tidak boleh menggandakan kolom.');
+      assertEqualSmoke_(testSheet.getRange(2, 2).getValue(), 'DATA-LAMA', 'Migrasi berulang harus mempertahankan data lama.');
+      assertSmoke_(masterDbMigrationSchema_().tb_master_data_change_review.indexOf('id_request') === 0,
+        'Skema antrean review COA harus memiliki id_request sebagai kolom pertama.');
+      assertEqualSmoke_(
+        masterDbComparable_({ kode_desa: '001', nama_desa: 'Desa A' }, ['kode_desa', 'nama_desa']),
+        masterDbComparable_({ kode_desa: '001', nama_desa: 'Desa A' }, ['kode_desa', 'nama_desa']),
+        'Perbandingan record master harus stabil.'
+      );
+    });
+
     runCase_('02b_Role_Efektif_BPKP_DEV', function () {
       assertEqualSmoke_(getEffectiveRoleForSession_({ role: 'DIREKTUR' }), 'DIREKTUR', 'Role akun Direktur harus tetap Direktur.');
       assertEqualSmoke_(getEffectiveRoleForSession_({ role: 'BPKP_DEV', effective_role: 'DIREKTUR' }), 'DIREKTUR', 'BPKP_DEV simulasi Direktur harus dikenali sebagai Direktur.');
