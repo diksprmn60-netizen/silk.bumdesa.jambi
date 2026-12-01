@@ -21,6 +21,25 @@ function getRecentJournals(token, filter) {
     headers = headers.filter(function (h) { return String(h.status_posting).toUpperCase() === statusFilter; });
   }
 
+  const approvalSheet = ss.getSheetByName('tb_jurnal_approval_log');
+  if (approvalSheet && approvalSheet.getLastRow() > 1) {
+    const logs = readTableAsObjects_(ss, 'tb_jurnal_approval_log');
+    const latestByJournal = {};
+    logs.forEach(function (log) {
+      const key = String(log.id_jurnal || '');
+      if (!key) return;
+      if (!latestByJournal[key] || String(log.waktu_wib) > String(latestByJournal[key].waktu_wib)) latestByJournal[key] = log;
+    });
+    headers.forEach(function (h) {
+      const log = latestByJournal[String(h.id_jurnal || '')];
+      if (log) {
+        h.approval_action = log.aksi;
+        h.approval_note = log.alasan;
+        h.approval_actor = log.aktor_username;
+        h.approval_at = log.waktu_wib;
+      }
+    });
+  }
   headers.sort(function (a, b) {
     return String(b.created_at || b.tgl_transaksi).localeCompare(String(a.created_at || a.tgl_transaksi));
   });
