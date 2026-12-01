@@ -74,6 +74,17 @@ function getAuthorizationPolicyCatalog(token) {
   }) };
 }
 
+function getAuthorizationAuditTrail(token, limitOpt) {
+  requireBpkpDeveloper_(token);
+  const master = getMasterDb_();
+  const sh = master.getSheetByName('tb_authorization_audit');
+  const limit = Math.min(1000, Math.max(1, parseInt(limitOpt, 10) || 300));
+  const items = sh && sh.getLastRow() > 1
+    ? readTableAsObjects_(master, 'tb_authorization_audit').reverse().slice(0, limit)
+    : [];
+  return { ok: true, items: items };
+}
+
 function getAuthorizationPolicies(token) {
   requireBpkpDeveloper_(token);
   const master = getMasterDb_();
