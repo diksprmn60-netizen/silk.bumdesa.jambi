@@ -246,21 +246,30 @@ function applyMasterDbMigration(token, reasonOpt) {
     let wilayahInserted = 0;
     let wilayahUpdated = 0;
     let wilayahUnchanged = 0;
+    const wilayahSheet = master.getSheetByName('tb_wilayah_jambi');
+    const wilayahHeaders = wilayahSheet.getRange(1, 1, 1, wilayahSheet.getLastColumn()).getValues()[0]
+      .map(function (h) { return String(h || '').trim(); });
+    const wilayahExistingRows = readTableAsObjects_(master, 'tb_wilayah_jambi');
+    const wilayahExisting = {};
+    wilayahExistingRows.forEach(function (r) { wilayahExisting[String(r.kode_desa || '').trim()] = r; });
+    const wilayahInserts = [];
     sourcePlan.wilayah_source.rows.forEach(function (r) {
-      const existing = readTableAsObjects_(master, 'tb_wilayah_jambi').filter(function (x) {
-        return String(x.kode_desa || '').trim() === r.kode_desa;
-      });
-      if (existing.length > 1) throw new Error('MASTER_DUPLICATE_KEY: kode_desa duplikat ' + r.kode_desa);
-      if (!existing.length) {
-        appendObjectRow_(master, 'tb_wilayah_jambi', r);
+      const old = wilayahExisting[r.kode_desa];
+      if (!old) {
+        wilayahInserts.push(r);
         wilayahInserted++;
-      } else if (masterDbComparable_(existing[0], schema.tb_wilayah_jambi) !== masterDbComparable_(r, schema.tb_wilayah_jambi)) {
-        updateRowByKey_(master, 'tb_wilayah_jambi', 'kode_desa', r.kode_desa, r);
+      } else if (masterDbComparable_(old, schema.tb_wilayah_jambi) !== masterDbComparable_(r, schema.tb_wilayah_jambi)) {
+        const rawRow = wilayahSheet.getRange(old._rowNum, 1, 1, wilayahHeaders.length).getValues()[0];
+        wilayahHeaders.forEach(function (h, idx) {
+          if (Object.prototype.hasOwnProperty.call(r, h)) rawRow[idx] = sanitizeForSheet_(r[h]);
+        });
+        wilayahSheet.getRange(old._rowNum, 1, 1, wilayahHeaders.length).setValues([rawRow]);
         wilayahUpdated++;
       } else {
         wilayahUnchanged++;
       }
     });
+    if (wilayahInserts.length) appendObjectsBatch_(master, 'tb_wilayah_jambi', wilayahInserts);
 
     let coaInserted = 0;
     let coaReviewQueued = 0;
@@ -271,10 +280,12 @@ function applyMasterDbMigration(token, reasonOpt) {
     const existingRequests = readTableAsObjects_(master, 'tb_master_data_change_review').filter(function (r) {
       return r.dataset === 'COA_STANDAR' && (r.status === 'PENDING' || r.status === 'REJECTED');
     });
+    const coaInserts = [];
+    const coaReviewInserts = [];
     sourcePlan.coa_source.rows.forEach(function (r) {
       const old = coaExisting[r.kode_akun];
       if (!old) {
-        appendObjectRow_(master, 'tb_coa_standar', r);
+        coaInserts.push(r);
         coaInserted++;
       } else if (masterDbComparable_(old, schema.tb_coa_standar) === masterDbComparable_(r, schema.tb_coa_standar)) {
         coaUnchanged++;
@@ -284,7 +295,7 @@ function applyMasterDbMigration(token, reasonOpt) {
           return String(p.record_key) === r.kode_akun && String(p.proposed_json) === proposedJson;
         });
         if (!duplicateRequest) {
-          appendObjectRow_(master, 'tb_master_data_change_review', {
+          coaReviewInserts.push({
             id_request: generateId_('MDR'),
             dataset: 'COA_STANDAR',
             record_key: r.kode_akun,
@@ -303,6 +314,8 @@ function applyMasterDbMigration(token, reasonOpt) {
         }
       }
     });
+    if (coaInserts.length) appendObjectsBatch_(master, 'tb_coa_standar', coaInserts);
+    if (coaReviewInserts.length) appendObjectsBatch_(master, 'tb_master_data_change_review', coaReviewInserts);
 
     const summary = {
       backup: backup,
