@@ -266,7 +266,7 @@ async function bootAuthenticatedApp() {
         btn.classList.toggle('hidden', !isBpkpDev && idx !== 2);
       });
       ['sa-reg', 'sa-list', 'sa-system', 'sa-auth', 'sa-migration'].forEach(function (id) {
-        toggleEl(id, !isBpkpDev);
+        toggleEl(id, isBpkpDev);
       });
       buildSidebarSuperAdmin();
       await initSuperAdminData(data.all_bumdes_registry || data.registry || []);
