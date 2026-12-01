@@ -458,17 +458,79 @@ function createJurnalKoreksi(token, idJurnalAsal, alasanKoreksi, tglKoreksiOpt) 
   });
 }
 
-function approvePendingJournal(token, idJurnal) {
+function ensureJournalApprovalLogSheet_(ss) {
+  const name = 'tb_jurnal_approval_log';
+  let sh = ss.getSheetByName(name);
+  const headers = ['id_log', 'id_jurnal', 'aksi', 'status_sebelum', 'status_sesudah', 'alasan', 'aktor_user_id', 'aktor_username', 'aktor_role', 'waktu_wib'];
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sh.setFrozenRows(1);
+  } else {
+    const current = sh.getLastColumn() ? sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String) : [];
+    if (current.join('|') !== headers.join('|')) throw new Error('Skema tb_jurnal_approval_log tidak sesuai. Periksa struktur sheet sebelum melanjutkan.');
+  }
+  return sh;
+}
+
+function decidePendingJournal_(token, idJurnal, decision, reason) {
   const session = requireAuth_(token, ['DIREKTUR']);
+  const action = String(decision || '').toUpperCase();
+  const targetStatus = action === 'APPROVE' ? 'POSTED' : (action === 'REJECT' ? 'REJECTED' : (action === 'RETURN' ? 'RETURNED' : ''));
+  if (!targetStatus) throw new Error('Keputusan persetujuan tidak dikenal.');
+  const note = String(reason || '').trim();
+  if (action !== 'APPROVE' && note.length < 5) throw new Error('Alasan penolakan atau pengembalian wajib diisi (minimal 5 karakter).');
+  if (note.length > 1000) throw new Error('Alasan maksimal 1.000 karakter.');
+  if (session.role === 'BPKP_DEV' && !['DIREKTUR', 'ALL'].includes(String(session.effective_role || '').toUpperCase())) {
+    throw new Error('FORBIDDEN: Ganti konteks simulasi BPKP Dev ke DIREKTUR untuk memutus pengajuan.');
+  }
+
   const ss = getTenantDb_(session);
-  const ok = updateRowByKey_(ss, 'tb_jurnal_header', 'id_jurnal', idJurnal, {
-    status_posting: 'POSTED',
-    disetujui_oleh: session.username,
-    posted_at: nowWibIso_()
-  });
-  if (!ok) throw new Error('Jurnal tidak ditemukan.');
-  appendAuditTrail_(ss, session, 'APPROVE_JURNAL', idJurnal, 'Disetujui dan diposting oleh Direktur.');
-  return { ok: true, id_jurnal: idJurnal };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const row = readTableAsObjects_(ss, 'tb_jurnal_header').find(function (r) {
+      return String(r.id_jurnal) === String(idJurnal);
+    });
+    if (!row) throw new Error('Jurnal tidak ditemukan pada BUMDesa aktif.');
+    if (String(row.status_posting || '').toUpperCase() !== 'PENDING_APPROVAL') {
+      throw new Error('Keputusan ditolak: jurnal sudah tidak berstatus PENDING_APPROVAL. Muat ulang riwayat jurnal.');
+    }
+
+    const now = nowWibIso_();
+    const patch = { status_posting: targetStatus };
+    if (action === 'APPROVE') {
+      patch.disetujui_oleh = session.username;
+      patch.posted_at = now;
+    }
+    if (!updateRowByKey_(ss, 'tb_jurnal_header', 'id_jurnal', idJurnal, patch)) {
+      throw new Error('Jurnal gagal diperbarui.');
+    }
+
+    const log = ensureJournalApprovalLogSheet_(ss);
+    log.appendRow(sanitizeRowForSheet_([
+      'JAL-' + Utilities.getUuid().replace(/-/g, '').toUpperCase(),
+      String(idJurnal), action, 'PENDING_APPROVAL', targetStatus, note,
+      session.user_id, session.username, session.role === 'BPKP_DEV' ? 'BPKP_DEV/' + session.effective_role : session.role, now
+    ]));
+    appendAuditTrail_(ss, session, action + '_JURNAL', idJurnal,
+      (action === 'APPROVE' ? 'Disetujui dan diposting. ' : (action === 'REJECT' ? 'Ditolak. ' : 'Dikembalikan kepada pengaju. ')) + note);
+    return { ok: true, id_jurnal: idJurnal, status_posting: targetStatus, waktu_wib: now };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function approvePendingJournal(token, idJurnal) {
+  return decidePendingJournal_(token, idJurnal, 'APPROVE', '');
+}
+
+function rejectPendingJournal(token, idJurnal, alasan) {
+  return decidePendingJournal_(token, idJurnal, 'REJECT', alasan);
+}
+
+function returnPendingJournal(token, idJurnal, alasan) {
+  return decidePendingJournal_(token, idJurnal, 'RETURN', alasan);
 }
 
 /**
