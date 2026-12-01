@@ -985,11 +985,21 @@ function updateUserAccountScope(token, payload) {
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]).trim() === userId) {
         assertCanManageTargetUser_(session, data[i]);
-        const targetRegistry = assertTenantAssignmentMatches_(
-          getBumdesRegistryById_(masterSs, String(data[i][5] || '')),
-          String(data[i][5] || ''), String(data[i][4] || '')
-        );
+        const existingTargetRole = String(data[i][3] || '').toUpperCase();
+        let targetRegistry = null;
+        if (existingTargetRole === 'SUPER_ADMIN' &&
+            String(data[i][5] || '') === 'ALL' && String(data[i][4] || '') === 'ALL') {
+          if (String(session.role || '').toUpperCase() !== 'BPKP_DEV') {
+            throw new Error('FORBIDDEN: Hanya BPKP_DEV yang dapat mengelola akun SUPER_ADMIN.');
+          }
+        } else {
+          targetRegistry = assertTenantAssignmentMatches_(
+            getBumdesRegistryById_(masterSs, String(data[i][5] || '')),
+            String(data[i][5] || ''), String(data[i][4] || '')
+          );
+        }
         if (role === 'PETUGAS_UNIT') {
+          if (!targetRegistry) throw new Error('FORBIDDEN: PETUGAS_UNIT wajib terikat pada BUMDesa yang terdaftar.');
           cleanUnit = assertUnitAccessExistsInTenant_(
             SpreadsheetApp.openById(targetRegistry.db_file_id), cleanUnit
           );
