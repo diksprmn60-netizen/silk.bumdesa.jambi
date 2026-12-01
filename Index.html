@@ -192,7 +192,7 @@
           <select id="bpkpKabFilter" onchange="onBpkpFilterKabChange()" style="width:auto;padding:4px 7px;font-size:12px;" title="Filter Kabupaten/Kota"></select>
           <select id="bpkpBumdesSelect" onchange="applyBpkpContextSwitch()" style="width:auto;max-width:240px;padding:4px 7px;font-size:12px;" title="Pilih Desa / BUMDesa"></select>
           <select id="bpkpRoleSelect" onchange="applyBpkpContextSwitch()" style="width:auto;padding:4px 7px;font-size:12px;" title="Pilih Mode Peran Tinjauan">
-            <option value="ALL">Semua Role (Penuh)</option>
+            <option value="ALL">Semua Role (setara Direktur pada tenant)</option>
             <option value="SUPER_ADMIN">Mode Portal Super Admin</option>
             <option value="DIREKTUR">Tinjau Role: DIREKTUR</option>
             <option value="BENDAHARA">Tinjau Role: BENDAHARA</option>
@@ -201,6 +201,8 @@
             <option value="PENASIHAT">Tinjau Role: PENASIHAT</option>
             <option value="PETUGAS_UNIT">Tinjau Role: PETUGAS_UNIT</option>
           </select>
+          <select id="bpkpUnitAccessSelect" multiple size="3" class="hidden" style="width:auto;min-width:150px;padding:4px 7px;font-size:11px;" title="Pilih unit yang boleh diakses saat simulasi PETUGAS_UNIT"></select>
+          <button type="button" id="btnApplyBpkpUnitScope" class="btn btn-outline btn-sm hidden" onclick="applyBpkpContextSwitch()">Terapkan Unit</button>
         </div>
         <div class="topbar-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="netStatusPill" class="badge badge-green">🟢 Online</span>
