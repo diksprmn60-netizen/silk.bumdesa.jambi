@@ -21,6 +21,11 @@ function getTrialBalanceAndLedger(token, filter) {
   const tglMulai = f.tgl_mulai || '1900-01-01';
   const tglAkhir = f.tgl_akhir || '2999-12-31';
   const akunFilter = f.kode_akun ? String(f.kode_akun).trim() : '';
+  const effectiveRole = getEffectiveRoleForSession_(session);
+  const allowedUnitCodes = effectiveRole === 'PETUGAS_UNIT'
+    ? String(session.kode_unit_akses || '').split(',').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean)
+    : null;
+  if (effectiveRole === 'PETUGAS_UNIT' && kodeUnitFilter !== 'ALL') assertUnitAccess_(session, kodeUnitFilter);
 
   const coaMap = getCoaMap_(ss);
   const headers = readTableAsObjects_(ss, 'tb_jurnal_header');
@@ -38,7 +43,8 @@ function getTrialBalanceAndLedger(token, filter) {
   details.forEach(function (d) {
     const h = headerMap[d.id_jurnal];
     if (!h) return;
-    if (kodeUnitFilter !== 'ALL' && String(d.kode_unit) !== kodeUnitFilter) return;
+    if (kodeUnitFilter !== 'ALL' && String(d.kode_unit).toUpperCase() !== kodeUnitFilter) return;
+    if (allowedUnitCodes && !allowedUnitCodes.includes('ALL') && !allowedUnitCodes.includes(String(d.kode_unit).toUpperCase())) return;
     if (String(d.tgl_transaksi) < tglMulai || String(d.tgl_transaksi) > tglAkhir) return;
 
     const code = String(d.kode_akun);
@@ -466,11 +472,24 @@ function getLaporanKeuanganLengkap(token, filter) {
   return buildLaporanKeuanganLengkapFromSs_(ss, session, filter);
 }
 
+function resolveReportUnitScope_(session, requestedUnit, ss) {
+  const requested = String(requestedUnit || 'ALL').toUpperCase().trim() || 'ALL';
+  if (getEffectiveRoleForSession_(session) !== 'PETUGAS_UNIT') return requested;
+  const allowed = String(session.kode_unit_akses || '').split(',').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean);
+  if (allowed.includes('ALL')) return requested;
+  if (requested === 'ALL') {
+    if (allowed.length === 1) return allowed[0];
+    throw new Error('FORBIDDEN: Petugas Unit wajib memilih satu unit yang menjadi cakupan aksesnya; laporan konsolidasi tidak diizinkan.');
+  }
+  assertUnitAccess_(session, requested);
+  return requested;
+}
+
 function buildLaporanKeuanganLengkapFromSs_(ss, sessionOpt, filter) {
   const f = filter || {};
   const policy = getActivePolicy_(ss, sessionOpt);
   const profil = readTableAsObjects_(ss, 'tb_profil_bumdes')[0] || {};
-  const kodeUnitFilter = f.kode_unit ? String(f.kode_unit).toUpperCase() : 'ALL';
+  const kodeUnitFilter = resolveReportUnitScope_(sessionOpt, f.kode_unit, ss);
   const isGabungan = (kodeUnitFilter === 'ALL');
   const tglMulai = f.tgl_mulai || String(policy.tgl_mulai_buku);
   const tglAkhir = f.tgl_akhir || String(policy.tgl_akhir_buku);
