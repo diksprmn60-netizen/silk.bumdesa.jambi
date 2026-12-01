@@ -271,7 +271,11 @@ function requireAuth_(token, allowedRoles) {
     throw new Error('AUTH_EXPIRED: Sesi telah habis (idle > 2 jam). Silakan login kembali.');
   }
 
-  const roles = Array.isArray(allowedRoles) ? allowedRoles.map(function (r) { return String(r).toUpperCase(); }) : [];
+  const roles = Array.isArray(allowedRoles)
+    ? (typeof getConfiguredRolesForGuard_ === 'function'
+      ? getConfiguredRolesForGuard_(allowedRoles)
+      : allowedRoles.map(function (r) { return String(r).toUpperCase(); }))
+    : [];
   if (String(session.role || '').toUpperCase() === 'BPKP_DEV') {
     assertUniqueBpkpDeveloper_(session);
   }
