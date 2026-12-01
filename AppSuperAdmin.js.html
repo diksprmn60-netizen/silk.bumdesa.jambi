@@ -1,4 +1,96 @@
 <script>
+
+async function loadAuthorizationSettings() {
+  showLoader('Memuat konfigurasi kewenangan...');
+  try {
+    const catalog = await callServer('getAuthorizationPolicyCatalog', STATE.token);
+    const policies = await callServer('getAuthorizationPolicies', STATE.token);
+    STATE._authPolicyCatalog = catalog.items || [];
+    STATE._authPolicyRows = policies.items || [];
+    const sel = document.getElementById('authPolicyGroup');
+    sel.innerHTML = STATE._authPolicyCatalog.map(function (x) {
+      return '<option value="' + esc(JSON.stringify(x.base_roles)) + '">' + esc(x.base_roles.join(' + ')) + '</option>';
+    }).join('');
+    renderAuthorizationPoliciesTable_(STATE._authPolicyRows);
+    loadSelectedAuthorizationPolicy();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+function loadSelectedAuthorizationPolicy() {
+  const sel = document.getElementById('authPolicyGroup');
+  if (!sel || !sel.value) return;
+  let baseRoles = [];
+  try { baseRoles = JSON.parse(sel.value); } catch (e) {}
+  const key = 'ROLESET:' + Array.from(new Set(baseRoles.filter(function (r) { return r !== 'BPKP_DEV'; }))).sort().join('|');
+  const rows = (STATE._authPolicyRows || []).filter(function (x) { return x.policy_key === key; });
+  rows.sort(function (a, b) { return Number(b.version || 0) - Number(a.version || 0); });
+  const latest = rows[0] || null;
+  let selected = baseRoles.filter(function (r) { return r !== 'BPKP_DEV'; });
+  if (latest) {
+    try { selected = JSON.parse(latest.allowed_roles_json || '[]'); } catch (e) {}
+  }
+  document.getElementById('authPolicyName').value = latest ? latest.policy_name : ('Kebijakan ' + baseRoles.join(' + '));
+  document.getElementById('authPolicySource').value = latest ? latest.source_reference : '';
+  document.getElementById('authPolicyArticle').value = latest ? latest.source_article : '';
+  document.getElementById('authPolicyFrom').value = latest ? latest.effective_from : '';
+  document.getElementById('authPolicyTo').value = latest ? latest.effective_to : '';
+  document.getElementById('authPolicyStatus').value = latest ? latest.status : 'ACTIVE';
+  document.getElementById('authPolicyReason').value = '';
+  const allRoles = ['SUPER_ADMIN','PENASIHAT','PENGAWAS','DIREKTUR','SEKRETARIS','BENDAHARA','PETUGAS_UNIT'];
+  document.getElementById('authPolicyRoles').innerHTML = allRoles.map(function (role) {
+    return '<label style="display:flex;gap:6px;align-items:center;margin:4px 0;"><input type="checkbox" class="auth-policy-role" value="' + role + '" ' +
+      (selected.includes(role) ? 'checked' : '') + ' style="width:auto;">' + role + '</label>';
+  }).join('');
+}
+
+function renderAuthorizationPoliciesTable_(rows) {
+  let html = '<thead><tr><th>Policy Key</th><th>Nama</th><th>Role Diizinkan</th><th>Versi</th><th>Status</th><th>Dasar</th><th>Diubah</th></tr></thead><tbody>';
+  if (!rows || !rows.length) html += '<tr><td colspan="7" style="text-align:center;color:#64748B;">Belum ada konfigurasi override. Sistem memakai guard bawaan kode.</td></tr>';
+  (rows || []).slice().sort(function (a,b) { return String(b.changed_at).localeCompare(String(a.changed_at)); }).forEach(function (x) {
+    let roles = [];
+    try { roles = JSON.parse(x.allowed_roles_json || '[]'); } catch (e) {}
+    html += '<tr><td>' + esc(x.policy_key) + '</td><td>' + esc(x.policy_name) + '</td><td>' + esc(roles.join(', ')) +
+      '</td><td>' + esc(x.version) + '</td><td>' + esc(x.status) + '</td><td>' + esc(x.source_reference + (x.source_article ? ' / ' + x.source_article : '')) +
+      '</td><td>' + esc(x.changed_at) + '</td></tr>';
+  });
+  document.getElementById('tblAuthorizationPolicies').innerHTML = html + '</tbody>';
+}
+
+async function saveAuthorizationSettings() {
+  const sel = document.getElementById('authPolicyGroup');
+  let baseRoles = [];
+  try { baseRoles = JSON.parse(sel.value); } catch (e) {}
+  const allowed = Array.from(document.querySelectorAll('.auth-policy-role:checked')).map(function (x) { return x.value; });
+  if (!allowed.length) return showToast('Pilih minimal satu role yang diizinkan.', 'warn');
+  const payload = {
+    base_roles: baseRoles,
+    allowed_roles: allowed,
+    policy_name: document.getElementById('authPolicyName').value.trim(),
+    source_reference: document.getElementById('authPolicySource').value.trim(),
+    source_article: document.getElementById('authPolicyArticle').value.trim(),
+    effective_from: document.getElementById('authPolicyFrom').value,
+    effective_to: document.getElementById('authPolicyTo').value,
+    status: document.getElementById('authPolicyStatus').value,
+    reason: document.getElementById('authPolicyReason').value.trim()
+  };
+  if (!payload.source_reference) return showToast('Referensi dokumen dasar wajib diisi.', 'warn');
+  if (!payload.reason) return showToast('Alasan perubahan wajib diisi.', 'warn');
+  showLoader('Menyimpan versi kebijakan kewenangan...');
+  try {
+    const result = await callServer('saveAuthorizationPolicy', STATE.token, payload);
+    showToast('Kebijakan tersimpan sebagai versi ' + result.version + '.');
+    await loadAuthorizationSettings();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
 async function initSuperAdminData(registry) {
   renderRegistryTable(registry);
   populateSaUserBumdes(registry);
