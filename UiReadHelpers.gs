@@ -128,9 +128,13 @@ function getBumdesUnitsForAdmin(token, idBumdes) {
 
 function listUsersForScope(token) {
   const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR']);
+  const effectiveRole = getEffectiveRoleForSession_(session);
+  if (!['SUPER_ADMIN', 'DIREKTUR'].includes(effectiveRole)) {
+    throw new Error('FORBIDDEN: Hanya SUPER_ADMIN atau DIREKTUR yang dapat melihat daftar akun.');
+  }
   const masterSs = getMasterDb_();
   let users = readTableAsObjects_(masterSs, 'tb_users');
-  if (getEffectiveRoleForSession_(session) === 'DIREKTUR') {
+  if (effectiveRole === 'DIREKTUR') {
     users = users.filter(function (u) { return String(u.id_bumdes) === String(session.id_bumdes); });
   }
   // Jangan pernah kirim salt_hex atau password_hash ke browser!
