@@ -288,10 +288,11 @@ async function bootAuthenticatedApp() {
 
 function launchSuperAdminTab(tabKey, subEl) {
   const btns = document.querySelectorAll('#viewSuperAdmin .tab-bar .tab-btn');
-  const idxMap = { reg: 0, list: 1, users: 2, system: 3 };
+  const idxMap = { reg: 0, list: 1, users: 2, system: 3, auth: 4 };
   const targetBtn = btns[idxMap[tabKey]];
   if (targetBtn) switchSubTab('sa', tabKey, targetBtn);
   if (tabKey === 'system' && typeof loadSystemStorageConfig === 'function') loadSystemStorageConfig();
+  if (tabKey === 'auth' && typeof loadAuthorizationSettings === 'function') loadAuthorizationSettings();
 
   document.querySelectorAll('#sidebarNav .sub-nav-item').forEach(function (el) {
     el.classList.remove('active');
@@ -302,9 +303,11 @@ function launchSuperAdminTab(tabKey, subEl) {
     reg: 'Registrasi BUMDesa Baru',
     list: 'Daftar BUMDesa Terdaftar',
     users: 'Buat Akun Pengguna',
-    system: 'Konfigurasi Drive & Trigger'
+    system: 'Konfigurasi Drive & Trigger',
+    auth: 'Konfigurasi Kewenangan Sistem'
   };
-  document.getElementById('topPageTitle').textContent = 'Portal Super Admin — ' + (titleMap[tabKey] || '');
+  document.getElementById('topPageTitle').textContent =
+    (STATE.profile && STATE.profile.role === 'BPKP_DEV' ? 'Portal Pengembang SILK — ' : 'Portal Super Admin — ') + (titleMap[tabKey] || '');
   if (typeof closeMobileSidebar_ === 'function') closeMobileSidebar_();
   setSidebarMinimized(true);
 }
@@ -320,6 +323,7 @@ function buildSidebarSuperAdmin() {
       '<div class="sub-nav-item" id="saSub-list" onclick="launchSuperAdminTab(\'list\', this)">📋 Daftar BUMDesa</div>' +
       '<div class="sub-nav-item" id="saSub-users" onclick="launchSuperAdminTab(\'users\', this)">👤 Buat Akun Pengguna</div>' +
       '<div class="sub-nav-item" id="saSub-system" onclick="launchSuperAdminTab(\'system\', this)">⚙️ Drive &amp; Trigger</div>' +
+      (STATE.profile && STATE.profile.role === 'BPKP_DEV' ? '<div class="sub-nav-item" id="saSub-auth" onclick="launchSuperAdminTab(\'auth\', this)">🔐 Konfigurasi Kewenangan</div>' : '') +
     '</div>';
   document.getElementById('topPageTitle').textContent =
     (STATE.profile && STATE.profile.role === 'BPKP_DEV')
