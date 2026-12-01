@@ -915,7 +915,7 @@ function targetTenantDbForAudit_(session, idBumdes) {
   return null;
 }
 
-function switchBpkpContext(token, targetIdBumdes, effectiveRoleInput) {
+function switchBpkpContext(token, targetIdBumdes, effectiveRoleInput, unitAccessInput) {
   const session = requireAuth_(token, ['BPKP_DEV']);
   const masterSs = getMasterDb_();
 
@@ -940,6 +940,20 @@ function switchBpkpContext(token, targetIdBumdes, effectiveRoleInput) {
     session.evidence_folder_id = reg.evidence_folder_id;
     session.jenis_entitas = reg.jenis_entitas;
     session.nama_bumdes = reg.nama_bumdes;
+  }
+
+  if (session.effective_role === 'PETUGAS_UNIT') {
+    if (!session.db_file_id) throw new Error('Pilih BUMDesa sebelum mensimulasikan PETUGAS_UNIT.');
+    const requestedUnits = Array.isArray(unitAccessInput) ? Array.from(new Set(unitAccessInput.map(function (x) { return String(x || '').trim().toUpperCase(); }).filter(Boolean))) : [];
+    if (!requestedUnits.length) throw new Error('Pilih minimal satu unit yang diizinkan untuk PETUGAS_UNIT.');
+    const activeUnits = readTableAsObjects_(SpreadsheetApp.openById(session.db_file_id), 'tb_unit_usaha')
+      .filter(function (u) { return String(u.status_aktif).toUpperCase() === 'AKTIF'; })
+      .map(function (u) { return String(u.kode_unit).toUpperCase(); });
+    const invalidUnits = requestedUnits.filter(function (code) { return !activeUnits.includes(code); });
+    if (invalidUnits.length) throw new Error('Unit simulasi tidak valid atau nonaktif: ' + invalidUnits.join(', '));
+    session.kode_unit_akses = requestedUnits.join(',');
+  } else {
+    session.kode_unit_akses = 'ALL';
   }
 
   storeSession_(token, session);
