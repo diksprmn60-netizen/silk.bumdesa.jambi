@@ -45,6 +45,31 @@ function restoreRawSheetMatrix_(ss, sheetName, snapObj) {
   }
 }
 
+function getTenantImportBackupFolder_(session, createIfMissing) {
+  const rootId = String(PropertiesService.getScriptProperties().getProperty('FOLDER_BACKUP_ID') || '').trim();
+  const tenantId = String(session && session.id_bumdes || '').trim();
+  if (!rootId || !tenantId || tenantId === 'ALL') return null;
+  const safeTenantId = tenantId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const root = DriveApp.getFolderById(rootId);
+  const folderName = 'TENANT_' + safeTenantId;
+  const iter = root.getFoldersByName(folderName);
+  if (iter.hasNext()) return iter.next();
+  return createIfMissing ? root.createFolder(folderName) : null;
+}
+
+function assertImportSnapshotTenant_(snapshot, expectedTenantId) {
+  const profile = snapshot && snapshot.tb_profil_bumdes;
+  const headers = profile && Array.isArray(profile.headers) ? profile.headers : [];
+  const rows = profile && Array.isArray(profile.rows) ? profile.rows : [];
+  const idIndex = headers.indexOf('id_bumdes');
+  if (idIndex < 0 || !rows.some(function (row) {
+    return String(row[idIndex] || '') === String(expectedTenantId || '');
+  })) {
+    throw new Error('FORBIDDEN: Snapshot tidak terbukti berasal dari BUMDesa yang sedang aktif.');
+  }
+  return true;
+}
+
 function createImportSnapshotBackup(token, keteranganOpt) {
   const session = requireAuth_(token, ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV']);
   const ss = getTenantDb_(session);
@@ -69,7 +94,8 @@ function createImportSnapshotBackup(token, keteranganOpt) {
     try {
       const backupFolderId = PropertiesService.getScriptProperties().getProperty('FOLDER_BACKUP_ID');
       if (backupFolderId) {
-        const bFolder = DriveApp.getFolderById(backupFolderId);
+        const bFolder = getTenantImportBackupFolder_(session, true);
+        if (!bFolder) throw new Error('Folder backup tenant tidak dapat ditentukan.');
         const f = bFolder.createFile(Utilities.newBlob(jsonStr, 'application/json', snapId + '.json'));
         f.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
         storedRef = 'DRIVE_FILE:' + f.getId();
@@ -126,9 +152,21 @@ function rollbackImportSnapshot(token, snapshotId) {
     let rawJson = String(found.data_json || '');
     if (rawJson.indexOf('DRIVE_FILE:') === 0) {
       const fId = rawJson.substring('DRIVE_FILE:'.length).trim();
-      rawJson = DriveApp.getFileById(fId).getBlob().getDataAsString('UTF-8');
+      const backupFile = DriveApp.getFileById(fId);
+      const backupRootId = String(PropertiesService.getScriptProperties().getProperty('FOLDER_BACKUP_ID') || '').trim();
+      const tenantFolder = getTenantImportBackupFolder_(session, false);
+      const inTenantFolder = !!(tenantFolder &&
+        isFileInsideFolderTree_(backupFile, tenantFolder.getId(), 4));
+      const inLegacyBackupRoot = !!(backupRootId &&
+        isFileInsideFolderTree_(backupFile, backupRootId, 4));
+      if (backupFile.isTrashed() || backupFile.getName() !== cleanId + '.json' ||
+          (!inTenantFolder && !inLegacyBackupRoot)) {
+        throw new Error('FORBIDDEN: File snapshot tidak berada pada folder backup yang sah untuk tenant ini.');
+      }
+      rawJson = backupFile.getBlob().getDataAsString('UTF-8');
     }
     const parsed = JSON.parse(rawJson);
+    assertImportSnapshotTenant_(parsed, session.id_bumdes);
     if (parsed.tb_profil_bumdes) restoreRawSheetMatrix_(ss, 'tb_profil_bumdes', parsed.tb_profil_bumdes);
     if (parsed.tb_unit_usaha) restoreRawSheetMatrix_(ss, 'tb_unit_usaha', parsed.tb_unit_usaha);
     if (parsed.tb_pengurus_sdm) restoreRawSheetMatrix_(ss, 'tb_pengurus_sdm', parsed.tb_pengurus_sdm);
