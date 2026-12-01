@@ -542,6 +542,7 @@ function returnPendingJournal(token, idJurnal, alasan) {
 function submitPenerimaanKas(token, payload) {
   const session = requireAuth_(token, ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT']);
   const ss = getTenantDb_(session);
+  assertUnitAccess_(session, payload.kode_unit || 'PST');
   const nominal = roundRupiah_(payload.nominal);
   const akunKas = String(payload.kode_akun_kas || COA_KEYS.KAS_TUNAI);
   const akunLawan = String(payload.kode_akun_sumber || COA_KEYS.PEND_JASA_LAIN);
@@ -596,6 +597,7 @@ function submitPenerimaanKas(token, payload) {
 function submitPengeluaranBeban(token, payload) {
   const session = requireAuth_(token, ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT']);
   const ss = getTenantDb_(session);
+  assertUnitAccess_(session, payload.kode_unit || 'PST');
   const nominal = roundRupiah_(payload.nominal);
   const akunKas = String(payload.kode_akun_kas || COA_KEYS.KAS_TUNAI);
   const akunBeban = String(payload.kode_akun_beban || COA_KEYS.BEBAN_OP_LAIN);
@@ -689,6 +691,7 @@ function submitPelunasanUtang(token, payload) {
 function submitPindahKasBank(token, payload) {
   const session = requireAuth_(token, ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT']);
   const ss = getTenantDb_(session);
+  assertUnitAccess_(session, payload.kode_unit || 'PST');
   const nominal = roundRupiah_(payload.nominal);
   if (payload.kode_akun_dari === payload.kode_akun_ke) {
     throw new Error('Akun Kas/Bank asal dan tujuan tidak boleh sama.');
@@ -784,6 +787,7 @@ function submitTransferInternalRK(token, payload) {
 function submitTransaksiKeagenan(token, payload) {
   const session = requireAuth_(token, ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT']);
   const ss = getTenantDb_(session);
+  assertUnitAccess_(session, payload.kode_unit);
   const pokokTransaksi = roundRupiah_(payload.pokok_transaksi);
   const feeAdmin = roundRupiah_(payload.fee_admin);
   const totalDiterima = pokokTransaksi + feeAdmin;
@@ -1086,6 +1090,7 @@ function addBiayaBatchProduksi(token, payload) {
   if (!batch || batch.status_batch !== 'DALAM_PROSES') {
     throw new Error('Batch produksi tidak ditemukan atau sudah selesai.');
   }
+  assertUnitAccess_(session, batch.kode_unit);
 
   const unsur = String(payload.unsur_biaya || 'BAHAN_BAKU').toUpperCase(); // BAHAN_BAKU | TKL | OVERHEAD
   let nilai = roundRupiah_(payload.nominal || 0);
@@ -1159,6 +1164,7 @@ function finishBatchProduksi(token, payload) {
   const batches = readTableAsObjects_(ss, 'tb_batch_produksi');
   const batch = batches.find(function (b) { return String(b.id_batch) === String(payload.id_batch); });
   if (!batch || batch.status_batch !== 'DALAM_PROSES') throw new Error('Batch tidak ditemukan atau sudah selesai.');
+  assertUnitAccess_(session, batch.kode_unit);
 
   const qtyHasil = toNum_(payload.qty_hasil_jadi);
   const totalBiaya = roundRupiah_(batch.total_biaya_produksi);
