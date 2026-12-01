@@ -13,7 +13,7 @@ function getRecentJournals(token, filter) {
   const limit = parseInt(f.limit, 10) || 100;
 
   let headers = readTableAsObjects_(ss, 'tb_jurnal_header');
-  if (session.role === 'PETUGAS_UNIT' && session.kode_unit_akses !== 'ALL') {
+  if (getEffectiveRoleForSession_(session) === 'PETUGAS_UNIT' && session.kode_unit_akses !== 'ALL') {
     const allowed = String(session.kode_unit_akses).split(',').map(function (s) { return s.trim().toUpperCase(); });
     headers = headers.filter(function (h) { return allowed.includes(String(h.kode_unit).toUpperCase()); });
   }
