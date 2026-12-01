@@ -11,7 +11,12 @@ async function loadMasterDbMigration() {
   } catch (err) {
     showToast(err.message, 'error');
     const box = document.getElementById('masterDbMigrationPreview');
-    if (box) box.innerHTML = '<strong>Preview gagal:</strong> ' + esc(err.message);
+    if (box) {
+      box.className = 'alert-box alert-WARNING';
+      box.innerHTML = '<strong>Preview gagal:</strong> ' + esc(err.message);
+    }
+    const blockedButton = document.getElementById('btnApplyMasterDbMigration');
+    if (blockedButton) blockedButton.disabled = true;
   } finally {
     hideLoader();
   }
