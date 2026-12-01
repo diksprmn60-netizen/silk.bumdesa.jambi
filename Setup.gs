@@ -390,7 +390,7 @@ function submitSystemSetup(payload) {
       validatePasswordStrength_(bpkpPass);
     }
 
-    const summary = runInitialSetup({
+    const summary = runInitialSetup_({
       rootFolderId: rootFolder.getId(),
       adminPassword: adminPass,
       bpkpPassword: bpkpPass,
@@ -424,12 +424,12 @@ function upsertFolderTextFile_(folder, filename, content, mimeType) {
 
 /**
  * ============================================================================
- * FUNGSI UTAMA: runInitialSetup(options)
+ * FUNGSI UTAMA: runInitialSetup_(options)
  * Dapat dijalankan dari Setup Pra-Login maupun dari editor Google Apps Script
  * dengan menyertakan { rootFolderId, adminPassword, bpkpPassword }.
  * ============================================================================
  */
-function runInitialSetup(options) {
+function runInitialSetup_(options) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -606,7 +606,7 @@ function runInitialSetup(options) {
     let triggersMsg = '';
     if (opts.installTriggers) {
       try {
-        triggersMsg = installMaintenanceTriggers();
+        triggersMsg = installMaintenanceTriggers_();
       } catch (eTrig) {
         triggersMsg = 'Trigger dilewati (' + eTrig.message + ')';
       }
@@ -736,9 +736,9 @@ function updateRootFolderConfig(token, payload) {
   }
 }
 
-function installMaintenanceTriggersAdmin(token) {
+function installMaintenanceTriggers_Admin(token) {
   requireBpkpDeveloper_(token);
-  const msg = installMaintenanceTriggers();
+  const msg = installMaintenanceTriggers_();
   return { ok: true, message: msg };
 }
 
@@ -894,23 +894,23 @@ function registerNewBumdes(token, payload) {
 /**
  * ============================================================================
  * PEMELIHARAAN OTOMATIS: Trigger Backup Mingguan & Peringatan Kuota 80% Drive
- * Jalankan installMaintenanceTriggers() 1 kali setelah runInitialSetup().
+ * Jalankan installMaintenanceTriggers_() 1 kali setelah runInitialSetup_().
  * ============================================================================
  */
-function installMaintenanceTriggers() {
+function installMaintenanceTriggers_() {
   const existing = ScriptApp.getProjectTriggers();
   existing.forEach(function (t) {
     const fn = t.getHandlerFunction();
-    if (fn === 'runWeeklyBackupAndQuotaCheck' || fn === 'runMonthlyAccrualAutomation' || fn === 'runMonthlyAccrualContinuation') {
+    if (fn === 'runWeeklyBackupAndQuotaCheck_' || fn === 'runMonthlyAccrualAutomation_' || fn === 'runMonthlyAccrualContinuation_') {
       ScriptApp.deleteTrigger(t);
     }
   });
-  ScriptApp.newTrigger('runWeeklyBackupAndQuotaCheck')
+  ScriptApp.newTrigger('runWeeklyBackupAndQuotaCheck_')
     .timeBased()
     .onWeekDay(ScriptApp.WeekDay.SUNDAY)
     .atHour(2)
     .create();
-  ScriptApp.newTrigger('runMonthlyAccrualAutomation')
+  ScriptApp.newTrigger('runMonthlyAccrualAutomation_')
     .timeBased()
     .onMonthDay(1)
     .atHour(1)
@@ -931,7 +931,7 @@ function getPreviousMonthYmWib_(refDateOpt) {
   return y + '-' + ('0' + m).slice(-2);
 }
 
-function runMonthlyAccrualAutomation() {
+function runMonthlyAccrualAutomation_() {
   if (!isSystemInitialized_()) return;
   const prevYm = getPreviousMonthYmWib_(new Date());
   const masterSs = getMasterDb_();
@@ -951,10 +951,10 @@ function runMonthlyAccrualAutomation() {
   processMonthlyAccrualQueueChunk_(queueState);
 }
 
-function runMonthlyAccrualContinuation() {
+function runMonthlyAccrualContinuation_() {
   // Hapus trigger kelanjutan sekali-jalan yang sudah terpicu agar kuota trigger bersih
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'runMonthlyAccrualContinuation') {
+    if (t.getHandlerFunction() === 'runMonthlyAccrualContinuation_') {
       ScriptApp.deleteTrigger(t);
     }
   });
@@ -983,7 +983,7 @@ function processMonthlyAccrualQueueChunk_(queueState) {
   while (queueState.cursor < tenants.length) {
     if ((Date.now() - startMs) >= budgetMs) {
       props.setProperty('ACCRUAL_QUEUE_STATE', JSON.stringify(queueState));
-      ScriptApp.newTrigger('runMonthlyAccrualContinuation')
+      ScriptApp.newTrigger('runMonthlyAccrualContinuation_')
         .timeBased()
         .after(60 * 1000)
         .create();
@@ -1011,7 +1011,7 @@ function processMonthlyAccrualQueueChunk_(queueState) {
     ', skipped=' + queueState.skipped + ', errors=' + queueState.errors.length);
 }
 
-function runWeeklyBackupAndQuotaCheck() {
+function runWeeklyBackupAndQuotaCheck_() {
   const props = PropertiesService.getScriptProperties();
   const masterId = props.getProperty('MASTER_DB_ID');
   const backupFolderId = props.getProperty('FOLDER_BACKUP_ID');
