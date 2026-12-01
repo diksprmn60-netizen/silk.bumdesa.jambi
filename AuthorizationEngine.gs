@@ -96,8 +96,8 @@ function saveAuthorizationPolicy(token, payload) {
   if (!name) throw new Error('Nama kebijakan wajib diisi.');
   const from = String(p.effective_from || '').trim();
   const to = String(p.effective_to || '').trim();
-  if (from && !/^\\d{4}-\\d{2}-\\d{2}$/.test(from)) throw new Error('Tanggal mulai harus YYYY-MM-DD.');
-  if (to && !/^\\d{4}-\\d{2}-\\d{2}$/.test(to)) throw new Error('Tanggal akhir harus YYYY-MM-DD.');
+  if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new Error('Tanggal mulai harus YYYY-MM-DD.');
+  if (to && !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new Error('Tanggal akhir harus YYYY-MM-DD.');
   if (from && to && to < from) throw new Error('Tanggal akhir tidak boleh lebih awal dari tanggal mulai.');
 
   const master = getMasterDb_();
