@@ -415,6 +415,18 @@ function pruneExpiredSessionFallbacks_(props) {
   } catch (e) {}
 }
 
+function requireUserAdministration_(token) {
+  if (!token || typeof token !== 'string' || token.length < 32) {
+    throw new Error('AUTH_REQUIRED: Sesi tidak valid atau telah berakhir. Silakan login ulang.');
+  }
+  const session = loadSession_(token, false);
+  if (!session) throw new Error('AUTH_EXPIRED: Sesi telah habis. Silakan login kembali.');
+  if (String(session.role || '').toUpperCase() === 'BPKP_DEV') {
+    return requireBpkpDeveloper_(token);
+  }
+  return requireAuth_(token, ['SUPER_ADMIN', 'DIREKTUR']);
+}
+
 /**
  * Audit otorisasi terpusat pada Master DB. Log ini melengkapi audit trail tenant
  * dan mencatat perubahan sebelum/sesudah tanpa menyimpan kredensial.
@@ -447,7 +459,7 @@ function appendAuthorizationAudit_(session, action, targetId, beforeValue, after
  * Manajemen Akun Pengguna Baru (Hanya SUPER_ADMIN atau DIREKTUR untuk desanya sendiri)
  */
 function createUserAccount(token, payload) {
-  const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR']);
+  const session = requireUserAdministration_(token);
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
 
@@ -469,9 +481,6 @@ function createUserAccount(token, payload) {
     }
     if (role === 'SUPER_ADMIN' && String(session.role).toUpperCase() !== 'BPKP_DEV') {
       throw new Error('FORBIDDEN: Hanya BPKP_DEV yang dapat membuat akun SUPER_ADMIN.');
-    }
-    if (!['BPKP_DEV', 'SUPER_ADMIN'].includes(actorRole) && role === 'SUPER_ADMIN') {
-      throw new Error('FORBIDDEN: Direktur tidak berwenang membuat akun SUPER_ADMIN.');
     }
     validatePasswordStrength_(password);
 
@@ -894,7 +903,8 @@ function updateUserAccountScope(token, payload) {
     if (role === 'SUPER_ADMIN' && String(session.role).toUpperCase() !== 'BPKP_DEV') {
       throw new Error('FORBIDDEN: Hanya BPKP_DEV yang dapat menetapkan role SUPER_ADMIN.');
     }
-    if (getEffectiveRoleForSession_(session) === 'DIREKTUR' && role === 'SUPER_ADMIN') {
+    if (String(session.role || '').toUpperCase() !== 'BPKP_DEV' &&
+        getEffectiveRoleForSession_(session) === 'DIREKTUR' && role === 'SUPER_ADMIN') {
       throw new Error('FORBIDDEN: Direktur tidak dapat menetapkan peran SUPER_ADMIN.');
     }
 
@@ -911,6 +921,7 @@ function updateUserAccountScope(token, payload) {
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]).trim() === userId) {
         assertCanManageTargetUser_(session, data[i]);
+        const oldSummary = 'nama=' + data[i][2] + ', role=' + data[i][3] + ', unit=' + data[i][6];
         const beforeAuth = { nama_lengkap: data[i][2], role: data[i][3], kode_unit_akses: data[i][6] };
         const afterAuth = { nama_lengkap: namaLengkap, role: role, kode_unit_akses: cleanUnit };
         userSheet.getRange(i + 1, 3).setValue(sanitizeForSheet_(namaLengkap));
