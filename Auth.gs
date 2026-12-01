@@ -389,13 +389,14 @@ function createUserAccount(token, payload) {
     if (!SECURITY_CONFIG.VALID_ROLES.includes(role)) {
       throw new Error('Peran pengguna tidak valid.');
     }
-    if (session.role === 'DIREKTUR' && role === 'SUPER_ADMIN') {
+    if (getEffectiveRoleForSession_(session) === 'DIREKTUR' && role === 'SUPER_ADMIN') {
       throw new Error('FORBIDDEN: Direktur tidak berwenang membuat akun SUPER_ADMIN.');
     }
     validatePasswordStrength_(password);
 
-    const targetIdBumdes = (session.role === 'SUPER_ADMIN' || session.role === 'BPKP_DEV') ? String(payload.id_bumdes || '') : session.id_bumdes;
-    const targetKodeDesa = (session.role === 'SUPER_ADMIN' || session.role === 'BPKP_DEV') ? String(payload.kode_desa || '') : session.kode_desa;
+    const isGlobalAdmin = getEffectiveRoleForSession_(session) === 'SUPER_ADMIN';
+    const targetIdBumdes = isGlobalAdmin ? String(payload.id_bumdes || '') : session.id_bumdes;
+    const targetKodeDesa = isGlobalAdmin ? String(payload.kode_desa || '') : session.kode_desa;
 
     const masterSs = getMasterDb_();
     const userSheet = masterSs.getSheetByName('tb_users');
@@ -524,7 +525,7 @@ function getPrivateEvidenceBase64(token, fileId) {
 
   const file = DriveApp.getFileById(String(fileId));
   // Verifikasi isolasi tenant: file wajib berada di dalam subfolder bukti dukung milik desa user
-  if (session.role !== 'SUPER_ADMIN' && session.role !== 'BPKP_DEV') {
+  if (getEffectiveRoleForSession_(session) !== 'SUPER_ADMIN') {
     if (!isFileInsideFolderTree_(file, session.evidence_folder_id, SECURITY_CONFIG.EVIDENCE_FOLDER_MAX_DEPTH)) {
       throw new Error('FORBIDDEN: Anda tidak memiliki izin melihat bukti dukung desa lain.');
     }
@@ -764,10 +765,11 @@ function normalizeUnitAccessList_(rawVal) {
 function assertCanManageTargetUser_(session, targetUserRow) {
   const targetRole = String(targetUserRow[3] || '').toUpperCase();
   const targetIdBumdes = String(targetUserRow[5] || '');
-  if (session.role === 'SUPER_ADMIN' || session.role === 'BPKP_DEV') {
+  const effectiveRole = getEffectiveRoleForSession_(session);
+  if (effectiveRole === 'SUPER_ADMIN') {
     return true;
   }
-  if (session.role === 'DIREKTUR') {
+  if (effectiveRole === 'DIREKTUR') {
     if (targetRole === 'SUPER_ADMIN') {
       throw new Error('FORBIDDEN: Direktur tidak berwenang mengelola akun SUPER_ADMIN.');
     }
@@ -793,7 +795,7 @@ function updateUserAccountScope(token, payload) {
     if (!userId) throw new Error('ID pengguna wajib disertakan.');
     if (!namaLengkap) throw new Error('Nama lengkap wajib diisi.');
     if (!SECURITY_CONFIG.VALID_ROLES.includes(role)) throw new Error('Peran pengguna tidak valid.');
-    if (session.role === 'DIREKTUR' && role === 'SUPER_ADMIN') {
+    if (getEffectiveRoleForSession_(session) === 'DIREKTUR' && role === 'SUPER_ADMIN') {
       throw new Error('FORBIDDEN: Direktur tidak dapat menetapkan peran SUPER_ADMIN.');
     }
 
