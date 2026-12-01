@@ -782,6 +782,8 @@ function registerNewBumdes(token, payload) {
     // 4. Buat Spreadsheet DB terisolasi (23 Tab) di folder 01_DATABASE_BUMDES
     const folderDb = DriveApp.getFolderById(props.getProperty('FOLDER_DB_ID'));
     const folderEvidenceRoot = DriveApp.getFolderById(props.getProperty('FOLDER_EVIDENCE_ID'));
+    enforcePrivateDriveFolder_(folderDb, 'Folder database');
+    enforcePrivateDriveFolder_(folderEvidenceRoot, 'Folder bukti dukung');
     const safeName = namaBumdes.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 40);
     const dbName = 'DB_' + kodeDesa.replace(/\./g, '') + '_' + safeName + '_' + tahunBuku;
     const idBumdes = 'BMD-' + kodeDesa.replace(/\./g, '') + '-' + Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyMMddHHmm');
