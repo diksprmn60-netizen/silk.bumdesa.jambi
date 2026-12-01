@@ -65,9 +65,8 @@ function assertImportSnapshotTenant_(snapshot, expectedTenantId) {
   const headers = profile && Array.isArray(profile.headers) ? profile.headers : [];
   const rows = profile && Array.isArray(profile.rows) ? profile.rows : [];
   const idIndex = headers.indexOf('id_bumdes');
-  if (idIndex < 0 || !rows.some(function (row) {
-    return String(row[idIndex] || '') === String(expectedTenantId || '');
-  })) {
+  if (idIndex < 0 || rows.length !== 1 ||
+      String(rows[0][idIndex] || '') !== String(expectedTenantId || '')) {
     throw new Error('FORBIDDEN: Snapshot tidak terbukti berasal dari BUMDesa yang sedang aktif.');
   }
   return true;
