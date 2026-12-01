@@ -242,10 +242,13 @@ function requireAuth_(token, allowedRoles) {
     let isAllowed = allowedRoles.includes(session.role);
     if (!isAllowed && session.role === 'BPKP_DEV') {
       const eff = String(session.effective_role || 'ALL').toUpperCase();
-      isAllowed = (eff === 'ALL') || allowedRoles.includes(eff);
+      // ALL adalah mode simulasi default DIREKTUR pada tenant, bukan wildcard yang
+      // melewati seluruh pemeriksaan role backend.
+      const simulatedRole = eff === 'ALL' ? 'DIREKTUR' : eff;
+      isAllowed = allowedRoles.includes(simulatedRole);
     }
     if (!isAllowed) {
-      throw new Error('FORBIDDEN: Peran ' + session.role + ' tidak berwenang mengakses fungsi ini.');
+      throw new Error('FORBIDDEN: Peran ' + session.role + ' (simulasi ' + (session.effective_role || '-') + ') tidak berwenang mengakses fungsi ini.');
     }
   }
   return session;
