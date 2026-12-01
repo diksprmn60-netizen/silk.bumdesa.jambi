@@ -261,11 +261,15 @@ function assertUniqueBpkpDeveloper_(session) {
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][3] || '').toUpperCase() === 'BPKP_DEV') devRows.push(rows[i]);
   }
+  const expectedId = 'USR-BPKP-001';
+  const expectedUsername = String(APP_CONFIG.DEFAULT_BPKP_USER || 'bpkp_dev').toLowerCase();
   if (devRows.length !== 1 ||
-      String(devRows[0][0]) !== String(session.user_id) ||
-      String(devRows[0][1]).toLowerCase() !== String(session.username).toLowerCase() ||
-      String(devRows[0][10]).toUpperCase() !== 'AKTIF') {
-    throw new Error('FORBIDDEN: Identitas BPKP_DEV tidak tunggal, tidak cocok, atau tidak aktif. Hubungi pemilik sistem.');
+      String(devRows[0][0] || '') !== expectedId ||
+      String(devRows[0][1] || '').toLowerCase() !== expectedUsername ||
+      String(devRows[0][10] || '').toUpperCase() !== 'AKTIF' ||
+      String(session.user_id || '') !== expectedId ||
+      String(session.username || '').toLowerCase() !== expectedUsername) {
+    throw new Error('FORBIDDEN: Identitas BPKP_DEV harus tunggal, aktif, dan cocok dengan seed resmi USR-BPKP-001/bpkp_dev.');
   }
   return true;
 }
