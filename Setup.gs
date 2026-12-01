@@ -444,6 +444,7 @@ function runInitialSetup(options) {
     }
 
     const rootFolder = DriveApp.getFolderById(rootFolderId);
+    enforcePrivateDriveFolder_(rootFolder, 'Root folder SILK');
 
     // 1. Pastikan Pepper Secret kriptografis tersedia di ScriptProperties (bukan di Sheet)
     if (!props.getProperty('PEPPER_SECRET')) {
@@ -455,6 +456,9 @@ function runInitialSetup(options) {
     const folderDb = getOrCreateSubfolder_(rootFolder, APP_CONFIG.FOLDER_DB_NAME);
     const folderEvidence = getOrCreateSubfolder_(rootFolder, APP_CONFIG.FOLDER_EVIDENCE_NAME);
     const folderBackup = getOrCreateSubfolder_(rootFolder, APP_CONFIG.FOLDER_BACKUP_NAME);
+    enforcePrivateDriveFolder_(folderDb, 'Folder database');
+    enforcePrivateDriveFolder_(folderEvidence, 'Folder bukti dukung');
+    enforcePrivateDriveFolder_(folderBackup, 'Folder backup');
 
     props.setProperties({
       ROOT_FOLDER_ID: rootFolder.getId(),
@@ -670,6 +674,7 @@ function updateRootFolderConfig(token, payload) {
     const newRootId = parseDriveFolderId_(p.folder_input);
     if (!newRootId) throw new Error('Format Folder ID atau URL Google Drive tidak valid.');
     const newRoot = DriveApp.getFolderById(newRootId);
+    enforcePrivateDriveFolder_(newRoot, 'Root folder SILK');
 
     const props = PropertiesService.getScriptProperties();
     const updateProps = { ROOT_FOLDER_ID: newRoot.getId() };
@@ -678,6 +683,9 @@ function updateRootFolderConfig(token, payload) {
       const fDb = getOrCreateSubfolder_(newRoot, APP_CONFIG.FOLDER_DB_NAME);
       const fEv = getOrCreateSubfolder_(newRoot, APP_CONFIG.FOLDER_EVIDENCE_NAME);
       const fBk = getOrCreateSubfolder_(newRoot, APP_CONFIG.FOLDER_BACKUP_NAME);
+      enforcePrivateDriveFolder_(fDb, 'Folder database');
+      enforcePrivateDriveFolder_(fEv, 'Folder bukti dukung');
+      enforcePrivateDriveFolder_(fBk, 'Folder backup');
       updateProps.FOLDER_DB_ID = fDb.getId();
       updateProps.FOLDER_EVIDENCE_ID = fEv.getId();
       updateProps.FOLDER_BACKUP_ID = fBk.getId();
@@ -786,6 +794,7 @@ function registerNewBumdes(token, payload) {
 
     // 5. Buat folder bukti dukung khusus desa (tetap Private / Restricted)
     const evFolder = getOrCreateSubfolder_(folderEvidenceRoot, kodeDesa.replace(/\./g, '') + '_' + safeName);
+    enforcePrivateDriveFolder_(evFolder, 'Folder bukti tenant ' + idBumdes);
 
     // 6. Isi Profil Awal, Kebijakan Default Kepmendesa 136/2022, Unit PUSAT, & COA Aktif
     const nowStr = nowWibIso_();
@@ -996,6 +1005,7 @@ function runWeeklyBackupAndQuotaCheck() {
   if (!masterId || !backupFolderId) return;
 
   const backupFolder = DriveApp.getFolderById(backupFolderId);
+  enforcePrivateDriveFolder_(backupFolder, 'Folder backup');
   const stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd_HHmm');
   DriveApp.getFileById(masterId).makeCopy('BACKUP_MASTER_' + stamp, backupFolder);
 
@@ -1035,6 +1045,20 @@ function runWeeklyBackupAndQuotaCheck() {
 }
 
 /* =========================== HELPER INTERNAL =========================== */
+
+function enforcePrivateDriveFolder_(folder, labelOpt) {
+  if (!folder) throw new Error('SECURITY_ERROR: Folder Drive tidak tersedia.');
+  try {
+    folder.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+    if (folder.getSharingAccess() !== DriveApp.Access.PRIVATE) {
+      throw new Error('Mode akses folder masih bukan PRIVATE.');
+    }
+  } catch (e) {
+    throw new Error('SECURITY_ERROR: Gagal memastikan ' + String(labelOpt || 'folder Drive') +
+      ' berada pada mode PRIVATE: ' + e.message);
+  }
+  return folder;
+}
 
 function getOrCreateSubfolder_(parentFolder, name) {
   const iter = parentFolder.getFoldersByName(name);
