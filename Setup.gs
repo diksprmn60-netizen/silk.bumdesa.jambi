@@ -491,6 +491,10 @@ function runInitialSetup(options) {
         'id_policy', 'policy_key', 'policy_name', 'allowed_roles_json',
         'source_reference', 'source_article', 'effective_from', 'effective_to',
         'version', 'status', 'changed_by', 'changed_at', 'reason'
+      ],
+      tb_authorization_audit: [
+        'id_audit', 'timestamp_wib', 'actor_user_id', 'actor_username', 'actor_role',
+        'action', 'target_id', 'before_json', 'after_json', 'reason'
       ]
     };
 
