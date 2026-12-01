@@ -225,10 +225,14 @@ function createMasterDbBackup_(master) {
   let folder;
   if (folderId) {
     folder = DriveApp.getFolderById(folderId);
+    enforcePrivateDriveFolder_(folder, 'Folder backup Master DB');
   } else {
     const rootId = String(props.getProperty('ROOT_FOLDER_ID') || '').trim();
     if (!rootId) throw new Error('FOLDER_BACKUP_ID dan ROOT_FOLDER_ID tidak tersedia; backup tidak dapat dibuat.');
-    folder = getOrCreateSubfolder_(DriveApp.getFolderById(rootId), APP_CONFIG.FOLDER_BACKUP_NAME);
+    const root = DriveApp.getFolderById(rootId);
+    enforcePrivateDriveFolder_(root, 'Root folder SILK');
+    folder = getOrCreateSubfolder_(root, APP_CONFIG.FOLDER_BACKUP_NAME);
+    enforcePrivateDriveFolder_(folder, 'Folder backup Master DB');
     props.setProperty('FOLDER_BACKUP_ID', folder.getId());
   }
   const stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd_HHmmss');
