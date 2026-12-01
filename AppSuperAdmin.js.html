@@ -1,5 +1,104 @@
 <script>
 
+
+async function loadMasterDbMigration() {
+  showLoader('Memeriksa struktur dan data Master Database...');
+  try {
+    const preview = await callServer('previewMasterDbMigration', STATE.token);
+    renderMasterDbMigrationPreview_(preview);
+    const reviews = await callServer('getMasterDataChangeReviews', STATE.token, 'PENDING');
+    renderMasterDbCoaReviews_(reviews.items || []);
+  } catch (err) {
+    showToast(err.message, 'error');
+    const box = document.getElementById('masterDbMigrationPreview');
+    if (box) box.innerHTML = '<strong>Preview gagal:</strong> ' + esc(err.message);
+  } finally {
+    hideLoader();
+  }
+}
+
+function renderMasterDbMigrationPreview_(p) {
+  const box = document.getElementById('masterDbMigrationPreview');
+  if (!box) return;
+  if (!p || !p.ok) {
+    box.className = 'alert-box alert-WARNING';
+    box.innerHTML = '<strong>Migrasi diblokir.</strong><br>' + esc((p && p.errors || ['Preview tidak tersedia.']).join(' | '));
+    return;
+  }
+  const schema = (p.schema_changes || []).map(function (x) {
+    return '<li><code>' + esc(x.sheet) + '</code>: ' + esc(x.action) +
+      (x.missing_columns && x.missing_columns.length ? ' — tambah: ' + esc(x.missing_columns.join(', ')) : '') + '</li>';
+  }).join('');
+  box.className = 'alert-box alert-INFO';
+  box.innerHTML =
+    '<strong>Preview versi ' + esc(p.migration_version) + '</strong>' +
+    '<div>Master DB: ' + esc(p.master_db_name) + '</div>' +
+    '<div style="margin-top:8px;"><strong>Perubahan struktur</strong><ul>' + (schema || '<li>Tidak ada perubahan struktur.</li>') + '</ul></div>' +
+    '<div><strong>Wilayah</strong> (' + esc(p.wilayah.source_file || 'CSV tidak ditemukan') + '): ' +
+      'sumber ' + Number(p.wilayah.source_rows || 0) + ' baris; tambah ' + Number(p.wilayah.insert || 0) +
+      '; perbarui ' + Number(p.wilayah.update || 0) + '; tetap ' + Number(p.wilayah.unchanged || 0) + '</div>' +
+    '<div><strong>COA</strong> (' + esc(p.coa.source_file || 'CSV tidak ditemukan') + '): ' +
+      'sumber ' + Number(p.coa.source_rows || 0) + ' baris; tambah ' + Number(p.coa.insert || 0) +
+      '; perlu review ' + Number(p.coa.review_required || 0) + '; tetap ' + Number(p.coa.unchanged || 0) + '</div>' +
+    '<div style="margin-top:8px;color:#475569;">' + esc(p.warning || '') + '</div>';
+  const btn = document.getElementById('btnApplyMasterDbMigration');
+  if (btn) btn.disabled = false;
+}
+
+function renderMasterDbCoaReviews_(rows) {
+  const box = document.getElementById('masterDbCoaReviewList');
+  if (!box) return;
+  if (!rows.length) {
+    box.innerHTML = '<div style="padding:10px;color:#64748B;">Tidak ada perubahan COA yang menunggu review.</div>';
+    return;
+  }
+  let html = '<table><thead><tr><th>Kode Akun</th><th>Data Saat Ini</th><th>Usulan Sumber</th><th>Sumber</th><th>Aksi</th></tr></thead><tbody>';
+  rows.forEach(function (r) {
+    html += '<tr><td><code>' + esc(r.record_key) + '</code></td>' +
+      '<td><code>' + esc(r.before_json) + '</code></td>' +
+      '<td><code>' + esc(r.proposed_json) + '</code></td>' +
+      '<td>' + esc(r.source_file) + '</td>' +
+      '<td><button type="button" class="btn btn-primary" onclick="reviewMasterCoaChangeUi(\'' + esc(r.id_request) + '\',\'APPROVE\')">Setujui</button> ' +
+      '<button type="button" class="btn btn-outline" onclick="reviewMasterCoaChangeUi(\'' + esc(r.id_request) + '\',\'REJECT\')">Tolak</button></td></tr>';
+  });
+  box.innerHTML = html + '</tbody></table>';
+}
+
+async function applyMasterDbMigrationUi() {
+  const reason = document.getElementById('masterDbMigrationReason').value.trim();
+  if (!reason) return showToast('Alasan pelaksanaan migrasi wajib diisi.', 'warn');
+  if (!window.confirm('Sistem akan membuat backup lalu mengubah struktur Master DB, menyinkronkan wilayah, dan memasukkan perubahan COA ke antrean review. Lanjutkan?')) return;
+  showLoader('Membuat backup dan menerapkan migrasi Master DB...');
+  try {
+    const result = await callServer('applyMasterDbMigration', STATE.token, reason);
+    const x = result.summary || {};
+    showToast('Migrasi berhasil. Backup: ' + (x.backup ? x.backup.file_name : 'tersedia'));
+    await loadMasterDbMigration();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
+async function reviewMasterCoaChangeUi(requestId, decision) {
+  const note = window.prompt('Catatan review COA (wajib):');
+  if (note === null) return;
+  if (!String(note).trim()) return showToast('Catatan review wajib diisi.', 'warn');
+  const verb = decision === 'APPROVE' ? 'menyetujui' : 'menolak';
+  if (!window.confirm('Konfirmasi ' + verb + ' perubahan COA ini?')) return;
+  showLoader('Menyimpan keputusan review COA...');
+  try {
+    await callServer('reviewMasterCoaChange', STATE.token, requestId, decision, note.trim());
+    showToast('Keputusan review COA tersimpan.');
+    await loadMasterDbMigration();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    hideLoader();
+  }
+}
+
 async function loadAuthorizationSettings() {
   showLoader('Memuat konfigurasi kewenangan...');
   try {
