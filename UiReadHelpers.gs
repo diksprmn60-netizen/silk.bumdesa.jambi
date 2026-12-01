@@ -130,7 +130,7 @@ function listUsersForScope(token) {
   const session = requireAuth_(token, ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR']);
   const masterSs = getMasterDb_();
   let users = readTableAsObjects_(masterSs, 'tb_users');
-  if (session.role === 'DIREKTUR') {
+  if (getEffectiveRoleForSession_(session) === 'DIREKTUR') {
     users = users.filter(function (u) { return String(u.id_bumdes) === String(session.id_bumdes); });
   }
   // Jangan pernah kirim salt_hex atau password_hash ke browser!
@@ -256,7 +256,7 @@ function getDashboardAnalytics(token) {
 
   // 15 transaksi terbaru (untuk tabel dashboard)
   let recent = headers.slice();
-  if (session.role === 'PETUGAS_UNIT' && session.kode_unit_akses !== 'ALL') {
+  if (getEffectiveRoleForSession_(session) === 'PETUGAS_UNIT' && session.kode_unit_akses !== 'ALL') {
     const allowed = String(session.kode_unit_akses).split(',').map(function (s) { return s.trim().toUpperCase(); });
     recent = recent.filter(function (h) { return allowed.includes(String(h.kode_unit).toUpperCase()); });
   }
