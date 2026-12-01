@@ -1,0 +1,120 @@
+/**
+ * ============================================================================
+ * AuthorizationEngine.gs
+ * Konfigurasi kewenangan yang dikendalikan BPKP_DEV, versioned dan teraudit.
+ * ============================================================================
+ */
+
+function requireBpkpDeveloper_(token) {
+  const session = requireAuth_(token, ['BPKP_DEV']);
+  if (String(session.role || '').toUpperCase() !== 'BPKP_DEV') {
+    throw new Error('FORBIDDEN: Hanya identitas BPKP_DEV tunggal yang dapat mengubah konfigurasi kewenangan.');
+  }
+  assertUniqueBpkpDeveloper_(session);
+  return session;
+}
+
+function authorizationPolicyKey_(roles) {
+  const normalized = (Array.isArray(roles) ? roles : [])
+    .map(function (r) { return String(r || '').toUpperCase().trim(); })
+    .filter(Boolean)
+    .filter(function (r) { return r !== 'BPKP_DEV'; });
+  return 'ROLESET:' + Array.from(new Set(normalized)).sort().join('|');
+}
+
+/**
+ * Dipanggil requireAuth_ untuk menerapkan konfigurasi role yang aktif.
+ * Bila belum ada kebijakan, daftar role bawaan pada endpoint tetap berlaku.
+ */
+function getConfiguredRolesForGuard_(defaultRoles) {
+  const fallback = (defaultRoles || []).map(function (r) { return String(r).toUpperCase(); });
+  if (!fallback.length || (fallback.length === 1 && fallback[0] === 'BPKP_DEV')) return fallback;
+  try {
+    const master = getMasterDb_();
+    const sh = master.getSheetByName('tb_authority_policy');
+    if (!sh || sh.getLastRow() < 2) return fallback;
+    const key = authorizationPolicyKey_(fallback);
+    const now = nowWibIso_();
+    const rows = readTableAsObjects_(master, 'tb_authority_policy')
+      .filter(function (p) {
+        return String(p.policy_key) === key &&
+          String(p.status).toUpperCase() === 'ACTIVE' &&
+          (!p.effective_from || String(p.effective_from) <= now.substring(0, 10)) &&
+          (!p.effective_to || String(p.effective_to) >= now.substring(0, 10));
+      });
+    if (!rows.length) return fallback;
+    rows.sort(function (x, y) { return Number(y.version || 0) - Number(x.version || 0); });
+    const parsed = JSON.parse(String(rows[0].allowed_roles_json || '[]'));
+    if (!Array.isArray(parsed)) return fallback;
+    return parsed.map(function (r) { return String(r).toUpperCase(); });
+  } catch (e) {
+    // Gangguan konfigurasi tidak boleh membuat endpoint gagal terbuka.
+    return fallback;
+  }
+}
+
+function getAuthorizationPolicies(token) {
+  requireBpkpDeveloper_(token);
+  const master = getMasterDb_();
+  const sh = master.getSheetByName('tb_authority_policy');
+  return { ok: true, items: sh && sh.getLastRow() > 1 ? readTableAsObjects_(master, 'tb_authority_policy') : [] };
+}
+
+/**
+ * Menambahkan versi kebijakan baru; baris versi lama tidak ditimpa.
+ * source_reference wajib untuk menjaga hubungan konfigurasi dengan dokumen dasar.
+ */
+function saveAuthorizationPolicy(token, payload) {
+  const session = requireBpkpDeveloper_(token);
+  const p = payload || {};
+  const roles = Array.isArray(p.allowed_roles)
+    ? Array.from(new Set(p.allowed_roles.map(function (r) { return String(r || '').toUpperCase().trim(); })))
+    : [];
+  if (!roles.length) throw new Error('Pilih minimal satu role yang diizinkan.');
+  if (roles.some(function (r) { return !SECURITY_CONFIG.VALID_ROLES.includes(r) || r === 'BPKP_DEV'; })) {
+    throw new Error('Role tidak valid. BPKP_DEV merupakan identitas pengembang dan tidak dapat dimasukkan ke konfigurasi role tenant.');
+  }
+  const source = String(p.source_reference || '').trim();
+  if (!source) throw new Error('Referensi dasar kewenangan (AD/ART, Perdes, keputusan Musdes, SOP, atau dokumen relevan) wajib dicatat.');
+  const name = String(p.policy_name || '').trim();
+  if (!name) throw new Error('Nama kebijakan wajib diisi.');
+  const from = String(p.effective_from || '').trim();
+  const to = String(p.effective_to || '').trim();
+  if (from && !/^\\d{4}-\\d{2}-\\d{2}$/.test(from)) throw new Error('Tanggal mulai harus YYYY-MM-DD.');
+  if (to && !/^\\d{4}-\\d{2}-\\d{2}$/.test(to)) throw new Error('Tanggal akhir harus YYYY-MM-DD.');
+  if (from && to && to < from) throw new Error('Tanggal akhir tidak boleh lebih awal dari tanggal mulai.');
+
+  const master = getMasterDb_();
+  let sh = master.getSheetByName('tb_authority_policy');
+  if (!sh) {
+    sh = master.insertSheet('tb_authority_policy');
+    sh.appendRow(['id_policy','policy_key','policy_name','allowed_roles_json','source_reference','source_article',
+      'effective_from','effective_to','version','status','changed_by','changed_at','reason']);
+  }
+  const key = authorizationPolicyKey_(p.base_roles);
+  if (key === 'ROLESET:') throw new Error('base_roles wajib diisi dengan role set endpoint yang akan dikonfigurasi.');
+  const existing = sh.getLastRow() > 1 ? readTableAsObjects_(master, 'tb_authority_policy').filter(function (x) {
+    return String(x.policy_key) === key;
+  }) : [];
+  const version = existing.reduce(function (m, x) { return Math.max(m, Number(x.version || 0)); }, 0) + 1;
+  const row = {
+    id_policy: generateId_('POL'),
+    policy_key: key,
+    policy_name: name,
+    allowed_roles_json: JSON.stringify(roles),
+    source_reference: source,
+    source_article: String(p.source_article || '').trim(),
+    effective_from: from,
+    effective_to: to,
+    version: version,
+    status: String(p.status || 'ACTIVE').toUpperCase() === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+    changed_by: session.user_id,
+    changed_at: nowWibIso_(),
+    reason: String(p.reason || '').trim()
+  };
+  appendObjectRow_(master, 'tb_authority_policy', row);
+  appendAuthorizationAudit_(session, 'CHANGE_AUTHORITY_POLICY', row.id_policy,
+    existing.length ? { latest_version: version - 1 } : null, row,
+    row.reason || 'Perubahan konfigurasi kewenangan');
+  return { ok: true, id_policy: row.id_policy, policy_key: key, version: version };
+}
