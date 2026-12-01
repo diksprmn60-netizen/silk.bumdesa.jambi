@@ -363,7 +363,7 @@ function submitWizardSaldoAwal(token, payload) {
     jenis_jurnal: 'SALDO_AWAL',
     keterangan_umum: 'Saldo Awal Tahun Buku ' + policy.tahun_buku,
     url_bukti_dukung: payload.url_bukti_dukung || '',
-    status_posting: session.role === 'DIREKTUR' ? 'POSTED' : 'PENDING_APPROVAL',
+    status_posting: getEffectiveRoleForSession_(session) === 'DIREKTUR' ? 'POSTED' : 'PENDING_APPROVAL',
     _internal_allow_control_account: true,
     lines: lines
   });
@@ -445,7 +445,7 @@ function createJurnalKoreksi(token, idJurnalAsal, alasanKoreksi, tglKoreksiOpt) 
     ? (' [Pisah Batas: asal ' + asalTgl + ' -> koreksi ' + tglEfektif + ']')
     : '';
 
-  const status = session.role === 'DIREKTUR' ? 'POSTED' : 'PENDING_APPROVAL';
+  const status = getEffectiveRoleForSession_(session) === 'DIREKTUR' ? 'POSTED' : 'PENDING_APPROVAL';
   return postJournalCore_(ss, session, {
     tgl_transaksi: tglEfektif,
     kode_unit: asal.kode_unit,
@@ -1899,7 +1899,7 @@ function runMonthlyAccrualForTenantInternal_(ss, sessionOpt, periodeBulan, opts)
 function runBatchPenyesuaianBulan(token, periodeBulan) {
   const session = requireAuth_(token, ['DIREKTUR', 'BENDAHARA']);
   const ss = getTenantDb_(session);
-  const statusMode = session.role === 'DIREKTUR' ? 'POSTED' : 'PENDING_APPROVAL';
+  const statusMode = getEffectiveRoleForSession_(session) === 'DIREKTUR' ? 'POSTED' : 'PENDING_APPROVAL';
   return runMonthlyAccrualForTenantInternal_(ss, session, periodeBulan, {
     status_posting: statusMode,
     _skip_retroactive_warning: false
