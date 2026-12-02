@@ -2,7 +2,7 @@
 
 Tanggal audit: 2026-12-02  
 Branch kerja: `feature/ui-redesign-v3`  
-Status: tahap 1 — role shell, navigasi, dashboard shortcuts, dan administrasi akun
+Status: tahap 2 — role shell, manifest izin efektif, tab/subtab, dan data minimization
 
 ## Tujuan dan batas audit
 
@@ -23,6 +23,9 @@ Penyembunyian elemen GUI bukan kontrol keamanan. Semua operasi dan pembacaan dat
 | GUI-07 | Tombol pemindahan draft AI ke Jurnal Umum tidak memeriksa akses transaksi pengguna. | Pengguna read-only dapat memicu pengisian formulir tersembunyi meskipun navigasi ke transaksi ditolak. | Tombol hanya ditampilkan untuk role dengan akses transaksi; fungsi pengisian juga memiliki guard frontend. |
 | GUI-08 | Tab operasional di dalam halaman belum mengikuti perbedaan izin per endpoint (tarif, setoran kolektor, jurnal umum, retur, pencairan LKD, dan tutup buku). | Pengguna dapat melihat form/tombol yang backend akan tolak. | Tab/form khusus PETUGAS_UNIT disembunyikan dan `switchSubTab()` menolak akses tab tersebut; tombol tutup buku dibatasi DIREKTUR. |
 | GUI-09 | Pengguna read-only tidak dapat mengakses repositori kepatuhan walaupun endpoint baca mengizinkan; tombol cabut dokumen juga tampil untuk BENDAHARA. | Pengawas/Penasihat kehilangan fungsi pengawasan; Bendahara melihat aksi yang tidak berwenang. | Kepatuhan ditampilkan read-only untuk Pengawas/Penasihat; revisi/tindak lanjut hanya untuk Direktur/Sekretaris/Bendahara dan pencabutan hanya untuk Direktur/Sekretaris. |
+| GUI-10 | Tagihan/pelunasan utang dan transfer RK menggunakan permission transaksi kas umum. | PETUGAS_UNIT dapat melihat tindakan yang endpoint-nya hanya mengizinkan Direktur/Bendahara. | Ditambahkan `transaction.payable.write` dan `transaction.internal_transfer.write`; tab utang dan panel transfer RK mengikuti manifest terpisah. |
+| GUI-11 | Subtab Profil terlihat meskipun form di dalamnya memiliki permission berbeda. | Sekretaris dapat membuka tab Kebijakan yang endpoint-nya hanya mengizinkan Direktur/Bendahara. | Setiap tab Profil diberi permission sendiri dan `switchSubTab()` memvalidasi permission tab. |
+| GUI-12 | PETUGAS_UNIT diizinkan memanggil `saveMitra`, meskipun tidak memiliki halaman Profil; bootstrap juga mengirim kontak/alamat/batas kredit seluruh mitra. | Ketidakkonsistenan otorisasi dan paparan data mitra lintas unit. | `saveMitra` dibatasi Direktur/Bendahara; Petugas hanya menerima ID, nama, dan peran mitra aktif untuk dropdown transaksi.
 
 ## Baseline visibilitas tahap 1
 
@@ -41,7 +44,7 @@ Baseline berikut adalah kebijakan presentasi GUI, bukan pengganti matriks kewena
 
 Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective role untuk tampilan tenant. Identitas asli tetap BPKP_DEV di server.
 
-## Perubahan kode tahap 1
+## Perubahan kode tahap 1–2
 
 - `AppAuth.js.html`
   - Menambahkan `getTenantUiAccess_()` dan `canAccessTenantPage_()`.
@@ -89,6 +92,8 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 - Regression test `00_Tenant_UI_Permission_Manifest_Coverage` memastikan seluruh role set manifest tersedia dalam katalog. Tes helper berhasil dijalankan dalam harness statis lokal; belum dijalankan di Apps Script.
 - Detail kunci permission, default role set, dan gap tercatat dalam `UI_PERMISSION_MANIFEST.md`.
 
+- `AuthorizationEngine.gs`, `Index.html`, `AppAuth.js.html`, `Code.gs`, dan `TestSuite.gs` diperbarui pada tahap 2 untuk permission utang/transfer RK, subtab Profil, dan minimisasi data mitra.
+
 ## Batasan yang masih terbuka — jangan dianggap selesai
 
 1. **Manifest tahap 2 baru mencakup halaman dan subset aksi utama, belum seluruh operasi di setiap halaman.** Seluruh tombol dinamis, ekspor, pembatalan, koreksi, persetujuan, dan operasi sekunder masih perlu dipetakan satu per satu ke guard endpoint.
@@ -112,6 +117,8 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 - [ ] PETUGAS_UNIT: bukti dukung tidak dapat dibaca lintas unit dan data mitra tidak melebihi kebutuhan workflow.
 - [ ] Semua role: coba panggil `navigateTenant()` ke halaman yang tidak diizinkan; harus ditolak oleh frontend.
 - [ ] BPKP_DEV: ubah satu kebijakan role set di sandbox, login ulang, dan pastikan manifest serta menu berubah sesuai konfigurasi baru.
+- [ ] PETUGAS_UNIT: pastikan tab Tagihan & Utang dan panel Transfer RK tidak terlihat, tetapi Pindah Kas/Bank tetap tersedia.
+- [ ] SEKRETARIS: pastikan tab Kebijakan tersembunyi, sedangkan Identitas, Pengurus, Unit, dan Publikasi sesuai izin aktif.
 - [ ] PETUGAS_UNIT: pastikan unit dan item bootstrap hanya berisi unit yang ditugaskan; coba akses data unit lain melalui endpoint.
 - [ ] Semua role: uji layar 360px, 390px, tablet, desktop, keyboard-only, dan reduced-motion.
 - [ ] Uji endpoint langsung untuk memastikan backend tetap menolak permintaan tanpa hak walaupun UI dimanipulasi.
