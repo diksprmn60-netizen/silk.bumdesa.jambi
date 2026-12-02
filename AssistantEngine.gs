@@ -97,12 +97,15 @@ function assistantValidateResult_(result, coaRows) {
     });
   let journalDraft = null;
   if (result.journal_draft && Array.isArray(result.journal_draft.lines)) {
+    let invalidLineCount = 0;
     const lines = result.journal_draft.lines.slice(0, 12).map(function (ln) {
       const code = String(ln.kode_akun || '');
-      if (!coaMap[code]) return null;
-      const debit = Math.round(Number(ln.debit) || 0);
-      const kredit = Math.round(Number(ln.kredit) || 0);
-      if (debit < 0 || kredit < 0 || (debit > 0 && kredit > 0)) return null;
+      const debitRaw = Number(ln.debit);
+      const kreditRaw = Number(ln.kredit);
+      if (!coaMap[code] || !isFinite(debitRaw) || !isFinite(kreditRaw)) { invalidLineCount++; return null; }
+      const debit = Math.round(debitRaw);
+      const kredit = Math.round(kreditRaw);
+      if (debit < 0 || kredit < 0 || (debit > 0 && kredit > 0) || (debit === 0 && kredit === 0)) { invalidLineCount++; return null; }
       return { kode_akun: code, nama_akun: coaMap[code].nama_akun, debit: debit, kredit: kredit, reason: String(ln.reason || '').substring(0, 300) };
     }).filter(Boolean);
     if (lines.length >= 2) {
@@ -113,7 +116,8 @@ function assistantValidateResult_(result, coaRows) {
         lines: lines,
         total_debit: totalDebit,
         total_kredit: totalKredit,
-        balanced: totalDebit > 0 && totalDebit === totalKredit,
+        invalid_lines: invalidLineCount,
+        balanced: invalidLineCount === 0 && totalDebit > 0 && totalDebit === totalKredit,
         status: 'DRAFT_ONLY_NOT_POSTED'
       };
     }
