@@ -66,7 +66,7 @@ function renderComplianceAoiTable_(aoiList) {
         '<td>' + esc(a.catatan_aoi) + '</td>' +
         '<td>' + esc(a.rekomendasi) + '</td>' +
         '<td>' + esc(a.penanggung_jawab || '-') + (a.target_selesai ? ('<br><small>Target: ' + esc(a.target_selesai) + '</small>') : '') + '</td>' +
-        '<td>' + (['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'].includes(String(getEffectiveRole_()).toUpperCase()) ? '<button type="button" class="btn btn-primary btn-sm" onclick="prefillComplianceForm(\'' + esc(a.kode) + '\',\'REVISI\')">Tindak Lanjut</button>' : '-') + '</td>' +
+        '<td>' + (typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('compliance.document.write') ? '<button type="button" class="btn btn-primary btn-sm" onclick="prefillComplianceForm(\'' + esc(a.kode) + '\',\'REVISI\')">Tindak Lanjut</button>' : '-') + '</td>' +
       '</tr>';
     });
   }
@@ -75,8 +75,8 @@ function renderComplianceAoiTable_(aoiList) {
 
 function renderComplianceRepoTable_(docs) {
   const tbl = document.getElementById('tblComplianceRepo');
-  const effectiveRole = typeof getEffectiveRole_ === 'function' ? getEffectiveRole_() : '';
-  const canRevoke = ['DIREKTUR', 'SEKRETARIS'].includes(String(effectiveRole).toUpperCase());
+  const canRevoke = typeof canAccessUiPermission_ === 'function' &&
+    canAccessUiPermission_('compliance.document.revoke');
   if (!tbl) return;
   const filterMode = (document.getElementById('cmpRepoFilter') && document.getElementById('cmpRepoFilter').value) || 'AKTIF';
   const list = (docs || []).filter(function (d) {
