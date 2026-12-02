@@ -13,28 +13,199 @@ const PLANNING_DB_SCHEMA_ = {
   tb_plan_ews_alert: ['id_alert','id_plan','id_kpi','kode_unit','periode_evaluasi','target_kumulatif','realisasi_kumulatif','capaian_persen','severity','rule_code','status','created_at','closed_by','closed_at','resolution_note'],
   tb_plan_action: ['id_action','id_alert','id_plan','kode_unit','uraian_tindakan','penanggung_jawab','target_selesai','status','evidence_ref','created_by','created_at','verified_by','verified_at'],
   tb_plan_version: ['id_version','id_plan','versi','snapshot_json','alasan_perubahan','created_by','created_at'],
-  tb_plan_workflow_log: ['id_log','id_plan','aksi','status_sebelum','status_sesudah','aktor_user_id','aktor_username','aktor_role','catatan','waktu_wib']
+  tb_plan_workflow_log: ['id_log','id_plan','aksi','status_sebelum','status_sesudah','aktor_user_id','aktor_username','aktor_role','catatan','waktu_wib'],
+  tb_schema_registry: ['schema_key','schema_version','schema_checksum','status','applied_at','applied_by'],
+  tb_schema_migration_log: ['id_migration','schema_key','migration_key','from_version','to_version','status','started_at','finished_at','actor_user_id','actor_username','actor_role','detail_json','error_message']
 };
 
-function ensurePlanningSchema_(ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    Object.keys(PLANNING_DB_SCHEMA_).forEach(function (name) {
-      const expected = PLANNING_DB_SCHEMA_[name];
-      let sh = ss.getSheetByName(name);
-      if (!sh) sh = ss.insertSheet(name);
-      if (sh.getLastRow() === 0 || sh.getLastColumn() === 0) {
-        sh.getRange(1, 1, 1, expected.length).setValues([expected]);
-        return;
-      }
-      const actual = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function (v) { return String(v).trim(); });
-      const seen = {};
-      actual.forEach(function (h) { if (!h || seen[h]) throw new Error('PLANNING_SCHEMA_INVALID: Header kosong/duplikat pada ' + name); seen[h] = true; });
-      const missing = expected.filter(function (h) { return actual.indexOf(h) === -1; });
-      if (missing.length) sh.getRange(1, sh.getLastColumn() + 1, 1, missing.length).setValues([missing]);
+// Bump this value whenever PLANNING_DB_SCHEMA_ changes intentionally.
+const PLANNING_SCHEMA_VERSION_ = 2;
+
+function planningSchemaBuildPlan_(schema, snapshots) {
+  const plan = { createSheets: [], initializeSheets: [], appendColumns: {}, changed: false, details: [] };
+  Object.keys(schema).forEach(function (name) {
+    const expected = schema[name];
+    const expectedSeen = {};
+    expected.forEach(function (header) {
+      const key = String(header || '').trim().toLowerCase();
+      if (!key || expectedSeen[key]) throw new Error('PLANNING_SCHEMA_INVALID: Definisi header kosong/duplikat pada ' + name);
+      expectedSeen[key] = true;
     });
-  } finally { lock.releaseLock(); }
+    const snap = snapshots[name];
+    if (!snap || !snap.exists) {
+      plan.createSheets.push(name);
+      plan.details.push({ sheet: name, action: 'CREATE_TABLE', columns: expected.slice() });
+      plan.changed = true;
+      return;
+    }
+    const actual = (snap.headers || []).map(function (value) { return String(value === null || value === undefined ? '' : value).trim(); });
+    if (!actual.length) {
+      if (snap.hasData) throw new Error('PLANNING_SCHEMA_INVALID: Header kosong tetapi sheet berisi data pada ' + name);
+      plan.initializeSheets.push(name);
+      plan.details.push({ sheet: name, action: 'INITIALIZE_HEADER', columns: expected.slice() });
+      plan.changed = true;
+      return;
+    }
+    const seen = {};
+    actual.forEach(function (header) {
+      const key = header.toLowerCase();
+      if (!key) throw new Error('PLANNING_SCHEMA_INVALID: Header kosong di tengah/awal baris header pada ' + name);
+      if (seen[key]) throw new Error('PLANNING_SCHEMA_INVALID: Header duplikat (tidak peka huruf besar/kecil) pada ' + name + ': ' + header);
+      seen[key] = true;
+    });
+    const missing = expected.filter(function (header) { return !seen[String(header).toLowerCase()]; });
+    if (missing.length) {
+      plan.appendColumns[name] = missing;
+      plan.details.push({ sheet: name, action: 'APPEND_COLUMNS', columns: missing.slice() });
+      plan.changed = true;
+    }
+  });
+  return plan;
+}
+
+function planningSchemaChecksum_(schema) {
+  const canonical = Object.keys(schema).sort().map(function (name) {
+    return name + ':' + schema[name].join('|');
+  }).join('\\n');
+  // Stable FNV-1a checksum; used for drift detection, not cryptographic security.
+  let hash = 2166136261;
+  for (let i = 0; i < canonical.length; i++) {
+    hash ^= canonical.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return ('00000000' + (hash >>> 0).toString(16)).slice(-8);
+}
+
+function planningSchemaSnapshots_(ss, schema) {
+  const snapshots = {};
+  Object.keys(schema).forEach(function (name) {
+    const sh = ss.getSheetByName(name);
+    if (!sh) {
+      snapshots[name] = { exists: false, headers: [], hasData: false };
+      return;
+    }
+    const lastCol = sh.getLastColumn();
+    const lastRow = sh.getLastRow();
+    snapshots[name] = {
+      exists: true,
+      headers: lastCol > 0 ? sh.getRange(1, 1, 1, lastCol).getValues()[0] : [],
+      hasData: lastRow > 1
+    };
+  });
+  return snapshots;
+}
+
+function planningSchemaGetRegistry_(ss) {
+  const rows = readTableAsObjects_(ss, 'tb_schema_registry');
+  const matches = rows.filter(function (row) { return String(row.schema_key || '') === 'PLANNING_TENANT'; });
+  if (matches.length > 1) throw new Error('PLANNING_SCHEMA_REGISTRY_DUPLICATE: Lebih dari satu registry PLANNING_TENANT.');
+  return matches.length ? matches[0] : null;
+}
+
+function planningSchemaUpdateLog_(ss, migrationId, patch) {
+  if (!updateRowByKey_(ss, 'tb_schema_migration_log', 'id_migration', migrationId, patch)) {
+    throw new Error('PLANNING_SCHEMA_LOG_UPDATE_FAILED: Catatan migrasi tidak ditemukan: ' + migrationId);
+  }
+}
+
+function ensurePlanningSchema_(ss, actor) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let migrationId = '';
+  let logStarted = false;
+  try {
+    const snapshots = planningSchemaSnapshots_(ss, PLANNING_DB_SCHEMA_);
+    const plan = planningSchemaBuildPlan_(PLANNING_DB_SCHEMA_, snapshots);
+    const checksum = planningSchemaChecksum_(PLANNING_DB_SCHEMA_);
+    const actorInfo = actor || {};
+    const actorId = String(actorInfo.user_id || 'SYSTEM');
+    const actorName = String(actorInfo.username || 'SYSTEM');
+    const actorRole = String(actorInfo.role || 'SYSTEM');
+
+    // Metadata tables are initialized first so every subsequent schema change is traceable.
+    ['tb_schema_registry','tb_schema_migration_log'].forEach(function (name) {
+      if (plan.createSheets.indexOf(name) >= 0) {
+        const sh = ss.insertSheet(name);
+        sh.getRange(1, 1, 1, PLANNING_DB_SCHEMA_[name].length).setValues([PLANNING_DB_SCHEMA_[name]]);
+      } else if (plan.initializeSheets.indexOf(name) >= 0) {
+        const sh = ss.getSheetByName(name);
+        sh.getRange(1, 1, 1, PLANNING_DB_SCHEMA_[name].length).setValues([PLANNING_DB_SCHEMA_[name]]);
+      }
+    });
+
+    // Re-read registry only after its table has a valid header.
+    const registry = planningSchemaGetRegistry_(ss);
+    const currentVersion = registry ? Number(registry.schema_version || 0) : 0;
+    if (currentVersion > PLANNING_SCHEMA_VERSION_) {
+      throw new Error('PLANNING_SCHEMA_NEWER_VERSION: Tenant schema version ' + currentVersion + ' lebih baru daripada kode ' + PLANNING_SCHEMA_VERSION_ + '.');
+    }
+    if (registry && currentVersion === PLANNING_SCHEMA_VERSION_ &&
+        String(registry.schema_checksum || '') !== checksum) {
+      throw new Error('PLANNING_SCHEMA_CHECKSUM_MISMATCH: Definisi schema berubah tanpa menaikkan PLANNING_SCHEMA_VERSION_. Bump versi dan siapkan migrasi eksplisit.');
+    }
+
+    const needsMigration = plan.changed || !registry || currentVersion < PLANNING_SCHEMA_VERSION_;
+    if (!needsMigration) return { ok: true, changed: false, schema_version: currentVersion };
+
+    migrationId = generateId_('MIG');
+    const migrationKey = currentVersion < PLANNING_SCHEMA_VERSION_ ? 'PLANNING_SCHEMA_V' + PLANNING_SCHEMA_VERSION_ : 'PLANNING_SCHEMA_DRIFT_REPAIR';
+    const logSheet = ss.getSheetByName('tb_schema_migration_log');
+    const logRow = logSheet.getLastRow() + 1;
+    appendObjectRow_(ss, 'tb_schema_migration_log', {
+      id_migration: migrationId, schema_key: 'PLANNING_TENANT', migration_key: migrationKey,
+      from_version: currentVersion, to_version: PLANNING_SCHEMA_VERSION_, status: 'STARTED',
+      started_at: nowWibIso_(), finished_at: '', actor_user_id: actorId,
+      actor_username: actorName, actor_role: actorRole,
+      detail_json: JSON.stringify(plan.details), error_message: ''
+    });
+    logStarted = true;
+
+    // Apply only additive operations. Existing headers and all data rows are preserved.
+    plan.createSheets.filter(function (name) { return name !== 'tb_schema_registry' && name !== 'tb_schema_migration_log'; })
+      .forEach(function (name) {
+        const sh = ss.insertSheet(name);
+        sh.getRange(1, 1, 1, PLANNING_DB_SCHEMA_[name].length).setValues([PLANNING_DB_SCHEMA_[name]]);
+      });
+    plan.initializeSheets.filter(function (name) { return name !== 'tb_schema_registry' && name !== 'tb_schema_migration_log'; })
+      .forEach(function (name) {
+        const sh = ss.getSheetByName(name);
+        sh.getRange(1, 1, 1, PLANNING_DB_SCHEMA_[name].length).setValues([PLANNING_DB_SCHEMA_[name]]);
+      });
+    Object.keys(plan.appendColumns).forEach(function (name) {
+      const missing = plan.appendColumns[name];
+      const sh = ss.getSheetByName(name);
+      sh.getRange(1, sh.getLastColumn() + 1, 1, missing.length).setValues([missing]);
+    });
+
+    const registryPatch = {
+      schema_key: 'PLANNING_TENANT', schema_version: PLANNING_SCHEMA_VERSION_,
+      schema_checksum: checksum, status: 'APPLIED',
+      applied_at: nowWibIso_(), applied_by: actorId + ':' + actorName + ':' + actorRole
+    };
+    if (!updateRowByKey_(ss, 'tb_schema_registry', 'schema_key', 'PLANNING_TENANT', registryPatch)) {
+      appendObjectRow_(ss, 'tb_schema_registry', registryPatch);
+    }
+    planningSchemaUpdateLog_(ss, migrationId, {
+      status: 'SUCCEEDED', finished_at: nowWibIso_(),
+      detail_json: JSON.stringify({ operations: plan.details, schema_checksum: checksum }),
+      error_message: ''
+    });
+    return { ok: true, changed: true, schema_version: PLANNING_SCHEMA_VERSION_, migration_id: migrationId };
+  } catch (error) {
+    if (logStarted && migrationId) {
+      try {
+        planningSchemaUpdateLog_(ss, migrationId, {
+          status: 'FAILED', finished_at: nowWibIso_(),
+          error_message: String(error && error.message || error)
+        });
+      } catch (logError) {
+        Logger.log('PLANNING_SCHEMA_LOG_FAILURE: ' + String(logError && logError.message || logError));
+      }
+    }
+    throw error;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function planningSession_(token, roles) {
@@ -45,7 +216,7 @@ function planningSession_(token, roles) {
   const allowed = getConfiguredRolesForGuard_(roles);
   if (allowed.indexOf(role) < 0) throw new Error('FORBIDDEN: Role ' + role + ' tidak memiliki kewenangan untuk tindakan perencanaan ini.');
   const ss = getTenantDb_(session);
-  ensurePlanningSchema_(ss);
+  ensurePlanningSchema_(ss, { user_id: session.user_id, username: session.username, role: role });
   return { session: session, ss: ss, role: role };
 }
 
