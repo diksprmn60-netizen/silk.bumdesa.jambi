@@ -49,7 +49,9 @@ Page visibility means the role has a relevant read/workspace guard. It does not 
 
 | Action key | Default allowed roles | Primary endpoint / use |
 |---|---|---|
-| `transaction.cash.write` | DIREKTUR, BENDAHARA, PETUGAS_UNIT | Cash receipts, expenses, unit cash operations |
+| `transaction.cash.write` | DIREKTUR, BENDAHARA, PETUGAS_UNIT | Cash receipts, expenses, cash/bank transfers and agency transactions |
+| `transaction.payable.write` | DIREKTUR, BENDAHARA | Supplier invoices and payable settlement (`submitTagihanUtang`, `submitPelunasanUtang`) |
+| `transaction.internal_transfer.write` | DIREKTUR, BENDAHARA | Internal Pusat–Unit RK transfer (`submitTransferInternalRK`); cash/bank transfer remains a separate cash permission |
 | `transaction.journal.write` | DIREKTUR, BENDAHARA | General journal and journal correction |
 | `transaction.approve` | DIREKTUR | Approve, reject, return pending journal |
 | `saldo_awal.write` | DIREKTUR, BENDAHARA | Initial balance wizard |
@@ -75,7 +77,7 @@ Page visibility means the role has a relevant read/workspace guard. It does not 
 | `profile.policy.write` | DIREKTUR, BENDAHARA | Update accounting policy |
 | `profile.unit.write` | DIREKTUR, SEKRETARIS, BENDAHARA | Update business units |
 | `profile.partnership.write` | DIREKTUR, SEKRETARIS | Partnership record (endpoint exists; UI surface requires further audit) |
-| `profile.mitra.write` | DIREKTUR, BENDAHARA, PETUGAS_UNIT | Counterparty/partner record |
+| `profile.mitra.write` | DIREKTUR, BENDAHARA | Tenant-wide counterparty/partner master; PETUGAS_UNIT may select minimal active partner identifiers in transaction forms but cannot manage the master |
 | `profile.publication.write` | DIREKTUR, SEKRETARIS | Publication profile |
 | `profile.users.manage` | DIREKTUR | Tenant user administration |
 
@@ -102,7 +104,8 @@ BPKP_DEV is not a normal tenant account. These rules apply to BPKP_DEV only whil
 ## 7. Known gaps and review items
 
 1. This is not yet a complete CRUD matrix for every endpoint. All remaining export, delete, cancel, reversal, correction, approval and secondary buttons still need endpoint-by-endpoint mapping.
-2. `saveMitra` allows PETUGAS_UNIT but the current Mitra form is on the Profile page, which PETUGAS_UNIT cannot open. This is a policy/UI mismatch. Do not solve it by exposing the full Profile page; decide whether Petugas should be removed from that endpoint or receive a deliberately scoped counterparty workflow.
+2. Supplier payable and internal RK actions now have distinct permission keys, rather than inheriting general cash transaction access.
+2. Resolved in this stage: `saveMitra` is now limited to DIREKTUR/BENDAHARA. PETUGAS_UNIT receives only active partner identifiers (ID, name, role) needed by transaction selectors; contact, address, and credit-limit fields are not sent in bootstrap.
 3. `profile.partnership.write` is represented in the manifest, but a dedicated visible form was not found in the current Index.html scan.
 4. A role policy change requires a new bootstrap/reload for the GUI to redraw. Server endpoints enforce the active policy immediately regardless of cached UI.
 5. `getPrivateEvidenceBase64()` currently validates tenant folder ancestry but does not prove that a PETUGAS_UNIT may read a particular evidence file for its assigned unit. A file ID from another unit in the same tenant folder could therefore cross the unit boundary. This requires a record-to-file-to-unit authorization check before the unit-scope audit can be closed.
