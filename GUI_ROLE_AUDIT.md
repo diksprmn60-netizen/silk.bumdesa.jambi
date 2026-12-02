@@ -20,7 +20,9 @@ Penyembunyian elemen GUI bukan kontrol keamanan. Semua operasi dan pembacaan dat
 | GUI-04 | Navigasi desktop, dock cepat, dan navigasi HP memiliki aturan role yang terpisah. | Ketiganya dapat berkembang tidak konsisten saat role atau halaman baru ditambahkan. | Dock dan navigasi HP mulai menggunakan helper akses halaman yang sama. |
 | GUI-05 | Judul kelompok sidebar dapat tampil tanpa halaman yang dapat diakses role terkait. | Navigasi terlihat kosong/berantakan untuk role terbatas. | Sidebar hanya menampilkan kelompok yang memiliki halaman yang terlihat. |
 | GUI-06 | Halaman yang tidak ada di menu masih dapat dipanggil melalui fungsi navigasi frontend. | Pengguna dapat membuka tampilan yang seharusnya tidak tersedia, walau operasi server tetap ditolak. | `navigateTenant()` sekarang memeriksa allowlist dan mengarahkan kembali ke Dashboard. |
-| GUI-07 | Tombol pemindahan draft AI ke Jurnal Umum tidak memeriksa akses transaksi pengguna. | Pengguna read-only dapat memicu pengisian formulir tersembunyi meskipun navigasi ke transaksi ditolak. | Tombol hanya ditampilkan untuk role dengan akses transaksi; fungsi pengisian juga memiliki guard frontend.
+| GUI-07 | Tombol pemindahan draft AI ke Jurnal Umum tidak memeriksa akses transaksi pengguna. | Pengguna read-only dapat memicu pengisian formulir tersembunyi meskipun navigasi ke transaksi ditolak. | Tombol hanya ditampilkan untuk role dengan akses transaksi; fungsi pengisian juga memiliki guard frontend. |
+| GUI-08 | Tab operasional di dalam halaman belum mengikuti perbedaan izin per endpoint (tarif, setoran kolektor, jurnal umum, retur, pencairan LKD, dan tutup buku). | Pengguna dapat melihat form/tombol yang backend akan tolak. | Tab/form khusus PETUGAS_UNIT disembunyikan dan `switchSubTab()` menolak akses tab tersebut; tombol tutup buku dibatasi DIREKTUR. |
+| GUI-09 | Pengguna read-only tidak dapat mengakses repositori kepatuhan walaupun endpoint baca mengizinkan; tombol cabut dokumen juga tampil untuk BENDAHARA. | Pengawas/Penasihat kehilangan fungsi pengawasan; Bendahara melihat aksi yang tidak berwenang. | Kepatuhan ditampilkan read-only untuk Pengawas/Penasihat; revisi/tindak lanjut hanya untuk Direktur/Sekretaris/Bendahara dan pencabutan hanya untuk Direktur/Sekretaris. |
 
 ## Baseline visibilitas tahap 1
 
@@ -39,13 +41,11 @@ Baseline berikut adalah kebijakan presentasi GUI, bukan pengganti matriks kewena
 
 Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective role untuk tampilan tenant. Identitas asli tetap BPKP_DEV di server.
 
-| GUI-08 | Tab operasional di dalam halaman belum mengikuti perbedaan izin per endpoint (misalnya tarif, setoran kolektor, jurnal umum, retur, dan pencairan LKD). | Pengguna dapat melihat form/tombol yang backend akan tolak. | Tab/form khusus PETUGAS_UNIT disembunyikan dan `switchSubTab()` menolak akses tab tersebut; tombol tutup buku dibatasi DIREKTUR. |
-| GUI-09 | Pengguna read-only tidak dapat mengakses repositori kepatuhan walaupun endpoint baca mengizinkan; sebaliknya tombol cabut dokumen tampil untuk BENDAHARA. | Pengawas/Penasihat kehilangan fungsi pengawasan; Bendahara melihat aksi yang tidak berwenang. | Kepatuhan ditampilkan read-only untuk Pengawas/Penasihat; form revisi dan tombol cabut dibatasi sesuai role endpoint. |
-
 ## Perubahan kode tahap 1
 
 - `AppAuth.js.html`
   - Menambahkan `getTenantUiAccess_()` dan `canAccessTenantPage_()`.
+  - Membatasi tab transaksi/retur/tarif/kolektor/pencairan LKD untuk PETUGAS_UNIT dan tombol tutup buku tahunan untuk DIREKTUR.
   - Menyusun sidebar tenant berbasis allowlist role dan feature flag.
   - Menambahkan guard frontend pada `navigateTenant()`.
   - Menyembunyikan tab Akun Login selain untuk effective role DIREKTUR.
@@ -59,13 +59,15 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 - `AppCompliance.js.html`
   - Repositori kepatuhan dapat dibaca Pengawas/Penasihat, tetapi aksi revisi/tindak lanjut hanya muncul untuk Direktur/Sekretaris/Bendahara dan pencabutan hanya untuk Direktur/Sekretaris.
 - `Index.html`
-  - Menandai tab Akun Login untuk kontrol visibilitas role.
+  - Menandai tab Akun Login, retur, tarif, setoran kolektor, transfer RK, pencairan LKD, tutup buku, dan area edit kepatuhan untuk kontrol visibilitas role.
   - Menandai shortcut dashboard untuk pengelolaan akses lanjutan.
+- `AppTxDagang.js.html`
+  - Menggunakan izin transaksi efektif untuk menampilkan shortcut dashboard; role tanpa akses transaksi tidak melihat kartu aksi harian.
 
 ## Batasan yang masih terbuka — jangan dianggap selesai
 
 1. **Kebijakan kewenangan dinamis belum menjadi sumber konfigurasi GUI.** Konfigurasi BPKP_DEV saat ini bekerja pada kelompok endpoint, sedangkan GUI bekerja pada baseline halaman. Satu halaman dapat memuat beberapa operasi dengan role yang berbeda. Tahap berikutnya perlu memetakan *read / create / update / approve / export* per fitur, lalu menyajikan izin efektif dari server ke GUI.
-2. **BENDAHARA dan SEKRETARIS masih menggunakan baseline portal tenant yang luas.** Ini sengaja belum dipersempit berdasarkan asumsi. Penetapan final harus merujuk dokumen kewenangan BUMDesa dan konfigurasi kebijakan yang disetujui.
+2. **BENDAHARA masih menggunakan baseline portal tenant yang luas.** Untuk SEKRETARIS, halaman transaksi/operasional telah disembunyikan berdasarkan role guard endpoint; tab profil 1–5 masih memerlukan verifikasi terhadap guard backend yang mengelola profil.
 3. **Tab internal selain Akun Login belum diaudit satu per satu.** Perlu inventarisasi setiap tab, tombol, form, aksi ekspor, approval, pembatalan, dan koreksi di semua halaman.
 4. **Isolasi unit untuk PETUGAS_UNIT harus diuji pada setiap widget/tabel/aksi UI.** Guard server telah ditambahkan pada sejumlah endpoint, tetapi tahap audit GUI harus membuktikan tidak ada komponen yang memuat data lintas unit.
 5. **Aksesibilitas ikon dan konsistensi ikon visual belum direfaktor.** GUI masih memakai campuran emoji dan simbol teks. Belum dibuat aset ikon raster; langkah yang lebih tepat adalah sistem ikon SVG monokrom yang dapat diakses (label/tooltip, ukuran konsisten, dan source SVG di repo) setelah matriks fitur per role disepakati.
@@ -77,7 +79,8 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 - [ ] BPKP_DEV: ganti konteks tenant dan setiap effective role; menu, tab, dock, dan bottom navigation berubah konsisten.
 - [ ] SUPER_ADMIN: hanya dapat membuat/mengelola akun; tidak ada menu konfigurasi sistem, migrasi, atau asisten tenant.
 - [ ] DIREKTUR: dapat melihat banner persetujuan dan tab Akun Login.
-- [ ] BENDAHARA dan SEKRETARIS: tab Akun Login tidak tampil; operasi yang tidak diizinkan ditolak server.
+- [ ] BENDAHARA: tab Akun Login dan tombol Tutup Buku Tahunan tidak tampil.
+- [ ] SEKRETARIS: menu transaksi/operasional tidak tampil; area profil dan kepatuhan diuji terhadap guard backend.
 - [ ] PENGAWAS dan PENASIHAT: dashboard, riwayat, laporan, dan repositori kepatuhan read-only; tidak ada shortcut transaksi atau antrean offline.
 - [ ] PETUGAS_UNIT: halaman operasional sesuai feature flag; data dan aksi hanya pada unit yang ditugaskan.
 - [ ] Semua role: coba panggil `navigateTenant()` ke halaman yang tidak diizinkan; harus ditolak oleh frontend.
