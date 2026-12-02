@@ -389,6 +389,7 @@ function getInitialDashboardData(token) {
     has_saldo_awal: hasSaldoAwal,
     pending_approval_count: pendingApprovalCount,
     compliance_alerts: alerts,
+    ui_permissions: buildTenantUiPermissionManifest_(session),
     all_bumdes_registry: session.role === 'BPKP_DEV' ? getAllBumdesRegistryInternal_() : []
   };
 }
