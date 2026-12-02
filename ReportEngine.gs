@@ -636,10 +636,34 @@ function getRingkasanPublikasiPapan(token) {
       kontak_wa: prof.tab5_publikasi.no_telp_wa_resmi || '',
       alamat: prof.tab1_identitas.alamat_kedudukan || ''
     },
-    struktur_pengurus_aktif: prof.tab2_pengurus_sdm.filter(function (p) { return p.status_aktif === 'AKTIF'; }),
+    struktur_pengurus_aktif: prof.tab2_pengurus_sdm
+      .filter(function (p) { return p.status_aktif === 'AKTIF'; })
+      .map(function (p) {
+        return {
+          nama_lengkap: p.nama_lengkap,
+          jabatan: p.jabatan,
+          tgl_mulai_jabatan: p.tgl_mulai_jabatan,
+          tgl_akhir_jabatan: p.tgl_akhir_jabatan,
+          periode_ke: p.periode_ke
+        };
+      }),
     daftar_unit_dan_tarif: {
-      unit_usaha: prof.tab4_unit_usaha.filter(function (u) { return u.status_aktif === 'AKTIF'; }),
-      tarif_layanan_rutin: tarifs
+      unit_usaha: prof.tab4_unit_usaha
+        .filter(function (u) { return u.status_aktif === 'AKTIF'; })
+        .map(function (u) {
+          return { kode_unit: u.kode_unit, nama_unit: u.nama_unit, sektor_akuntansi: u.sektor_akuntansi };
+        }),
+      tarif_layanan_rutin: tarifs.map(function (t) {
+        return {
+          kelompok_pelanggan: t.kelompok_pelanggan,
+          nama_paket: t.nama_paket,
+          spesifikasi_layanan: t.spesifikasi_layanan,
+          metode_hitung: t.metode_hitung,
+          tarif_dasar_atau_flat: t.tarif_dasar_atau_flat,
+          biaya_beban_tetap: t.biaya_beban_tetap,
+          status_aktif: t.status_aktif
+        };
+      })
     },
     ringkasan_keuangan: {
       periode: lap.periode,
