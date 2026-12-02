@@ -63,7 +63,7 @@ function renderPlanningWorkspace_() {
       actions.push('<button class="btn btn-outline btn-sm" onclick="reviewPlanningPlanUi(\''+esc(p.id_plan)+'\',\'RETURNED\')">Kembalikan</button>');
     }
     if(p.status==='READY_FOR_RATIFICATION' && planningCan_('planning.ratify')) actions.push('<button class="btn btn-primary btn-sm" onclick="ratifyPlanningPlanUi(\''+esc(p.id_plan)+'\')">Catat Pengesahan</button>');
-    return '<tr><td><strong>'+esc(p.nama_rencana)+'</strong><div class="field-help">'+esc(p.jenis_rencana)+' • '+esc(p.id_plan)+'</div></td><td>'+esc(p.periode_mulai)+' s.d. '+esc(p.periode_selesai)+'<div class="field-help">'+esc(p.scope_type==='UNIT'?'Unit '+p.kode_unit:'Konsolidasi')+'</div></td><td>'+planningStatusBadge_(p.status)+'</td><td>'+esc(p.versi||1)+'</td><td>'+esc(bs.length)+' versi</td><td><div style="display:flex;gap:5px;flex-wrap:wrap;">'+(actions.join(' ')||'<span class="field-help">Tidak ada aksi</span>')+'</div>'+(p.review_note?'<div class="field-help">Review: '+esc(p.review_note)+'</div>':'')+'</td></tr>';
+    return '<tr><td><strong>'+esc(p.nama_rencana)+'</strong><div class="field-help">'+esc(p.jenis_rencana)+' • '+esc(p.id_plan)+'</div></td><td>'+esc(p.periode_mulai)+' s.d. '+esc(p.periode_selesai)+'<div class="field-help">'+esc(p.scope_type==='UNIT'?'Unit '+p.kode_unit:'Konsolidasi')+'</div></td><td>'+planningStatusBadge_(p.status)+'</td><td>'+esc(p.versi||1)+'</td><td>'+esc(bs.length)+' versi</td><td>'+budgetSummary+'</td><td><div style="display:flex;gap:5px;flex-wrap:wrap;">'+(actions.join(' ')||'<span class="field-help">Tidak ada aksi</span>')+'</div>'+(p.review_note?'<div class="field-help">Review: '+esc(p.review_note)+'</div>':'')+'</td></tr>';
   }).join('')+'</tbody></table>';
 }
 
