@@ -83,6 +83,9 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 - Navigasi, tab, form, tombol dinamis, dan beberapa handler menggunakan permission manifest; backend tetap memvalidasi setiap endpoint.
 - Kontrol billing meter/pembayaran, batch produksi, angsuran LKD, kapitalisasi aset, approval/koreksi jurnal, dan operasi snapshot import diselaraskan dengan permission.
 - PETUGAS_UNIT menerima bootstrap unit/item sesuai unit assignment dan tidak menerima daftar pengurus. Pembacaan profil penuh ditolak untuk role ini.
+- Data blok tarif pada workspace billing dibatasi pada tarif yang terlihat dalam unit scope.
+- Tombol dan handler dinamis untuk pembayaran, batch produksi, angsuran LKD, kapitalisasi KDP, keputusan/koreksi jurnal, import/rollback, dokumen kepatuhan, akrual, dan tutup buku memakai permission manifest.
+- Data personal pada endpoint poster publikasi dipangkas: nomor kontak dan atribut personal pengurus tidak lagi dikirim; hanya identitas publik yang relevan ditampilkan.
 - Regression test `00_Tenant_UI_Permission_Manifest_Coverage` memastikan seluruh role set manifest tersedia dalam katalog. Tes helper berhasil dijalankan dalam harness statis lokal; belum dijalankan di Apps Script.
 - Detail kunci permission, default role set, dan gap tercatat dalam `UI_PERMISSION_MANIFEST.md`.
 
