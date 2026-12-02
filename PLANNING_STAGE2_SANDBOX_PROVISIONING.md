@@ -5,6 +5,14 @@ Target branch: `feature/ui-redesign-v3`.
 Owner: BPKP_Dev / designated environment administrator.
 Timezone: Asia/Jakarta.
 
+## Planning schema migration
+
+- Planning tenant schema version target is `2`.
+- The first initialization must create `tb_schema_registry` and `tb_schema_migration_log` and record a successful migration from version 0.
+- Run initialization twice and verify the second run is a no-op.
+- Preserve all existing sheet data and legacy columns; never use production Master DB as the sandbox tenant.
+- Follow `PLANNING_SCHEMA_MIGRATION_DESIGN.md` for the migration checklist, failure recovery, and acceptance evidence.
+
 ## 1. Safety boundary
 
 This runbook provisions a disposable tenant for Stage 2 acceptance testing. It MUST NOT point to, copy, or write to the production tenant spreadsheet, Master Database spreadsheet, or production identity directory.
