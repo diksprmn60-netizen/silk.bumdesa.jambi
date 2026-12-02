@@ -51,17 +51,16 @@ function planningSession_(token, roles) {
 
 function planningCheckUnit_(session, role, kodeUnit, allowConsolidated) {
   const unit = String(kodeUnit || '').trim().toUpperCase();
-  if (role === 'PETUGAS_UNIT') {
-    if (!unit) throw new Error('SCOPE_REQUIRED: Petugas Unit wajib memilih unit usaha yang ditugaskan.');
-    assertUnitAccess_(session, unit);
-  } else if (unit) {
+  if (role === 'PETUGAS_UNIT' && !unit) throw new Error('SCOPE_REQUIRED: Petugas Unit wajib menggunakan rencana/unit yang ditugaskan.');
+  if (unit) {
     const units = readTableAsObjects_(getTenantDb_(session), 'tb_unit_usaha');
-    if (!units.some(function (u) { return String(u.kode_unit).toUpperCase() === unit && String(u.status_aktif).toUpperCase() !== 'NONAKTIF'; })) {
+    if (!units.some(function (u) { return String(u.kode_unit).toUpperCase() === unit && String(u.status_aktif).toUpperCase() === 'AKTIF'; })) {
       throw new Error('UNIT_INVALID: Unit usaha tidak ditemukan atau tidak aktif.');
     }
   } else if (!allowConsolidated) {
     throw new Error('UNIT_REQUIRED: Unit usaha wajib dipilih.');
   }
+  if (role === 'PETUGAS_UNIT') assertUnitAccess_(session, unit);
   return unit;
 }
 
