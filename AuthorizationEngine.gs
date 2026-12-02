@@ -62,7 +62,7 @@ function tenantUiPermissionDefinitions_() {
       aset: ['DIREKTUR', 'BENDAHARA', 'PENGAWAS', 'PETUGAS_UNIT'],
       riwayat: tenantReaders,
       akrual: ['DIREKTUR', 'BENDAHARA'],
-      laporan: ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT'],
+      laporan: tenantReaders,
       import: ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
       kepatuhan: tenantReaders,
       profil: ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA']
