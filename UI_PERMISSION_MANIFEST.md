@@ -105,8 +105,10 @@ BPKP_DEV is not a normal tenant account. These rules apply to BPKP_DEV only whil
 2. `saveMitra` allows PETUGAS_UNIT but the current Mitra form is on the Profile page, which PETUGAS_UNIT cannot open. This is a policy/UI mismatch. Do not solve it by exposing the full Profile page; decide whether Petugas should be removed from that endpoint or receive a deliberately scoped counterparty workflow.
 3. `profile.partnership.write` is represented in the manifest, but a dedicated visible form was not found in the current Index.html scan.
 4. A role policy change requires a new bootstrap/reload for the GUI to redraw. Server endpoints enforce the active policy immediately regardless of cached UI.
-5. Unit-scoped widgets and selectors still require live tests for each assigned-unit combination, including `ALL`, one unit, multiple units and an empty/invalid scope.
-6. Browser/runtime tests and Apps Script execution have not yet been performed in the sandbox.
+5. `getPrivateEvidenceBase64()` currently validates tenant folder ancestry but does not prove that a PETUGAS_UNIT may read a particular evidence file for its assigned unit. A file ID from another unit in the same tenant folder could therefore cross the unit boundary. This requires a record-to-file-to-unit authorization check before the unit-scope audit can be closed.
+6. Bootstrap still includes the tenant-wide `mitra` list because the current counterparty schema has no `kode_unit` field. This may expose counterparty contact details to PETUGAS_UNIT beyond its assigned unit. Define a scoped counterparty model or restrict the payload before claiming complete data minimization.
+7. Unit-scoped widgets and selectors still require live tests for each assigned-unit combination, including `ALL`, one unit, multiple units and an empty/invalid scope.
+8. Browser/runtime tests and Apps Script execution have not yet been performed in the sandbox.
 
 ## 8. Acceptance tests
 
@@ -115,4 +117,6 @@ BPKP_DEV is not a normal tenant account. These rules apply to BPKP_DEV only whil
 - [ ] Change a policy version as BPKP_DEV, reload the tenant, and verify page and action visibility changes.
 - [ ] Verify backend denial remains in force when a hidden button/route is invoked directly.
 - [ ] Verify PETUGAS_UNIT sees only assigned units and unit-bound records.
+- [ ] Verify a Petugas cannot read evidence belonging to another unit in the same tenant.
+- [ ] Verify Petugas bootstrap does not expose counterparty records outside its authorized workflow.
 - [ ] Verify read-only roles see billing, production, LKD and asset records without write actions.
