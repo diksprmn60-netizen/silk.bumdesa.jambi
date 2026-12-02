@@ -467,6 +467,9 @@ function buildComplianceAlerts_(profil, policy, pengurus, units) {
 
 function getFullBumdesProfile(token) {
   const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES);
+  if (getEffectiveRoleForSession_(session) === 'PETUGAS_UNIT') {
+    throw new Error('FORBIDDEN: Petugas Unit tidak memiliki akses ke data profil dan tata kelola tenant.');
+  }
   const ss = getTenantDb_(session);
   const profil = readTableAsObjects_(ss, 'tb_profil_bumdes')[0] || {};
   const pengurus = readTableAsObjects_(ss, 'tb_pengurus_sdm').map(function (p) {
