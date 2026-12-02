@@ -86,6 +86,8 @@ function tenantUiPermissionDefinitions_() {
       'planning.budget.write': ['DIREKTUR', 'BENDAHARA'],
       'planning.actual.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
       'planning.review': ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA'],
+      'planning.submit': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'],
+      'planning.ratify': ['DIREKTUR'],
       'planning.action.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
       'transaction.cash.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
       'transaction.payable.write': ['DIREKTUR', 'BENDAHARA'],
