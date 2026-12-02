@@ -49,13 +49,51 @@ function silkAssistantRender() {
     if (result) {
       if (result.questions && result.questions.length) html += '<div style="margin:0 0 10px;padding:10px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:9px;font-size:12px;"><strong>Perlu klarifikasi</strong><ul style="margin:5px 0 0 18px;">' + result.questions.map(function(q){return '<li>'+esc(q)+'</li>';}).join('') + '</ul></div>';
       if (result.recommendations && result.recommendations.length) html += '<div style="margin:0 0 10px;padding:10px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:9px;font-size:12px;"><strong>Rekomendasi COA</strong>' + result.recommendations.map(function(a){return '<div style="margin-top:6px;"><b>'+esc(a.kode_akun)+' — '+esc(a.nama_akun)+'</b><div>'+esc(a.reason)+'</div></div>';}).join('') + '</div>';
-      if (result.journal_draft) html += '<div style="margin:0 0 10px;padding:10px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:9px;font-size:11px;"><strong>Draft jurnal — belum diposting</strong><div style="overflow:auto;"><table style="width:100%;font-size:11px;margin-top:6px;"><thead><tr><th>Akun</th><th>Debit</th><th>Kredit</th></tr></thead><tbody>' + result.journal_draft.lines.map(function(l){return '<tr><td>'+esc(l.kode_akun)+'<br>'+esc(l.nama_akun)+'</td><td>'+Number(l.debit).toLocaleString('id-ID')+'</td><td>'+Number(l.kredit).toLocaleString('id-ID')+'</td></tr>';}).join('') + '</tbody></table></div><b>Total: '+Number(result.journal_draft.total_debit).toLocaleString('id-ID')+' / '+Number(result.journal_draft.total_kredit).toLocaleString('id-ID')+'</b><div style="color:'+(result.journal_draft.balanced?'#15803D':'#B91C1C')+';font-weight:700;">'+(result.journal_draft.balanced?'Seimbang secara aritmetika':'Tidak seimbang — jangan digunakan')+'</div></div>';
+      if (result.journal_draft) html += '<div style="margin:0 0 10px;padding:10px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:9px;font-size:11px;"><strong>Draft jurnal — belum diposting</strong><div style="overflow:auto;"><table style="width:100%;font-size:11px;margin-top:6px;"><thead><tr><th>Akun</th><th>Debit</th><th>Kredit</th></tr></thead><tbody>' + result.journal_draft.lines.map(function(l){return '<tr><td>'+esc(l.kode_akun)+'<br>'+esc(l.nama_akun)+'</td><td>'+Number(l.debit).toLocaleString('id-ID')+'</td><td>'+Number(l.kredit).toLocaleString('id-ID')+'</td></tr>';}).join('') + '</tbody></table></div><b>Total: '+Number(result.journal_draft.total_debit).toLocaleString('id-ID')+' / '+Number(result.journal_draft.total_kredit).toLocaleString('id-ID')+'</b><div style="color:'+(result.journal_draft.balanced?'#15803D':'#B91C1C')+';font-weight:700;">'+(result.journal_draft.balanced?'Seimbang secara aritmetika':'Tidak seimbang — jangan digunakan')+'</div>' + (result.journal_draft.balanced && !result.journal_draft.invalid_lines ? '<button type="button" class="btn btn-primary btn-sm" style="margin-top:9px;" onclick="silkAssistantApplyJournalDraft('+i+')">Pilih akun &amp; isi nominal di Jurnal Umum</button>' : '<div style="margin-top:8px;color:#B91C1C;">Draft belum valid. Perbaiki dahulu sebelum digunakan.</div>') + '</div>';
       if (result.calculations && result.calculations.length) html += '<div style="margin:0 0 10px;padding:9px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:9px;font-size:11px;"><strong>Hasil hitung terverifikasi server</strong>'+result.calculations.map(function(c){return '<div>'+esc(c.label)+': <b>'+Number(c.result).toLocaleString('id-ID')+'</b> <span style="color:#64748B">('+esc(c.expression)+')</span></div>';}).join('')+'</div>';
       if (result.assumptions && result.assumptions.length) html += '<div style="font-size:11px;color:#64748B;margin-bottom:9px;">Asumsi: '+result.assumptions.map(esc).join('; ')+'</div>';
     }
     return html;
   }).join('');
   host.scrollTop = host.scrollHeight;
+}
+function silkAssistantApplyJournalDraft(messageIndex) {
+  var item = SILK_ASSISTANT.messages[messageIndex];
+  var draft = item && item.result && item.result.journal_draft;
+  if (!draft || !draft.balanced || draft.invalid_lines || !Array.isArray(draft.lines) || draft.lines.length < 2) {
+    showToast('Draft belum valid dan tidak dapat diisikan.', 'error');
+    return;
+  }
+  if (!confirm('Isi akun dan nominal dari draft Asisten SILK ke formulir Jurnal Umum?\n\nFormulir hanya akan diisi. Jurnal belum diposting dan tetap harus Anda periksa.')) return;
+  try {
+    navigateTenant('transaksi');
+    var tab = document.getElementById('txTab-jurnal');
+    if (tab) switchSubTab('tx', 'jurnal', tab);
+    var container = document.getElementById('juLinesContainer');
+    if (!container) throw new Error('Formulir Jurnal Umum tidak ditemukan.');
+    container.innerHTML = '';
+    draft.lines.forEach(function (line) {
+      addJuLine(line.kode_akun, line.debit > 0 ? 'D' : 'K');
+      var row = container.lastElementChild;
+      var account = row.querySelector('.ju-akun');
+      var debit = row.querySelector('.ju-dr');
+      var credit = row.querySelector('.ju-cr');
+      if (!Array.prototype.some.call(account.options, function (o) { return o.value === line.kode_akun; })) {
+        throw new Error('Akun ' + line.kode_akun + ' tidak tersedia pada COA formulir. Draft tidak dapat diisikan seluruhnya.');
+      }
+      account.value = line.kode_akun;
+      debit.value = line.debit ? String(line.debit) : '';
+      credit.value = line.kredit ? String(line.kredit) : '';
+    });
+    var ket = document.getElementById('juKet');
+    if (ket) ket.value = draft.keterangan || '';
+    recalcJuBalance();
+    document.getElementById('juLinesContainer').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showToast('Akun dan nominal telah diisikan. Periksa tanggal, unit, bukti, dan seluruh baris sebelum posting.');
+    silkAssistantToggle();
+  } catch (err) {
+    showToast(err.message || 'Tidak dapat mengisi formulir.', 'error');
+  }
 }
 function silkAssistantSend(event) {
   if (event) event.preventDefault();
