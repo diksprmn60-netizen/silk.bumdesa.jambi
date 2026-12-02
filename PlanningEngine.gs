@@ -38,10 +38,15 @@ function ensurePlanningSchema_(ss) {
 }
 
 function planningSession_(token, roles) {
-  const session = requireAuth_(token, roles);
+  // Resolve the effective tenant role first, then enforce the BPKP_DEV-managed
+  // authorization policy on the server. UI visibility is never the security boundary.
+  const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES.filter(function (r) { return r !== 'SUPER_ADMIN' && r !== 'BPKP_DEV'; }));
+  const role = getEffectiveRoleForSession_(session);
+  const allowed = getConfiguredRolesForGuard_(roles);
+  if (allowed.indexOf(role) < 0) throw new Error('FORBIDDEN: Role ' + role + ' tidak memiliki kewenangan untuk tindakan perencanaan ini.');
   const ss = getTenantDb_(session);
   ensurePlanningSchema_(ss);
-  return { session: session, ss: ss, role: getEffectiveRoleForSession_(session) };
+  return { session: session, ss: ss, role: role };
 }
 
 function planningCheckUnit_(session, role, kodeUnit, allowConsolidated) {
