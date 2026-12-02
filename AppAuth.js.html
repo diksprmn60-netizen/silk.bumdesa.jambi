@@ -434,6 +434,7 @@ function applyRoleUi_() {
     el.classList.toggle('hidden', !canAccessUiPermission_(permission));
   });
   const tabPermissions = {
+    'txTab-utang': 'transaction.payable.write',
     'txTab-jurnal': 'transaction.journal.write',
     'dgTabRetur': 'dagang.retur.write',
     'blTabKolektor': 'billing.collector.manage',
@@ -445,6 +446,8 @@ function applyRoleUi_() {
     if (el) el.classList.toggle('hidden', !canAccessUiPermission_(tabPermissions[id]));
   });
   const panelPermissions = {
+    'tx-utang': 'transaction.payable.write',
+    'rkTransferSection': 'transaction.internal_transfer.write',
     'tx-jurnal': 'transaction.journal.write',
     'dg-retur': 'dagang.retur.write',
     'bl-kolektor': 'billing.collector.manage',
@@ -612,7 +615,13 @@ function canAccessTenantSubTab_(prefix, tabKey) {
   const pageByPrefix = { tx: 'transaksi', dg: 'dagang', bl: 'billing', pf: 'profil', rp: 'laporan' };
   if (pageByPrefix[prefix] && !canAccessTenantPage_(pageByPrefix[prefix])) return false;
   const actionByTab = {
+    'tx:utang': 'transaction.payable.write',
     'tx:jurnal': 'transaction.journal.write',
+    'pf:t1': 'profile.identity.write',
+    'pf:t2': 'profile.sdm.write',
+    'pf:t3': 'profile.policy.write',
+    'pf:t4': 'profile.unit.write',
+    'pf:t5': 'profile.publication.write',
     'dg:retur': 'dagang.retur.write',
     'bl:kolektor': 'billing.collector.manage',
     'bl:tarif': 'billing.tariff.write',
