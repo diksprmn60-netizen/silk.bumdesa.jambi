@@ -742,7 +742,8 @@ async function loadAsetList() {
     const res = await callServer('getBukuPembantu', STATE.token, 'ASET_TETAP');
     let h1 = '<thead><tr><th>Nama Aset (Milik BUMDesa)</th><th>Kategori</th><th>Status</th><th class="num">Perolehan</th><th class="num">Akum. Susut</th><th class="num">Nilai Buku</th><th>Aksi</th></tr></thead><tbody>';
     (res.milik_bumdes || []).forEach(function (a) {
-      const btn = a.status_konstruksi === 'KDP_DALAM_PROSES'
+      const canManageAssets = typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('aset.manage');
+      const btn = canManageAssets && a.status_konstruksi === 'KDP_DALAM_PROSES'
         ? '<button class="btn btn-success btn-sm" onclick="promptKapitalisasiKdp(\'' + esc(a.id_aset) + '\')">Kapitalisasi ke Gedung</button>' : '-';
       h1 += '<tr><td><strong>' + esc(a.nama_aset) + '</strong><br><small>' + esc(a.status_tanah_berdiri) + '</small></td><td>' + esc(a.kategori_aset) +
         '</td><td>' + esc(a.status_konstruksi) + '</td><td class="num">' + fmtRp(a.harga_perolehan) + '</td><td class="num">' + fmtRp(a.akum_penyusutan) +
@@ -824,8 +825,8 @@ async function loadRecentJournals() {
     const effectiveRole = typeof getEffectiveRole_ === 'function'
       ? getEffectiveRole_()
       : (STATE.profile ? String(STATE.profile.role || '').toUpperCase() : '');
-    const isDir = effectiveRole === 'DIREKTUR';
-    const isCanRev = ['DIREKTUR', 'BENDAHARA'].includes(effectiveRole);
+    const canApprove = typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('transaction.approve');
+    const canCorrect = typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('transaction.journal.write');
 
     let html = '<thead><tr><th>Tanggal</th><th>No. Bukti</th><th>Unit</th><th>Jenis</th><th>Keterangan</th><th class="num">Nominal</th><th>Status</th><th>Catatan Keputusan</th><th>Aksi</th></tr></thead><tbody>';
     (res.items || []).forEach(function (j) {
@@ -833,12 +834,12 @@ async function loadRecentJournals() {
       if (j.url_bukti_dukung) {
         acts += '<button class="btn btn-outline btn-sm" onclick="previewPrivateEvidence(\'' + esc(j.url_bukti_dukung) + '\')">Bukti</button> ';
       }
-      if (j.status_posting === 'PENDING_APPROVAL' && isDir) {
+      if (j.status_posting === 'PENDING_APPROVAL' && canApprove) {
         acts += '<button class="btn btn-success btn-sm" onclick="handleApproveJournal(\'' + esc(j.id_jurnal) + '\')">Setujui</button> ' +
           '<button class="btn btn-danger btn-sm" onclick="handleRejectJournal(\'' + esc(j.id_jurnal) + '\',\'' + esc(j.no_bukti) + '\')">Tolak</button> ' +
           '<button class="btn btn-outline btn-sm" onclick="handleReturnJournal(\'' + esc(j.id_jurnal) + '\',\'' + esc(j.no_bukti) + '\')">Kembalikan</button>';
       }
-      if (j.status_posting === 'POSTED' && isCanRev && j.jenis_jurnal !== 'KOREKSI' && j.jenis_jurnal !== 'PENUTUP') {
+      if (j.status_posting === 'POSTED' && canCorrect && j.jenis_jurnal !== 'KOREKSI' && j.jenis_jurnal !== 'PENUTUP') {
         acts += '<button class="btn btn-danger btn-sm" onclick="handleKoreksiJournal(\'' + esc(j.id_jurnal) + '\',\'' + esc(j.no_bukti) + '\')">Koreksi</button>';
       }
       const badgeCls = j.status_posting === 'POSTED' ? 'badge-green' : (j.status_posting === 'REJECTED' ? 'badge-red' : (j.status_posting === 'RETURNED' ? 'badge-blue' : 'badge-amber'));
@@ -869,6 +870,7 @@ async function previewPrivateEvidence(fileId) {
 }
 
 async function handleApproveJournal(idJurnal) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('transaction.approve')) return showToast('Tidak memiliki izin persetujuan jurnal.', 'error');
   if (!confirm('Setujui dan posting jurnal ini secara resmi? Setelah diposting, koreksi dilakukan melalui jurnal pembalik.')) return;
   showLoader('Menyetujui jurnal...');
   try {
@@ -899,20 +901,24 @@ function openJournalDecisionModal_(idJurnal, noBukti, action) {
 }
 
 function handleRejectJournal(idJurnal, noBukti) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('transaction.approve')) return showToast('Tidak memiliki izin penolakan jurnal.', 'error');
   openJournalDecisionModal_(idJurnal, noBukti, 'REJECT');
 }
 
 function handleReturnJournal(idJurnal, noBukti) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('transaction.approve')) return showToast('Tidak memiliki izin pengembalian jurnal.', 'error');
   openJournalDecisionModal_(idJurnal, noBukti, 'RETURN');
 }
 
 async function submitRejectJournal_(ev, idJurnal) {
   ev.preventDefault();
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('transaction.approve')) return showToast('Tidak memiliki izin penolakan jurnal.', 'error');
   await submitJournalDecision_(ev, idJurnal, 'rejectPendingJournal', 'Menolak pengajuan...');
 }
 
 async function submitReturnJournal_(ev, idJurnal) {
   ev.preventDefault();
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('transaction.approve')) return showToast('Tidak memiliki izin pengembalian jurnal.', 'error');
   await submitJournalDecision_(ev, idJurnal, 'returnPendingJournal', 'Mengembalikan pengajuan...');
 }
 
