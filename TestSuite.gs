@@ -99,6 +99,7 @@ function runPreBetaSmokeTests() {
     });
     runCase_('00c_Planning_Date_and_Schema', function () { testPlanningIsoDateValidation_(); });
     runCase_('00d_Planning_Stage2_Role_and_Budget_Policy', function () { runPlanningStage2PolicyTests(); });
+    runCase_('00e_Planning_Schema_Migration_Policy', function () { runPlanningSchemaMigrationPolicyTests(); });
 
     runCase_('00b_Isolasi_Unit_Bukti_Dukung', function () {
       testEvidenceUnitScope_();
