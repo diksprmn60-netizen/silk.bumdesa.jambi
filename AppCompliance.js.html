@@ -66,7 +66,7 @@ function renderComplianceAoiTable_(aoiList) {
         '<td>' + esc(a.catatan_aoi) + '</td>' +
         '<td>' + esc(a.rekomendasi) + '</td>' +
         '<td>' + esc(a.penanggung_jawab || '-') + (a.target_selesai ? ('<br><small>Target: ' + esc(a.target_selesai) + '</small>') : '') + '</td>' +
-        '<td><button type="button" class="btn btn-primary btn-sm" onclick="prefillComplianceForm(\'' + esc(a.kode) + '\',\'REVISI\')">Tindak Lanjut</button></td>' +
+        '<td>' + (['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'].includes(String(getEffectiveRole_()).toUpperCase()) ? '<button type="button" class="btn btn-primary btn-sm" onclick="prefillComplianceForm(\'' + esc(a.kode) + '\',\'REVISI\')">Tindak Lanjut</button>' : '-') + '</td>' +
       '</tr>';
     });
   }
@@ -97,7 +97,8 @@ function renderComplianceRepoTable_(docs) {
         acts += '<button type="button" class="btn btn-outline btn-sm" onclick="previewPrivateEvidence(\'' + esc(d.file_id_drive) + '\')">Lihat File</button> ';
       }
       acts += '<button type="button" class="btn btn-outline btn-sm" onclick="openDocHistoryModal(\'' + esc(d.jenis_dokumen) + '\')">Histori</button> ';
-      if (st === 'BERLAKU' || st === 'SEDANG_DISUSUN') {
+      if (['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'].includes(String(effectiveRole).toUpperCase()) &&
+          (st === 'BERLAKU' || st === 'SEDANG_DISUSUN')) {
         acts += '<button type="button" class="btn btn-primary btn-sm" onclick="prefillComplianceForm(\'' + esc(d.jenis_dokumen) + '\',\'REVISI\')">Revisi/Ganti</button> ';
       }
       if (st === 'BERLAKU' && canRevoke) {
