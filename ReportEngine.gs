@@ -585,7 +585,7 @@ function getBukuPembantu(token, jenisBp, filterOpt) {
     return { ok: true, items: readTableAsObjects_(ss, 'tb_jadwal_deferral').filter(inUnitScope) };
   }
   if (j === 'AUDIT_TRAIL') {
-    requireAuth_(token, ['BPKP_DEV', 'DIREKTUR', 'PENGAWAS', 'PENASIHAT']);
+    requireAuth_(token, auditTrailBaseRoles_());
     const f = filterOpt || {};
     const tglMulai = String(f.tgl_mulai || '').trim();
     const tglAkhir = String(f.tgl_akhir || '').trim();
