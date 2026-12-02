@@ -53,6 +53,9 @@ function testTenantUiPermissionRoleSetCoverage_() {
     if (sets.indexOf(roleKey) === -1) missing.push('action:' + key + ':' + roleKey);
   });
   assertSmoke_(missing.length === 0, 'Semua permission GUI harus memiliki role set pada katalog BPKP_DEV: ' + missing.join(', '));
+  assertSmoke_(definitions.pages.planning.indexOf('SUPER_ADMIN') === -1, 'SUPER_ADMIN tidak boleh mengakses perencanaan tenant.');
+  assertSmoke_(definitions.actions['planning.plan.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengubah rencana tenant.');
+  assertSmoke_(definitions.actions['planning.actual.write'].indexOf('PETUGAS_UNIT') >= 0, 'Petugas Unit dapat mengisi realisasi operasional dalam unit yang ditugaskan.');
   assertSmoke_(definitions.pages.profil.indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh memperoleh halaman Profil.');
   assertSmoke_(definitions.actions['aset.manage'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengelola aset tetap.');
   assertSmoke_(definitions.actions['transaction.journal.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengakses Jurnal Umum.');
