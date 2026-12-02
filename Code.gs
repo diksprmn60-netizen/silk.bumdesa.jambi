@@ -342,7 +342,12 @@ function getInitialDashboardData(token) {
   const coa = readTableAsObjects_(ss, 'tb_coa_aktif').filter(function (c) {
     return String(c.status_aktif).toUpperCase() === 'AKTIF';
   });
-  const mitra = readTableAsObjects_(ss, 'tb_mitra');
+  const mitraAll = readTableAsObjects_(ss, 'tb_mitra');
+  // Petugas hanya memerlukan pilihan mitra untuk transaksi unit; jangan kirim data kontak/kredit tenant-wide.
+  const mitra = effectiveRole === 'PETUGAS_UNIT'
+    ? mitraAll.filter(function (m) { return String(m.status_aktif || 'AKTIF').toUpperCase() === 'AKTIF'; })
+      .map(function (m) { return { id_mitra: m.id_mitra, nama_mitra: m.nama_mitra, peran: m.peran }; })
+    : mitraAll;
   const items = readTableAsObjects_(ss, 'tb_item_persediaan').filter(unitInScope);
 
   // Dynamic Feature Toggle berdasarkan sektor unit usaha yang aktif
@@ -843,7 +848,7 @@ function savePublikasiProfil(token, payload) {
 }
 
 function saveMitra(token, payload) {
-  const session = requireAuth_(token, ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT']);
+  const session = requireAuth_(token, ['DIREKTUR', 'BENDAHARA']);
   const ss = getTenantDb_(session);
   const peran = String(payload.peran || 'KEDUANYA').toUpperCase();
   if (!['DEBITUR', 'KREDITUR', 'KEDUANYA'].includes(peran)) {
