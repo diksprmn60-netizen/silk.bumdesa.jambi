@@ -413,6 +413,15 @@ function applyRoleUi_() {
   if (pendingBanner) pendingBanner.classList.toggle('hidden', access.role !== 'DIREKTUR');
   const userAdminTab = document.getElementById('pfTabUsers');
   if (userAdminTab) userAdminTab.classList.toggle('hidden', access.role !== 'DIREKTUR');
+  const petugasOnlyBlocks = ['txTab-utang', 'txTab-jurnal', 'tx-utang', 'tx-jurnal',
+    'dgTabRetur', 'dg-retur', 'blTabKolektor', 'bl-kolektor', 'blTabTarif', 'bl-tarif',
+    'rkTransferSection', 'formCairLkd'];
+  petugasOnlyBlocks.forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('hidden', access.petugas);
+  });
+  const closeBookButton = document.getElementById('btnTutupBuku');
+  if (closeBookButton) closeBookButton.classList.toggle('hidden', access.role !== 'DIREKTUR');
 }
 
 function buildSidebarTenant(data) {
@@ -568,6 +577,15 @@ function navigateTenant(pageId) {
 }
 
 function switchSubTab(prefix, tabKey, btnEl) {
+  const access = getTenantUiAccess_();
+  const blockedForPetugas = (prefix === 'tx' && ['utang', 'jurnal'].includes(tabKey)) ||
+    (prefix === 'dg' && tabKey === 'retur') ||
+    (prefix === 'bl' && ['kolektor', 'tarif'].includes(tabKey));
+  if ((access.petugas && blockedForPetugas) ||
+      (prefix === 'pf' && tabKey === 't6' && access.role !== 'DIREKTUR')) {
+    showToast('Tab ini tidak tersedia untuk peran Anda.', 'error');
+    return;
+  }
   const parent = btnEl.parentElement;
   parent.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); });
   btnEl.classList.add('active');
