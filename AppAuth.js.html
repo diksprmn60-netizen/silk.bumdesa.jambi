@@ -467,6 +467,8 @@ function buildSidebarTenant(data) {
   const items = [
     { group: 'Ringkasan & Keuangan' },
     { id: 'dashboard', icon: '🏠', easy: 'Beranda', pro: 'Dashboard' },
+    { group: 'Perencanaan & Pengendalian' },
+    { id: 'planning', icon: '🎯', easy: 'Rencana & Anggaran', pro: 'Perencanaan & Kinerja' },
     { id: 'transaksi', icon: '💰', easy: 'Uang Masuk & Keluar', pro: 'Transaksi Harian' },
     { id: 'saldo-awal', icon: '📋', easy: 'Saldo Awal', pro: 'Wizard Saldo Awal', badge: !data.has_saldo_awal ? '!' : '', badgeCls: 'nav-badge-info' },
     { group: 'Operasional Unit Usaha' },
@@ -523,6 +525,7 @@ function buildSidebarTenant(data) {
 }
 const PAGE_CONTEXT_META = {
   dashboard: { pathEasy: 'Beranda', pathPro: 'Beranda → Dashboard', next: 'Pilih tombol aksi cepat di bawah untuk langsung mencatat kegiatan hari ini.' },
+  planning: { pathEasy: 'Perencanaan → Rencana & Anggaran', pathPro: 'Perencanaan → Planning & Performance Control', next: 'Susun sasaran, KPI, dan anggaran; ajukan untuk review dan catat pengesahan berdasarkan dokumen resmi.' },
   'saldo-awal': { pathEasy: 'Beranda → Saldo Awal', pathPro: 'Beranda → Saldo Awal Neraca', next: 'Isi saldo kas, modal, & aset sebelum pakai aplikasi, lalu klik Simpan.' },
   transaksi: { pathEasy: 'Catatan Harian → Uang Masuk & Keluar', pathPro: 'Transaksi → Catat Transaksi Harian', next: 'Pilih tab sesuai kebutuhan (Terima Uang / Bayar Biaya), lalu simpan.' },
   dagang: { pathEasy: 'Unit Usaha → Usaha Dagang', pathPro: 'Usaha Dagang → Jual / Beli / Stok', next: 'Catat penjualan atau kulakan barang; sisa stok dihitung otomatis.' },
