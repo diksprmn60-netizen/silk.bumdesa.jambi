@@ -283,23 +283,68 @@ function evaluatePlanningEarlyWarnings(token, fiscalYear) {
  * Strict COA nature validation for budget categories.
  * ARUS_KAS is a separate cash forecast view and is never folded into P&L/budget totals.
  */
+function planningCoaGroupCode_(rawGroup) {
+  const value = String(rawGroup || '').trim().toUpperCase();
+  // Canonical Master/tenant values are prefixed with account class numbers.
+  const match = value.match(/^([1-7])\\s*-/);
+  if (match) {
+    return {
+      '1':'ASET', '2':'KEWAJIBAN', '3':'EKUITAS', '4':'PENDAPATAN',
+      '5':'HPP', '6':'BEBAN', '7':'LAIN_LAIN'
+    }[match[1]];
+  }
+  // Keep compatibility with legacy/custom tenant COA labels.
+  if (value === 'ASET' || value === 'KEWAJIBAN' || value === 'EKUITAS' ||
+      value === 'PENDAPATAN' || value === 'HPP' || value === 'BEBAN') return value;
+  return '';
+}
+
 function planningBudgetCoaCompatible_(kind, coa) {
-  const k = String(kind || '').toUpperCase();
-  const group = String(coa && coa.golongan || '').trim().toUpperCase();
+  const k = String(kind || '').trim().toUpperCase();
+  const group = planningCoaGroupCode_(coa && coa.golongan);
   const subtype = String(coa && coa.sub_tipe || '').trim().toUpperCase();
   const lak = String(coa && coa.kategori_lak_default || '').trim().toUpperCase();
-  if (k === 'PENDAPATAN') return group === 'PENDAPATAN';
-  if (k === 'BEBAN') return group === 'BEBAN' || group === 'HPP';
+  const code = String(coa && coa.kode_akun || '').trim();
+
+  // Group 7 is intentionally disambiguated by subtype; its label contains
+  // both income and expense accounts.
+  if (k === 'PENDAPATAN') {
+    return group === 'PENDAPATAN' ||
+      (group === 'LAIN_LAIN' && subtype === 'PENDAPATAN_LAIN');
+  }
+  if (k === 'BEBAN') {
+    return group === 'BEBAN' || group === 'HPP' ||
+      (group === 'LAIN_LAIN' && ['BEBAN_LAIN','BEBAN_PAJAK'].indexOf(subtype) >= 0);
+  }
   if (k === 'INVESTASI') {
-    return group === 'ASET' && (/ASET_TETAP|INVESTASI/.test(subtype) || /INVESTASI_/.test(lak));
+    return group === 'ASET' &&
+      (['ASET_TANAH','ASET_TETAP','ASET_TAKBERWUJUD'].indexOf(subtype) >= 0 ||
+       /^INV_/.test(lak));
   }
   if (k === 'MODAL_KERJA') {
-    return ['ASET','KEWAJIBAN'].indexOf(group) >= 0 &&
-      /KAS_BANK|PIUTANG|PERSEDIAAN|DIMUKA|UTANG|HUTANG|KEWAJIBAN|MODAL_KERJA|^RK_/.test(subtype) &&
-      !/ASET_TETAP|AKUM|PENYISIHAN/.test(subtype);
+    if (group === 'ASET') {
+      const currentAssetSubtype = [
+        'KAS_BANK','SETARA_KAS','PIUTANG','PERSEDIAAN_DAGANG','BAHAN_BAKU',
+        'PERSEDIAAN_PRODUKSI','DEPOSIT_AGEN','RK_UNIT'
+      ];
+      // UMUM is used by several current-asset detail accounts (ATK,
+      // prepayments, tax credits and other current assets). Restrict it to
+      // the 1.1 current-asset account branch, not long-term/other assets.
+      return currentAssetSubtype.indexOf(subtype) >= 0 ||
+        (subtype === 'UMUM' && /^1\\.1\\./.test(code));
+    }
+    if (group === 'KEWAJIBAN') {
+      return [
+        'UTANG_USAHA','UTANG_JANGKA_PENDEK','DEPOSIT_PELANGGAN',
+        'PENDAPATAN_DIMUKA','UTANG_BAGI_HASIL','TITIPAN_AGEN'
+      ].indexOf(subtype) >= 0;
+    }
+    return false;
   }
   if (k === 'ARUS_KAS') {
-    return /^(OPERASI_|INVESTASI_|PENDANAAN_|KAS_IN_OUT)/.test(lak);
+    // Actual Master/tenant LAK codes use OP_, INV_, and DAN_. Explicitly
+    // exclude NON_KAS and INTERNAL_KAS_BANK: neither is a cash-flow class.
+    return /^(OP_|INV_|DAN_|OPERASI_|INVESTASI_|PENDANAAN_|KAS_IN_OUT)/.test(lak);
   }
   return false;
 }
