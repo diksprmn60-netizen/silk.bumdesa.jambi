@@ -959,6 +959,7 @@ function handleKoreksiJournal(idJurnal, noBukti) {
 
 async function submitModalKoreksiJournal_(ev, idJurnal) {
   ev.preventDefault();
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('transaction.journal.write')) return showToast('Tidak memiliki izin koreksi jurnal.', 'error');
   const alasan = document.getElementById('mKorAlasan').value.trim();
   const tglKor = document.getElementById('mKorTgl').value.trim();
   if (!alasan) return showToast('Alasan pembetulan wajib diisi.', 'warn');
