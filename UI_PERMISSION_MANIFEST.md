@@ -6,7 +6,7 @@ Source of truth: active server-side guard policy in Master DB (`tb_authority_pol
 
 ## 1. Purpose
 
-The manifest currently maps 14 pages and 31 actions and is returned as `ui_permissions` in `getInitialDashboardData()`. It exposes effective page visibility and selected action permissions to the authenticated tenant frontend.
+The manifest currently maps 14 pages and 32 actions and is returned as `ui_permissions` in `getInitialDashboardData()`. It exposes effective page visibility and selected action permissions to the authenticated tenant frontend.
 
 The manifest is a presentation contract only. It does not authorize an operation. Every server endpoint must continue to call `requireAuth_()` and enforce tenant/unit scope independently.
 
@@ -53,9 +53,10 @@ Page visibility means the role has a relevant read/workspace guard. It does not 
 | `transaction.payable.write` | DIREKTUR, BENDAHARA | Supplier invoices and payable settlement (`submitTagihanUtang`, `submitPelunasanUtang`) |
 | `transaction.internal_transfer.write` | DIREKTUR, BENDAHARA | Internal Pusat–Unit RK transfer (`submitTransferInternalRK`); cash/bank transfer remains a separate cash permission |
 | `transaction.journal.write` | DIREKTUR, BENDAHARA | General journal and journal correction |
-| `transaction.approve` | DIREKTUR | Approve, reject, return pending journal |
+| `transaction.approve` | DIREKTUR (default; configurable by BPKP_DEV) | Approve, reject, return pending journal; manifest and endpoint share `journalDecisionBaseRoles_()` |
 | `saldo_awal.write` | DIREKTUR, BENDAHARA | Initial balance wizard |
 | `billing.tariff.write` | DIREKTUR, BENDAHARA | `saveGolonganTarif` |
+| `billing.tariff.version.create` | DIREKTUR | Create a new immutable tariff version (`createVersiTarifBaru`); separate high-risk action from ordinary tariff maintenance |
 | `billing.customer.write` | DIREKTUR, BENDAHARA, PETUGAS_UNIT | `savePelanggan` |
 | `billing.payment.write` | DIREKTUR, BENDAHARA, PETUGAS_UNIT | Billing generation, meter input, customer payment |
 | `billing.collector.manage` | DIREKTUR, BENDAHARA | `submitSetoranKolektor` |
@@ -105,7 +106,7 @@ BPKP_DEV is not a normal tenant account. These rules apply to BPKP_DEV only whil
 
 ## 7. Known gaps and review items
 
-1. This is not yet a complete CRUD matrix for every endpoint. Remaining export, delete, cancel, reversal, correction, approval, download and secondary actions still need endpoint-by-endpoint mapping.
+1. This is not yet a complete CRUD matrix for every endpoint. Journal decision, journal correction, compliance revocation, import rollback, and annual close were traced in this stage. Export/download, delete, cancel, and remaining secondary actions still need endpoint-by-endpoint mapping.
 2. `profile.partnership.write` is represented in the manifest, but a dedicated visible form was not found in the current `Index.html` scan.
 3. PETUGAS_UNIT still receives tenant-wide active partner identifiers (ID, name, role) for transaction selectors because the current counterparty schema has no `kode_unit`. Contact, address and credit-limit fields are excluded. If partner visibility must be unit-specific, add an explicit unit relationship and migration.
 4. A role policy change requires a new bootstrap/reload for the GUI to redraw. Server endpoints enforce the active policy immediately regardless of cached UI.
@@ -117,6 +118,8 @@ BPKP_DEV is not a normal tenant account. These rules apply to BPKP_DEV only whil
 - [ ] Run `testTenantUiPermissionRoleSetCoverage_()` and confirm all page/action role sets appear in the BPKP_DEV policy catalog.
 - [ ] In sandbox, compare manifest results for DIREKTUR, BENDAHARA, SEKRETARIS, PENGAWAS, PENASIHAT and PETUGAS_UNIT.
 - [ ] Change a policy version as BPKP_DEV, reload the tenant, and verify page and action visibility changes.
+- [ ] Verify journal approval/rejection/return endpoint guards use the same base role set as `transaction.approve`.
+- [ ] Verify tariff version creation is separately controlled by `billing.tariff.version.create`.
 - [ ] Verify backend denial remains in force when a hidden button/route is invoked directly.
 - [ ] Verify PETUGAS_UNIT sees only assigned units and unit-bound records.
 - [ ] Verify a Petugas cannot read evidence belonging to another unit in the same tenant; verify unlinked/legal attachments fail closed.
