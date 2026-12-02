@@ -206,7 +206,7 @@ function recordPlanningKpiActual(token, payload) {
 function evaluatePlanningEarlyWarnings(token, fiscalYear) {
   const ctx = planningSession_(token, ['DIREKTUR','BENDAHARA','PENGAWAS','PENASIHAT','SEKRETARIS']);
   const year = parseInt(fiscalYear,10) || new Date().getFullYear();
-  const plans = readTableAsObjects_(ctx.ss, 'tb_plan_header').filter(function (p) { return String(p.status).toUpperCase() === 'APPROVED' && Number(p.tahun_anggaran) <= year && String(p.periode_mulai).substring(0,4) <= String(year) && String(p.periode_selesai).substring(0,4) >= String(year); });
+  const plans = readTableAsObjects_(ctx.ss, 'tb_plan_header').filter(function (p) { return String(p.status).toUpperCase() === 'APPROVED' && String(p.jenis_rencana).toUpperCase() === 'TAHUNAN' && Number(p.tahun_anggaran) === year; });
   const kpis = readTableAsObjects_(ctx.ss, 'tb_plan_kpi');
   const actuals = readTableAsObjects_(ctx.ss, 'tb_plan_kpi_actual');
   const existing = readTableAsObjects_(ctx.ss, 'tb_plan_ews_alert');
@@ -266,11 +266,15 @@ function savePlanningBudget(token, payload) {
     if (!isFinite(amount) || amount < 0) throw new Error('Nominal anggaran harus angka non-negatif.');
     const kind = String(line.jenis_anggaran || '').toUpperCase();
     if (['PENDAPATAN','BEBAN','INVESTASI','MODAL_KERJA','ARUS_KAS'].indexOf(kind) < 0) throw new Error('Jenis anggaran tidak valid.');
-    return { id_line:generateId_('PBL'), kode_unit:unit, periode_bulan:month, kode_akun:code, jenis_anggaran:kind,
+    const lineUnit = String(line.kode_unit || unit || '').trim().toUpperCase();
+    if (plan.scope_type === 'UNIT' && lineUnit !== unit) throw new Error('Unit pada rincian harus sama dengan unit rencana.');
+    if (lineUnit) planningCheckUnit_(ctx.session, ctx.role, lineUnit, false);
+    return { id_line:generateId_('PBL'), kode_unit:lineUnit, periode_bulan:month, kode_akun:code, jenis_anggaran:kind,
       uraian:String(line.uraian || '').trim(), nominal:amount, created_at:nowWibIso_() };
   });
-  const existing = readTableAsObjects_(ctx.ss, 'tb_plan_budget').filter(function (b) { return b.id_plan === plan.id_plan && String(b.status).toUpperCase() === 'DRAFT'; });
-  const version = existing.reduce(function (n,b) { return Math.max(n, Number(b.versi || 0)); }, 0) + 1;
+  const allPlanBudgets = readTableAsObjects_(ctx.ss, 'tb_plan_budget').filter(function (b) { return b.id_plan === plan.id_plan; });
+  const existing = allPlanBudgets.filter(function (b) { return String(b.status).toUpperCase() === 'DRAFT'; });
+  const version = allPlanBudgets.reduce(function (n,b) { return Math.max(n, Number(b.versi || 0)); }, 0) + 1;
   const budgetId = generateId_('BDG'), now = nowWibIso_();
   const total = clean.reduce(function (n,l) { return n + l.nominal; }, 0);
   const header = { id_budget:budgetId, id_plan:plan.id_plan, kode_unit:unit, tahun_anggaran:year,
