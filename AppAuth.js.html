@@ -591,13 +591,18 @@ function navigateTenant(pageId) {
   if (typeof updateMobileBottomNav_ === 'function') updateMobileBottomNav_();
 }
 
-function switchSubTab(prefix, tabKey, btnEl) {
+function canAccessTenantSubTab_(prefix, tabKey) {
   const access = getTenantUiAccess_();
   const blockedForPetugas = (prefix === 'tx' && ['utang', 'jurnal'].includes(tabKey)) ||
     (prefix === 'dg' && tabKey === 'retur') ||
     (prefix === 'bl' && ['kolektor', 'tarif'].includes(tabKey));
-  if ((access.petugas && blockedForPetugas) ||
-      (prefix === 'pf' && tabKey === 't6' && access.role !== 'DIREKTUR')) {
+  if (access.petugas && blockedForPetugas) return false;
+  if (prefix === 'pf' && tabKey === 't6' && access.role !== 'DIREKTUR') return false;
+  return true;
+}
+
+function switchSubTab(prefix, tabKey, btnEl) {
+  if (!canAccessTenantSubTab_(prefix, tabKey)) {
     showToast('Tab ini tidak tersedia untuk peran Anda.', 'error');
     return;
   }
