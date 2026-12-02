@@ -111,4 +111,4 @@ No merge, deployment, production migration, or live user onboarding is included 
 - Budget lines reject COA/category mismatches using COA nature and cash-flow classification. This is a conservative first-pass mapping; tenant-specific COA extensions must be checked against sandbox fixtures before acceptance.
 - `total_anggaran` remains blank/deprecated; do not infer a grand total by adding unlike categories. `total_arus_kas` is displayed separately and is non-additive.
 - Submit, review, and external-ratification-evidence recording are serialized with ScriptLock and re-check workflow state while locked.
-- Deterministic tests cover role matrix, segregation, and COA category compatibility. They are not a substitute for direct Apps Script endpoint tests or five-account browser E2E.
+- Deterministic tests cover 35 role/action combinations, 5 segregation assertions, 12 budget-line validation cases, and 2 non-additive budget-total assertions. They are not a substitute for direct Apps Script endpoint tests or five-account browser E2E.
