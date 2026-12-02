@@ -102,6 +102,24 @@ function planningSchemaGetRegistry_(ss) {
   return matches.length ? matches[0] : null;
 }
 
+function planningSchemaValidateRegistry_(registry, targetVersion, checksum) {
+  if (!registry) return 0;
+  const version = Number(registry.schema_version);
+  if (!Number.isInteger(version) || version < 1) {
+    throw new Error('PLANNING_SCHEMA_REGISTRY_INVALID: Versi schema registry tidak valid.');
+  }
+  if (String(registry.status || '') !== 'APPLIED') {
+    throw new Error('PLANNING_SCHEMA_REGISTRY_INVALID: Status registry bukan APPLIED.');
+  }
+  if (version > targetVersion) {
+    throw new Error('PLANNING_SCHEMA_NEWER_VERSION: Tenant schema version ' + version + ' lebih baru daripada kode ' + targetVersion + '.');
+  }
+  if (version === targetVersion && String(registry.schema_checksum || '') !== checksum) {
+    throw new Error('PLANNING_SCHEMA_CHECKSUM_MISMATCH: Definisi schema berubah tanpa menaikkan PLANNING_SCHEMA_VERSION_. Bump versi dan siapkan migrasi eksplisit.');
+  }
+  return version;
+}
+
 function planningSchemaUpdateLog_(ss, migrationId, patch) {
   if (!updateRowByKey_(ss, 'tb_schema_migration_log', 'id_migration', migrationId, patch)) {
     throw new Error('PLANNING_SCHEMA_LOG_UPDATE_FAILED: Catatan migrasi tidak ditemukan: ' + migrationId);
@@ -135,14 +153,7 @@ function ensurePlanningSchema_(ss, actor) {
 
     // Re-read registry only after its table has a valid header.
     const registry = planningSchemaGetRegistry_(ss);
-    const currentVersion = registry ? Number(registry.schema_version || 0) : 0;
-    if (currentVersion > PLANNING_SCHEMA_VERSION_) {
-      throw new Error('PLANNING_SCHEMA_NEWER_VERSION: Tenant schema version ' + currentVersion + ' lebih baru daripada kode ' + PLANNING_SCHEMA_VERSION_ + '.');
-    }
-    if (registry && currentVersion === PLANNING_SCHEMA_VERSION_ &&
-        String(registry.schema_checksum || '') !== checksum) {
-      throw new Error('PLANNING_SCHEMA_CHECKSUM_MISMATCH: Definisi schema berubah tanpa menaikkan PLANNING_SCHEMA_VERSION_. Bump versi dan siapkan migrasi eksplisit.');
-    }
+    const currentVersion = planningSchemaValidateRegistry_(registry, PLANNING_SCHEMA_VERSION_, checksum);
 
     const needsMigration = plan.changed || !registry || currentVersion < PLANNING_SCHEMA_VERSION_;
     if (!needsMigration) return { ok: true, changed: false, schema_version: currentVersion };
