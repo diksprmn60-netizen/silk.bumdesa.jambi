@@ -251,6 +251,12 @@ function evaluatePlanningEarlyWarnings(token, fiscalYear) {
       appendObjectRow_(ctx.ss, 'tb_plan_ews_alert', { id_alert:alertId, id_plan:plan.id_plan, id_kpi:kpi.id_kpi, kode_unit:kpi.kode_unit,
         periode_evaluasi:year + '-' + String(elapsed).padStart(2,'0'), target_kumulatif:target, realisasi_kumulatif:sum,
         capaian_persen:Number(pct.toFixed(2)), severity:severity, rule_code:ruleCode, status:'OPEN', created_at:nowWibIso_() });
+      try {
+        planningAudit_(ctx.ss, ctx.session, 'CREATE_PLANNING_EWS_ALERT', alertId, 'Alert '+severity+' KPI '+kpi.nama_indikator+' periode '+year+'-'+String(elapsed).padStart(2,'0'));
+      } catch (auditError) {
+        planningDeleteRowsByField_(ctx.ss, 'tb_plan_ews_alert', 'id_alert', alertId);
+        throw new Error('Alert dibatalkan karena audit gagal dicatat: '+auditError.message);
+      }
       alerts.push({ id_alert:alertId, nama_indikator:kpi.nama_indikator, kode_unit:kpi.kode_unit, target_kumulatif:target, realisasi_kumulatif:sum, capaian_persen:Number(pct.toFixed(2)), severity:severity });
     });
   });
