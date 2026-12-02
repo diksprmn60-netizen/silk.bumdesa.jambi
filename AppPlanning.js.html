@@ -1,0 +1,153 @@
+<script>
+let PLANNING_DATA = null;
+let PLANNING_LINE_SEQ = 0;
+
+function planningCan_(key) {
+  return typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_(key);
+}
+
+function planningRole_() {
+  return String((STATE.profile && STATE.profile.role) || '').toUpperCase() === 'BPKP_DEV'
+    ? String((STATE.bootstrap && STATE.bootstrap.effective_role) || (STATE.profile && STATE.profile.role) || '').toUpperCase()
+    : String((STATE.profile && STATE.profile.role) || '').toUpperCase();
+}
+
+function loadPlanningWorkspace() {
+  const year = Number((STATE.bootstrap && STATE.bootstrap.policy && STATE.bootstrap.policy.tahun_buku) || new Date().getFullYear());
+  const notice = document.getElementById('planningWorkspaceNotice');
+  if (notice) notice.textContent = 'Memuat data perencanaan...';
+  callServer('getPlanningWorkspace', STATE.token, year).then(function (data) {
+    PLANNING_DATA = data || {};
+    renderPlanningWorkspace_();
+  }).catch(function (err) {
+    if (notice) { notice.className = 'alert-box alert-WARNING'; notice.textContent = 'Ruang kerja perencanaan belum dapat dimuat: ' + err.message; }
+  });
+}
+
+function renderPlanningWorkspace_() {
+  const data = PLANNING_DATA || {};
+  const plans = data.plans || [], budgets = data.budgets || [], alerts = data.alerts || [];
+  const approved = plans.filter(function(p){return p.status==='APPROVED';}).length;
+  const submitted = plans.filter(function(p){return p.status==='SUBMITTED'||p.status==='READY_FOR_RATIFICATION';}).length;
+  const summary = document.getElementById('planningSummary');
+  if (summary) summary.innerHTML = [
+    ['Total Rencana',plans.length],['Disahkan',approved],['Menunggu Proses',submitted],['Anggaran Tersimpan',budgets.length]
+  ].map(function(x){return '<div class="kpi-box"><div class="kpi-label">'+esc(x[0])+'</div><div class="kpi-value">'+esc(x[1])+'</div></div>';}).join('');
+  const notice = document.getElementById('planningWorkspaceNotice');
+  if (notice) { notice.className = 'alert-box alert-INFO'; notice.textContent = 'Periode '+esc(data.fiscal_year||'')+' • '+plans.length+' rencana • '+alerts.length+' peringatan tersimpan. Realisasi keuangan otomatis belum diintegrasikan pada tahap ini.'; }
+  const unitSel = document.getElementById('plUnit');
+  if (unitSel && STATE.bootstrap) {
+    const units = STATE.bootstrap.units || [];
+    unitSel.innerHTML = '<option value="">Pilih unit usaha</option>'+units.map(function(u){return '<option value="'+esc(u.kode_unit)+'">'+esc(u.nama_unit||u.nama_usaha||u.kode_unit)+'</option>';}).join('');
+  }
+  togglePlanningUnitField();
+  const budgetPlan = document.getElementById('plBudgetPlan');
+  if (budgetPlan) {
+    const drafts = plans.filter(function(p){return ['DRAFT','RETURNED'].indexOf(String(p.status).toUpperCase())>=0;});
+    budgetPlan.innerHTML = '<option value="">Pilih rencana draft</option>'+drafts.map(function(p){return '<option value="'+esc(p.id_plan)+'">'+esc(p.nama_rencana)+' ('+esc(p.tahun_anggaran)+')</option>';}).join('');
+  }
+  const table = document.getElementById('planningPlanList');
+  if (!table) return;
+  if (!plans.length) { table.innerHTML = '<div class="empty-state">Belum ada rencana. Buat draft pertama melalui formulir di atas.</div>'; return; }
+  table.innerHTML = '<table><thead><tr><th>Rencana</th><th>Periode / Scope</th><th>Status</th><th>Versi</th><th>Anggaran</th><th>Aksi</th></tr></thead><tbody>'+plans.map(function(p){
+    const bs=budgets.filter(function(b){return b.id_plan===p.id_plan;});
+    const actions=[];
+    if (p.status==='DRAFT'||p.status==='RETURNED') {
+      if(planningCan_('planning.submit')) actions.push('<button class="btn btn-primary btn-sm" onclick="submitPlanningPlanUi(\''+esc(p.id_plan)+'\')">Ajukan</button>');
+    }
+    if(p.status==='SUBMITTED' && planningCan_('planning.review')) {
+      actions.push('<button class="btn btn-outline btn-sm" onclick="reviewPlanningPlanUi(\''+esc(p.id_plan)+'\',\'READY_FOR_RATIFICATION\')">Lolos Review</button>');
+      actions.push('<button class="btn btn-outline btn-sm" onclick="reviewPlanningPlanUi(\''+esc(p.id_plan)+'\',\'RETURNED\')">Kembalikan</button>');
+    }
+    if(p.status==='READY_FOR_RATIFICATION' && planningCan_('planning.ratify')) actions.push('<button class="btn btn-primary btn-sm" onclick="ratifyPlanningPlanUi(\''+esc(p.id_plan)+'\')">Catat Pengesahan</button>');
+    return '<tr><td><strong>'+esc(p.nama_rencana)+'</strong><div class="field-help">'+esc(p.jenis_rencana)+' • '+esc(p.id_plan)+'</div></td><td>'+esc(p.periode_mulai)+' s.d. '+esc(p.periode_selesai)+'<div class="field-help">'+esc(p.scope_type==='UNIT'?'Unit '+p.kode_unit:'Konsolidasi')+'</div></td><td>'+planningStatusBadge_(p.status)+'</td><td>'+esc(p.versi||1)+'</td><td>'+esc(bs.length)+' versi</td><td><div style="display:flex;gap:5px;flex-wrap:wrap;">'+(actions.join(' ')||'<span class="field-help">Tidak ada aksi</span>')+'</div>'+(p.review_note?'<div class="field-help">Review: '+esc(p.review_note)+'</div>':'')+'</td></tr>';
+  }).join('')+'</tbody></table>';
+}
+
+function planningStatusBadge_(status) {
+  const s=String(status||'DRAFT').toUpperCase();
+  const cls=s==='APPROVED'?'badge-green':(s==='RETURNED'?'badge-warning':(s==='SUBMITTED'||s==='READY_FOR_RATIFICATION'?'badge-blue':'badge-gray'));
+  return '<span class="badge '+cls+'">'+esc(s)+'</span>';
+}
+
+function togglePlanningUnitField() {
+  const scope=document.getElementById('plScope');
+  const group=document.getElementById('plUnitGroup');
+  if(group&&scope)group.classList.toggle('hidden',scope.value!=='UNIT');
+}
+
+async function handleCreatePlanningPlan(ev) {
+  ev.preventDefault();
+  const payload={
+    nama_rencana:document.getElementById('plNama').value.trim(),
+    jenis_rencana:document.getElementById('plJenis').value,
+    scope_type:document.getElementById('plScope').value,
+    kode_unit:document.getElementById('plUnit').value,
+    periode_mulai:document.getElementById('plMulai').value,
+    periode_selesai:document.getElementById('plSelesai').value,
+    dasar_penetapan:document.getElementById('plDasar').value.trim(),
+    objectives:[{client_key:'objective-1',sasaran:document.getElementById('plObjective').value.trim(),perspektif:'KEUANGAN',prioritas:1}],
+    kpis:[{objective_key:'objective-1',nama_indikator:document.getElementById('plKpiName').value.trim(),baseline_value:Number(document.getElementById('plBaseline').value||0),target_value:Number(document.getElementById('plTarget').value),satuan:document.getElementById('plSatuan').value.trim(),arah_kinerja:document.getElementById('plDirection').value,frekuensi:'BULANAN',sumber_data:'MANUAL'}]
+  };
+  showLoader('Menyimpan draft rencana...');
+  try {
+    const res=await callServer('createPlanningPlan',STATE.token,payload);
+    showToast('Draft rencana tersimpan: '+res.id_plan);
+    document.getElementById('planningPlanForm').reset();
+    loadPlanningWorkspace();
+  } catch(err) {showToast(err.message,'error');}
+  finally {hideLoader();}
+}
+
+function addPlanningBudgetLine() {
+  const host=document.getElementById('planningBudgetLines'); if(!host)return;
+  const seq=++PLANNING_LINE_SEQ, coa=(STATE.bootstrap&&STATE.bootstrap.coa)||[];
+  const options=coa.filter(function(c){return String(c.status_aktif).toUpperCase()==='AKTIF';}).map(function(c){return '<option value="'+esc(c.kode_akun)+'">'+esc(c.kode_akun)+' — '+esc(c.nama_akun)+'</option>';}).join('');
+  const row=document.createElement('div'); row.className='card planning-budget-line'; row.style.cssText='padding:10px;margin:8px 0;background:var(--surface-soft);';
+  row.innerHTML='<div class="grid-4"><div class="form-group"><label>COA</label><select class="pl-line-coa" required><option value="">Pilih akun</option>'+options+'</select></div><div class="form-group"><label>Jenis</label><select class="pl-line-kind"><option value="PENDAPATAN">Pendapatan</option><option value="BEBAN">Beban</option><option value="INVESTASI">Investasi</option><option value="MODAL_KERJA">Modal Kerja</option><option value="ARUS_KAS">Arus Kas</option></select></div><div class="form-group"><label>Bulan</label><input class="pl-line-month" type="month" required></div><div class="form-group"><label>Nominal (Rp)</label><input class="pl-line-amount" type="number" min="0" step="1" required></div></div><div class="form-group"><label>Uraian</label><input class="pl-line-desc" maxlength="200" placeholder="Keterangan anggaran"></div><button type="button" class="btn btn-outline btn-sm" onclick="this.closest(\'.planning-budget-line\').remove()">Hapus baris</button>';
+  host.appendChild(row);
+}
+
+async function handleSavePlanningBudget(ev) {
+  ev.preventDefault();
+  const planId=document.getElementById('plBudgetPlan').value;
+  const lines=Array.from(document.querySelectorAll('.planning-budget-line')).map(function(row){
+    return {kode_akun:row.querySelector('.pl-line-coa').value,jenis_anggaran:row.querySelector('.pl-line-kind').value,periode_bulan:row.querySelector('.pl-line-month').value,nominal:Number(row.querySelector('.pl-line-amount').value),uraian:row.querySelector('.pl-line-desc').value};
+  });
+  if(!planId||!lines.length)return showToast('Pilih rencana dan tambahkan minimal satu baris anggaran.','warn');
+  showLoader('Menyimpan versi anggaran...');
+  try{
+    const res=await callServer('savePlanningBudget',STATE.token,{id_plan:planId,nama_anggaran:document.getElementById('plBudgetName').value.trim(),tahun_anggaran:Number(document.getElementById('plBudgetYear').value),lines:lines});
+    showToast('Anggaran tersimpan, versi '+res.versi+'. Total '+fmtRp(res.total_anggaran));
+    document.getElementById('planningBudgetForm').reset();document.getElementById('planningBudgetLines').innerHTML='';
+    loadPlanningWorkspace();
+  }catch(err){showToast(err.message,'error');}
+  finally{hideLoader();}
+}
+
+async function submitPlanningPlanUi(id) {
+  if(!confirm('Ajukan rencana ini untuk review? Setelah diajukan, draft tidak dapat diedit melalui formulir biasa.'))return;
+  showLoader('Mengajukan rencana...');
+  try{await callServer('submitPlanningPlan',STATE.token,id);showToast('Rencana berhasil diajukan.');loadPlanningWorkspace();}
+  catch(err){showToast(err.message,'error');}finally{hideLoader();}
+}
+
+async function reviewPlanningPlanUi(id,decision) {
+  const note=prompt(decision==='RETURNED'?'Tuliskan catatan perbaikan yang wajib ditindaklanjuti:':'Tuliskan catatan hasil review dan dasar rekomendasi:');
+  if(note===null)return;if(!note.trim())return showToast('Catatan review wajib diisi.','warn');
+  showLoader('Menyimpan hasil review...');
+  try{await callServer('reviewPlanningPlan',STATE.token,{id_plan:id,keputusan:decision,catatan:note});showToast('Hasil review tersimpan.');loadPlanningWorkspace();}
+  catch(err){showToast(err.message,'error');}finally{hideLoader();}
+}
+
+async function ratifyPlanningPlanUi(id) {
+  const body=prompt('Nama badan/forum yang mengesahkan (mis. Musyawarah Desa):');if(!body)return;
+  const ref=prompt('Nomor keputusan / nomor berita acara / notulen:');if(!ref)return;
+  const date=prompt('Tanggal pengesahan (YYYY-MM-DD):');if(!date)return;
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return showToast('Format tanggal harus YYYY-MM-DD.','warn');
+  if(!confirm('Catat pengesahan eksternal berdasarkan dokumen '+ref+'?'))return;
+  showLoader('Mencatat pengesahan...');
+  try{await callServer('recordPlanningRatification',STATE.token,{id_plan:id,ratification_body:body,ratification_reference:ref,ratification_date:date});showToast('Pengesahan berhasil dicatat. Baseline rencana terkunci.');loadPlanningWorkspace();}
+  catch(err){showToast(err.message,'error');}finally{hideLoader();}
+}
+</script>
