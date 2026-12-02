@@ -451,11 +451,11 @@
                 <span style="font-size:11.5px;font-weight:500;color:var(--muted);">Klik salah satu — pembukuan otomatis dibuat di belakang layar</span>
               </div>
               <div class="quick-grid">
-                <button type="button" class="quick-btn hero-in" onclick="openQuickTx('terima')">
+                <button type="button" class="quick-btn hero-in" id="dashQuickTxIn" onclick="openQuickTx('terima')">
                   <div class="quick-btn-title">💰 + Catat Uang Masuk</div>
                   <div class="quick-btn-desc">Terima pendapatan usaha, modal masuk, atau pembayaran warga</div>
                 </button>
-                <button type="button" class="quick-btn hero-out" onclick="openQuickTx('bayar')">
+                <button type="button" class="quick-btn hero-out" id="dashQuickTxOut" onclick="openQuickTx('bayar')">
                   <div class="quick-btn-title">💸 - Catat Uang Keluar</div>
                   <div class="quick-btn-desc">Bayar gaji, listrik, ATK, bensin, atau biaya perbaikan</div>
                 </button>
@@ -475,15 +475,15 @@
                   <div class="quick-btn-title">🤝 Pinjaman Kelompok (LKD)</div>
                   <div class="quick-btn-desc">Pencairan pinjaman SPP/UEP &amp; terima setoran angsuran</div>
                 </button>
-                <button type="button" class="quick-btn" onclick="openQuickTx('utang')">
+                <button type="button" class="quick-btn" id="dashQuickUtang" onclick="openQuickTx('utang')">
                   <div class="quick-btn-title">📄 Catat / Bayar Utang</div>
                   <div class="quick-btn-desc">Tagihan belum dibayar bulan ini atau pelunasan utang</div>
                 </button>
-                <button type="button" class="quick-btn" onclick="openQuickTx('transfer')">
+                <button type="button" class="quick-btn" id="dashQuickTransfer" onclick="openQuickTx('transfer')">
                   <div class="quick-btn-title">🔁 Pindah Kas ↔ Bank / Unit</div>
                   <div class="quick-btn-desc">Setor tunai ke bank, tarik tunai, atau kirim dana ke Unit</div>
                 </button>
-                <button type="button" class="quick-btn" onclick="navigateTenant('laporan')">
+                <button type="button" class="quick-btn" id="dashQuickLaporan" onclick="navigateTenant('laporan')">
                   <div class="quick-btn-title">📊 Lihat Laporan Keuangan</div>
                   <div class="quick-btn-desc">Cek untung/rugi, posisi kas/harta, &amp; unduh Word/PDF</div>
                 </button>
