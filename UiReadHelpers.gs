@@ -63,7 +63,11 @@ function getBillingWorkspaceData(token, kodeUnit) {
   };
 
   const tarifs = readTableAsObjects_(ss, 'tb_golongan_tarif').filter(unitAllowed);
-  const bloks = readTableAsObjects_(ss, 'tb_tarif_blok');
+  const visibleTarifIds = {};
+  tarifs.forEach(function (t) { visibleTarifIds[String(t.id_tarif)] = true; });
+  const bloks = readTableAsObjects_(ss, 'tb_tarif_blok').filter(function (b) {
+    return !!visibleTarifIds[String(b.id_tarif)];
+  });
   const pelanggans = readTableAsObjects_(ss, 'tb_pelanggan').filter(function (p) {
     return unitAllowed(p);
   });
