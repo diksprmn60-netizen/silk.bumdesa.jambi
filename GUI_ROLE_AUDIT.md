@@ -32,7 +32,7 @@ Baseline berikut adalah kebijakan presentasi GUI, bukan pengganti matriks kewena
 | SUPER_ADMIN | Administrasi pengguna saja. Tidak menampilkan registrasi tenant, konfigurasi Drive/trigger, konfigurasi kewenangan, atau migrasi Master DB. |
 | DIREKTUR | Baseline portal tenant lengkap; banner persetujuan dan tab administrasi akun tenant ditampilkan. |
 | BENDAHARA | Baseline portal tenant saat ini; tindakan individual tetap mengikuti guard server. Perlu matriks kewenangan substantif yang disahkan sebelum mempersempit/menambah hak GUI. |
-| SEKRETARIS | Baseline portal tenant saat ini; belum boleh diasumsikan setara atau tidak setara dengan Direktur tanpa dasar AD/ART, Perdes/Perkades, keputusan Musdes, atau SOP. |
+| SEKRETARIS | Dashboard, riwayat, laporan, kepatuhan, dan profil; halaman transaksi/operasional yang endpoint-nya tidak mengizinkan Sekretaris disembunyikan. |
 | PENGAWAS | Dashboard, riwayat, laporan, dan repositori kepatuhan (read-only). |
 | PENASIHAT | Dashboard, riwayat, laporan, dan repositori kepatuhan (read-only). |
 | PETUGAS_UNIT | Dashboard, transaksi, dan modul operasional yang relevan; saldo awal, aset, akrual/tutup buku, impor, kepatuhan, dan profil/administrasi disembunyikan. Pembatasan unit tetap diperiksa server. |
