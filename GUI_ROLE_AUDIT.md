@@ -64,12 +64,23 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 - `AppTxDagang.js.html`
   - Menggunakan izin transaksi efektif untuk menampilkan shortcut dashboard; role tanpa akses transaksi tidak melihat kartu aksi harian.
 
+## Implementasi tahap 2 — manifest izin efektif
+
+- Backend menambahkan `buildTenantUiPermissionManifest_()` pada `AuthorizationEngine.gs`; manifest memetakan halaman dan aksi GUI ke role set guard endpoint dan menyelesaikan kebijakan aktif melalui `getConfiguredRolesForGuard_()`.
+- `getInitialDashboardData()` menyertakan `ui_permissions` pada bootstrap tenant. Manifest berisi role efektif, hak halaman, hak aksi, waktu pembentukan, dan cakupan unit pengguna.
+- Katalog kebijakan BPKP_DEV diperluas agar role set yang digunakan manifest dapat dipilih dan dikonfigurasi.
+- Frontend `getTenantUiAccess_()`, `canAccessUiPermission_()`, navigasi halaman, subtab, dan elemen bertanda `data-ui-permission` menggunakan manifest server. Guard endpoint tetap wajib dan tidak digantikan.
+- Form transaksi, retur, pelanggan/tarif, batch produksi, pencairan LKD, aset, penyesuaian akuntansi, dokumen kepatuhan, profil, SDM, kebijakan, unit, mitra, publikasi, dan tutup buku diberi kunci permission.
+- Tombol revisi/pencabutan dokumen kepatuhan dan banner persetujuan memakai izin manifest, bukan daftar role hardcode.
+- Bootstrap untuk PETUGAS_UNIT membatasi daftar unit aktif dan item persediaan pada unit yang ditugaskan serta tidak mengirim daftar pengurus. Endpoint `getFullBumdesProfile()` menolak pembacaan profil penuh oleh PETUGAS_UNIT.
+- Ditambahkan regression test `00_Tenant_UI_Permission_Manifest_Coverage` untuk memastikan seluruh role set permission tersedia dalam katalog dan beberapa batas akses utama tidak melebar.
+
 ## Batasan yang masih terbuka — jangan dianggap selesai
 
-1. **Kebijakan kewenangan dinamis belum menjadi sumber konfigurasi GUI.** Konfigurasi BPKP_DEV saat ini bekerja pada kelompok endpoint, sedangkan GUI bekerja pada baseline halaman. Satu halaman dapat memuat beberapa operasi dengan role yang berbeda. Tahap berikutnya perlu memetakan *read / create / update / approve / export* per fitur, lalu menyajikan izin efektif dari server ke GUI.
+1. **Manifest tahap 2 baru mencakup halaman dan subset aksi utama, belum seluruh operasi di setiap halaman.** Seluruh tombol dinamis, ekspor, pembatalan, koreksi, persetujuan, dan operasi sekunder masih perlu dipetakan satu per satu ke guard endpoint.
 2. **BENDAHARA masih menggunakan baseline portal tenant yang luas.** Untuk SEKRETARIS, halaman transaksi/operasional telah disembunyikan berdasarkan role guard endpoint; tab profil 1–5 masih memerlukan verifikasi terhadap guard backend yang mengelola profil.
 3. **Tab internal selain Akun Login belum diaudit satu per satu.** Perlu inventarisasi setiap tab, tombol, form, aksi ekspor, approval, pembatalan, dan koreksi di semua halaman.
-4. **Isolasi unit untuk PETUGAS_UNIT harus diuji pada setiap widget/tabel/aksi UI.** Guard server telah ditambahkan pada sejumlah endpoint, tetapi tahap audit GUI harus membuktikan tidak ada komponen yang memuat data lintas unit.
+4. **Isolasi unit untuk PETUGAS_UNIT belum terbukti penuh.** Bootstrap unit/item dan beberapa endpoint baca sudah dibatasi, tetapi seluruh widget/tabel/aksi dan endpoint tambahan masih harus diperiksa untuk kebocoran lintas unit.
 5. **Aksesibilitas ikon dan konsistensi ikon visual belum direfaktor.** GUI masih memakai campuran emoji dan simbol teks. Belum dibuat aset ikon raster; langkah yang lebih tepat adalah sistem ikon SVG monokrom yang dapat diakses (label/tooltip, ukuran konsisten, dan source SVG di repo) setelah matriks fitur per role disepakati.
 6. Belum dilakukan uji runtime pada deployment/sandbox Google Apps Script. Pemeriksaan JavaScript statis bukan bukti bahwa navigasi dan interaksi berhasil di browser.
 
@@ -84,6 +95,8 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 - [ ] PENGAWAS dan PENASIHAT: dashboard, riwayat, laporan, dan repositori kepatuhan read-only; tidak ada shortcut transaksi atau antrean offline.
 - [ ] PETUGAS_UNIT: halaman operasional sesuai feature flag; data dan aksi hanya pada unit yang ditugaskan.
 - [ ] Semua role: coba panggil `navigateTenant()` ke halaman yang tidak diizinkan; harus ditolak oleh frontend.
+- [ ] BPKP_DEV: ubah satu kebijakan role set di sandbox, login ulang, dan pastikan manifest serta menu berubah sesuai konfigurasi baru.
+- [ ] PETUGAS_UNIT: pastikan unit dan item bootstrap hanya berisi unit yang ditugaskan; coba akses data unit lain melalui endpoint.
 - [ ] Semua role: uji layar 360px, 390px, tablet, desktop, keyboard-only, dan reduced-motion.
 - [ ] Uji endpoint langsung untuk memastikan backend tetap menolak permintaan tanpa hak walaupun UI dimanipulasi.
 
