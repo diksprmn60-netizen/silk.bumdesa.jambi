@@ -129,8 +129,8 @@ function prefillComplianceForm(kodeJenis, modeAksi) {
 }
 
 async function handleSaveComplianceDoc(ev) {
-  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('compliance.document.write')) return showToast('Tidak memiliki izin memperbarui dokumen kepatuhan.', 'error');
   ev.preventDefault();
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('compliance.document.write')) return showToast('Tidak memiliki izin memperbarui dokumen kepatuhan.', 'error');
   const jenis = document.getElementById('cmpJenisDok').value;
   const statusDok = document.getElementById('cmpStatusDok').value;
   const fileInp = document.getElementById('cmpFileDok');
@@ -194,6 +194,7 @@ function handleCabutDokumen(idDok, jenisDok) {
 
 async function submitModalCabutDokumen_(ev, idDok) {
   ev.preventDefault();
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('compliance.document.revoke')) return showToast('Tidak memiliki izin mencabut dokumen.', 'error');
   const alasan = document.getElementById('mCabutAlasan').value.trim();
   if (!alasan) return showToast('Alasan pencabutan wajib diisi.', 'warn');
   closeModal();
