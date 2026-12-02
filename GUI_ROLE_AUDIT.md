@@ -20,6 +20,7 @@ Penyembunyian elemen GUI bukan kontrol keamanan. Semua operasi dan pembacaan dat
 | GUI-04 | Navigasi desktop, dock cepat, dan navigasi HP memiliki aturan role yang terpisah. | Ketiganya dapat berkembang tidak konsisten saat role atau halaman baru ditambahkan. | Dock dan navigasi HP mulai menggunakan helper akses halaman yang sama. |
 | GUI-05 | Judul kelompok sidebar dapat tampil tanpa halaman yang dapat diakses role terkait. | Navigasi terlihat kosong/berantakan untuk role terbatas. | Sidebar hanya menampilkan kelompok yang memiliki halaman yang terlihat. |
 | GUI-06 | Halaman yang tidak ada di menu masih dapat dipanggil melalui fungsi navigasi frontend. | Pengguna dapat membuka tampilan yang seharusnya tidak tersedia, walau operasi server tetap ditolak. | `navigateTenant()` sekarang memeriksa allowlist dan mengarahkan kembali ke Dashboard. |
+| GUI-07 | Tombol pemindahan draft AI ke Jurnal Umum tidak memeriksa akses transaksi pengguna. | Pengguna read-only dapat memicu pengisian formulir tersembunyi meskipun navigasi ke transaksi ditolak. | Tombol hanya ditampilkan untuk role dengan akses transaksi; fungsi pengisian juga memiliki guard frontend.
 
 ## Baseline visibilitas tahap 1
 
@@ -50,6 +51,8 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 - `AppPwa.js.html`
   - Navigasi bawah HP memakai helper akses halaman yang sama.
   - Antrean offline tidak ditampilkan pada role read-only.
+- `AppAssistant.js.html`
+  - Pemindahan draft AI ke Jurnal Umum hanya tersedia bagi role dengan akses transaksi; fungsi handler memeriksa izin lagi sebelum mengisi formulir.
 - `Index.html`
   - Menandai tab Akun Login untuk kontrol visibilitas role.
   - Menandai shortcut dashboard untuk pengelolaan akses lanjutan.
