@@ -474,17 +474,13 @@ function ensureJournalApprovalLogSheet_(ss) {
 }
 
 function decidePendingJournal_(token, idJurnal, decision, reason) {
-  const session = requireAuth_(token, ['DIREKTUR']);
+  const session = requireAuth_(token, journalDecisionBaseRoles_());
   const action = String(decision || '').toUpperCase();
   const targetStatus = action === 'APPROVE' ? 'POSTED' : (action === 'REJECT' ? 'REJECTED' : (action === 'RETURN' ? 'RETURNED' : ''));
   if (!targetStatus) throw new Error('Keputusan persetujuan tidak dikenal.');
   const note = String(reason || '').trim();
   if (action !== 'APPROVE' && note.length < 5) throw new Error('Alasan penolakan atau pengembalian wajib diisi (minimal 5 karakter).');
   if (note.length > 1000) throw new Error('Alasan maksimal 1.000 karakter.');
-  if (getEffectiveRoleForSession_(session) !== 'DIREKTUR') {
-    throw new Error('FORBIDDEN: Ganti konteks simulasi BPKP Dev ke DIREKTUR untuk memutus pengajuan.');
-  }
-
   const ss = getTenantDb_(session);
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
