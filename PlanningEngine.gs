@@ -352,15 +352,16 @@ function recordPlanningRatification(token, payload) {
   const budgets=readTableAsObjects_(ctx.ss,'tb_plan_budget').filter(function(b){return b.id_plan===plan.id_plan && String(b.status).toUpperCase()==='DRAFT';});
   const sh=ctx.ss.getSheetByName('tb_plan_budget');
   if(sh && sh.getLastRow()>1){const vals=sh.getDataRange().getValues(),h=vals[0].map(String),ix=h.indexOf('id_budget'),st=h.indexOf('status');for(let i=1;i<vals.length;i++)if(budgets.some(function(b){return b.id_budget===String(vals[i][ix]);}))sh.getRange(i+1,st+1).setValue('APPROVED');}
-  const snapshot={header:plan,budgets:budgets,budget_lines:readTableAsObjects_(ctx.ss,'tb_plan_budget_line').filter(function(l){return budgets.some(function(b){return b.id_budget===l.id_budget;});}),objectives:readTableAsObjects_(ctx.ss,'tb_plan_objective').filter(function(x){return x.id_plan===plan.id_plan;}),kpis:readTableAsObjects_(ctx.ss,'tb_plan_kpi').filter(function(x){return x.id_plan===plan.id_plan;})};
-  appendObjectRow_(ctx.ss,'tb_plan_version',{id_version:generateId_('PLV'),id_plan:plan.id_plan,versi:Number(plan.versi||1),snapshot_json:JSON.stringify(snapshot),alasan_perubahan:'Baseline disahkan: '+ref,created_by:ctx.session.user_id,created_at:now});
+  const versionId=generateId_('PLV');
   try {
+    const snapshot={header:plan,budgets:budgets,budget_lines:readTableAsObjects_(ctx.ss,'tb_plan_budget_line').filter(function(l){return budgets.some(function(b){return b.id_budget===l.id_budget;});}),objectives:readTableAsObjects_(ctx.ss,'tb_plan_objective').filter(function(x){return x.id_plan===plan.id_plan;}),kpis:readTableAsObjects_(ctx.ss,'tb_plan_kpi').filter(function(x){return x.id_plan===plan.id_plan;})};
+    appendObjectRow_(ctx.ss,'tb_plan_version',{id_version:versionId,id_plan:plan.id_plan,versi:Number(plan.versi||1),snapshot_json:JSON.stringify(snapshot),alasan_perubahan:'Baseline disahkan: '+ref,created_by:ctx.session.user_id,created_at:now});
     planningWorkflow_(ctx.ss,ctx.session,plan.id_plan,'RATIFY',before,'APPROVED','Pengesahan '+body+' nomor '+ref+' tanggal '+date);
     planningAudit_(ctx.ss,ctx.session,'RATIFY_PLANNING_PLAN',plan.id_plan,'Mencatat pengesahan '+body+' nomor '+ref);
   } catch (e) {
     planningUpdatePlanFields_(ctx.ss,plan.id_plan,{status:before,approved_by:'',approved_at:'',ratification_body:'',ratification_reference:'',ratification_date:''});
     budgets.forEach(function(b){planningUpdateRowField_(ctx.ss,'tb_plan_budget','id_budget',b.id_budget,'status','DRAFT');});
-    planningDeleteRowsByField_(ctx.ss,'tb_plan_version','id_plan',plan.id_plan);
+    planningDeleteRowsByField_(ctx.ss,'tb_plan_version','id_version',versionId);
     planningDeleteWorkflow_(ctx.ss,plan.id_plan,'RATIFY');
     throw new Error('Pengesahan tidak dicatat karena audit gagal. Pemulihan otomatis bersifat best-effort: '+e.message);
   }
