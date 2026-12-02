@@ -9,6 +9,7 @@ Status: keputusan desain disetujui; fondasi backend tahap 1. Branch: `feature/ui
 - Baseline yang disahkan immutable; revisi membuat versi baru dan menyimpan snapshot.
 - Data transaksi keuangan aktual berasal dari SILK Accounting, tidak diketik ulang.
 - BPKP_DEV mengelola konfigurasi teknis sistem; SUPER_ADMIN hanya administrasi akun.
+- Stage 2: BENDAHARA=`create_review`; ARUS_KAS=`separate` (non-additive); PENGESAHAN=`external` (SILK hanya mencatat bukti keputusan forum/pihak berwenang).
 - Tidak ada merge/deploy dan tidak ada perubahan Master DB produksi.
 
 ## Database tenant
@@ -31,7 +32,7 @@ Schema tahap 1 dibuat secara lazy-additive saat endpoint perencanaan dipanggil. 
 1. Draft strategis (3–5 tahun) → review substansi → pengesahan sesuai AD/ART, Perdes/Perkades, keputusan Musdes, dan delegasi yang berlaku.
 2. Turunkan sasaran ke rencana tahunan dan KPI SMART; tetapkan baseline, target, satuan, arah, formula, sumber, PIC.
 3. Susun anggaran per COA, unit, dan bulan; pisahkan anggaran laba-rugi, investasi, modal kerja, dan arus kas.
-4. Review/persetujuan sesuai matriks kewenangan tenant. Pengesahan mengunci baseline; perubahan menjadi versi baru dengan alasan dan approval baru.
+4. Review sesuai matriks kewenangan tenant. Pengesahan formal berasal dari forum/pihak eksternal yang berwenang; SILK hanya merekam badan/forum, nomor keputusan/notulen, dan tanggal sebagai bukti. Baseline dikunci setelah bukti eksternal dicatat; perubahan menjadi versi baru dengan alasan dan approval baru.
 5. Realisasi bulanan; KPI operasional boleh input terkontrol. Realisasi finansial ditarik dari jurnal POSTED, penjualan, pembelian, kas, dan persediaan SILK.
 6. Analisis varians, tren, forecast; rule-based EWS; buat action plan; pemilik tindakan tidak memverifikasi sendiri bila segregation of duties diwajibkan.
 
@@ -41,18 +42,18 @@ Penolakan: `RETURNED`; revisi setelah approval: versi baru, bukan edit baseline.
 
 ## Permission manifest (default; BPKP_DEV dapat mengubah role-set melalui policy resmi)
 - Page `planning`: DIREKTUR, BENDAHARA, SEKRETARIS, PENGAWAS, PENASIHAT, PETUGAS_UNIT.
-- `planning.plan.write`: DIREKTUR, SEKRETARIS, BENDAHARA.
+- `planning.plan.write`: DIREKTUR, SEKRETARIS, BENDAHARA (`create_review`); creator tidak dapat mereview rencananya sendiri.
 - `planning.budget.write`: DIREKTUR, BENDAHARA.
 - `planning.actual.write`: DIREKTUR, BENDAHARA, PETUGAS_UNIT (unit assignment wajib).
-- `planning.review`: DIREKTUR, PENGAWAS, PENASIHAT, BENDAHARA; endpoint review belum dibuka di tahap 1.
+- `planning.review`: DIREKTUR, PENGAWAS, PENASIHAT, BENDAHARA; reviewer harus berbeda dari creator.
 - `planning.action.write`: DIREKTUR, BENDAHARA, PETUGAS_UNIT (unit assignment wajib).
 - SUPER_ADMIN tidak memperoleh akses tenant planning. BPKP_DEV hanya lewat simulasi role tenant.
 
 ## Integrasi
-- COA: mapping baris anggaran ke `kode_akun`, validasi terhadap `tb_coa_aktif`.
+- COA: mapping baris anggaran ke `kode_akun`, validasi terhadap `tb_coa_aktif` dan konsistensi `golongan`/`sub_tipe`/`kategori_lak_default` dengan kategori anggaran.
 - Accounting: realisasi finansial dari `tb_jurnal_header` status POSTED + `tb_jurnal_detail`; agregasi berdasarkan akun, periode, kode_unit. Hindari double count jurnal antar modul.
 - Dagang/billing/manufaktur/LKD: indikator operasional dari sumber modul yang authoritative.
-- Cash/bank: forecast arus kas harus mempertimbangkan saldo awal, arus masuk/keluar terjadwal, dan kewajiban jatuh tempo.
+- Cash/bank: forecast arus kas harus mempertimbangkan saldo awal, arus masuk/keluar terjadwal, dan kewajiban jatuh tempo. `ARUS_KAS` adalah tampilan terpisah dan non-additive, tidak dijumlahkan dengan pendapatan/beban/investasi/modal kerja.
 - Evidence: simpan referensi bukti dan ikuti kontrol folder tenant/unit.
 - AI: hanya penjelas/rekomendasi; tidak menetapkan status alert, tidak mengubah baseline, tidak menyetujui anggaran.
 
@@ -73,3 +74,12 @@ KPI kumulatif dibanding target prorata bulan berjalan. Evaluasi V1 dibatasi pada
 - GUI dan workflow budgeting tahap awal telah ditambahkan; belum ada multi-approval dinamis berbasis dokumen kewenangan, revisi rencana pasca-pengesahan, koreksi KPI berversi, auto-financial aggregation, predictive model, atau AI advisor.
 - Tahap 1 belum dieksekusi pada Apps Script runtime; perlu sandbox test dan browser E2E.
 - Uji wajib: additive schema/idempotency, duplicate monthly actual rejection, period bounds, unit scope (ALL/satu/beberapa), approved-plan requirement, EWS thresholds/idempotency, tenant isolation, audit fail-closed.
+
+
+## Keputusan Stage 2 dan hardening (2 Desember 2026)
+
+- BENDAHARA berwenang membuat rencana, menyusun anggaran, mengajukan, dan mereview rencana pihak lain. Pemeriksaan server melarang creator mereview rencananya sendiri.
+- ARUS_KAS diperlakukan sebagai proyeksi kas terpisah. `total_arus_kas` tidak masuk ke agregat kategori lain; `total_anggaran` tetap kosong/deprecated sampai definisi akuntansi yang tidak mencampur dimensi tersedia.
+- PENGESAHAN bersifat eksternal. SILK mencatat bukti keputusan (badan/forum, referensi keputusan/notulen, tanggal); status internal aplikasi tidak menggantikan pengesahan formal.
+- Mutasi anggaran dan transisi submit/review/pencatatan bukti pengesahan diserialisasi dengan ScriptLock. Ini mengurangi race condition tetapi bukan transaksi ACID lintas Google Sheets.
+- Validasi budget memeriksa kecocokan kategori terhadap sifat COA. Mapping konservatif harus diuji dengan COA aktual tenant pada sandbox sebelum diterima.
