@@ -284,6 +284,7 @@ async function bootAuthenticatedApp() {
       STATE._shortcutConsumed = true;
       navigateTenant(targetStartPage);
     }
+    if (typeof applyRoleUi_ === 'function') applyRoleUi_();
     if (typeof applyThemeUi === 'function') applyThemeUi();
     if (typeof applyEasyModeUi === 'function') applyEasyModeUi();
     if (typeof renderSilkMagnificationDock === 'function') renderSilkMagnificationDock();
@@ -366,56 +367,113 @@ function getNavDisplayTitle_(navEl) {
   return targetSpan ? targetSpan.textContent.trim() : navEl.textContent.trim();
 }
 
+function getTenantUiAccess_() {
+  const role = getEffectiveRole_();
+  const readOnly = role === 'PENGAWAS' || role === 'PENASIHAT';
+  const petugas = role === 'PETUGAS_UNIT';
+  let pages;
+  if (readOnly) {
+    pages = ['dashboard', 'riwayat', 'laporan'];
+  } else if (petugas) {
+    pages = ['dashboard', 'transaksi', 'dagang', 'billing', 'manufaktur', 'lkd', 'riwayat', 'laporan'];
+  } else {
+    // Direktur, Bendahara, dan Sekretaris mengikuti baseline portal tenant.
+    // Pembatasan substantif tetap ditegakkan oleh guard endpoint di server.
+    pages = ['dashboard', 'transaksi', 'saldo-awal', 'dagang', 'billing', 'manufaktur',
+      'lkd', 'aset', 'riwayat', 'akrual', 'laporan', 'import', 'kepatuhan', 'profil'];
+  }
+  return { role: role, readOnly: readOnly, petugas: petugas, pages: pages };
+}
+
+function canAccessTenantPage_(pageId) {
+  const access = getTenantUiAccess_();
+  if (access.pages.indexOf(String(pageId || '')) === -1) return false;
+  const ff = (STATE.bootstrap && STATE.bootstrap.feature_flags) || {};
+  if (pageId === 'dagang' && !ff.dagang && !ff.manufaktur) return false;
+  if (pageId === 'billing' && !ff.jasa_pelanggan) return false;
+  if (pageId === 'manufaktur' && !ff.manufaktur) return false;
+  if (pageId === 'lkd' && !ff.pinjaman_lkd) return false;
+  return true;
+}
+
+function applyRoleUi_() {
+  const tenantVisible = document.getElementById('viewTenant') &&
+    !document.getElementById('viewTenant').classList.contains('hidden');
+  const access = getTenantUiAccess_();
+  const assistantLauncher = document.getElementById('silkAssistantLauncher');
+  const assistantPanel = document.getElementById('silkAssistantPanel');
+  if (assistantLauncher) assistantLauncher.classList.toggle('hidden', !tenantVisible);
+  if (assistantPanel && !tenantVisible) assistantPanel.classList.add('hidden');
+
+  const quickCard = document.getElementById('dashQuickActionsCard');
+  if (quickCard) quickCard.classList.toggle('hidden', access.readOnly);
+  const saldoBanner = document.getElementById('dashSaldoAwalBanner');
+  if (saldoBanner) saldoBanner.classList.toggle('hidden', access.readOnly || access.petugas);
+  const pendingBanner = document.getElementById('dashPendingDirBanner');
+  if (pendingBanner) pendingBanner.classList.toggle('hidden', access.role !== 'DIREKTUR');
+}
+
 function buildSidebarTenant(data) {
   const ff = data.feature_flags || {};
-  const effRole = typeof getEffectiveRole_ === 'function' ? getEffectiveRole_() : (STATE.profile ? String(STATE.profile.role || '').toUpperCase() : '');
-  const isReadOnly = (effRole === 'PENGAWAS' || effRole === 'PENASIHAT');
-  const isPetugas = (effRole === 'PETUGAS_UNIT');
+  const access = getTenantUiAccess_();
   const pendingCount = Number(data.pending_approval_count || 0);
-
   const items = [
     { group: 'Ringkasan & Keuangan' },
     { id: 'dashboard', icon: '🏠', easy: 'Beranda', pro: 'Dashboard' },
-    { id: 'transaksi', icon: '💰', easy: 'Uang Masuk & Keluar', pro: 'Transaksi Harian', hide: isReadOnly },
-    { id: 'saldo-awal', icon: '📋', easy: 'Saldo Awal', pro: 'Wizard Saldo Awal', badge: !data.has_saldo_awal ? '!' : '', badgeCls: 'nav-badge-info', hide: isReadOnly || isPetugas },
-
+    { id: 'transaksi', icon: '💰', easy: 'Uang Masuk & Keluar', pro: 'Transaksi Harian' },
+    { id: 'saldo-awal', icon: '📋', easy: 'Saldo Awal', pro: 'Wizard Saldo Awal', badge: !data.has_saldo_awal ? '!' : '', badgeCls: 'nav-badge-info' },
     { group: 'Operasional Unit Usaha' },
-    { id: 'dagang', icon: '🛒', easy: 'Usaha Dagang', pro: 'Usaha Dagang & Stok', hide: isReadOnly || (!ff.dagang && !ff.manufaktur) },
-    { id: 'billing', icon: '💧', easy: 'Pelanggan PAM & WiFi', pro: 'Pelanggan PAM & WiFi', hide: !ff.jasa_pelanggan },
-    { id: 'manufaktur', icon: '🌾', easy: 'Produksi & Budi Daya', pro: 'Manufaktur / Budi Daya', hide: isReadOnly || !ff.manufaktur },
-    { id: 'lkd', icon: '🤝', easy: 'Pinjaman Kelompok (LKD)', pro: 'Pinjaman LKD (SPP/UEP)', hide: !ff.pinjaman_lkd },
-
+    { id: 'dagang', icon: '🛒', easy: 'Usaha Dagang', pro: 'Usaha Dagang & Stok' },
+    { id: 'billing', icon: '💧', easy: 'Pelanggan PAM & WiFi', pro: 'Pelanggan PAM & WiFi' },
+    { id: 'manufaktur', icon: '🌾', easy: 'Produksi & Budi Daya', pro: 'Manufaktur / Budi Daya' },
+    { id: 'lkd', icon: '🤝', easy: 'Pinjaman Kelompok (LKD)', pro: 'Pinjaman LKD (SPP/UEP)' },
     { group: 'Aset & Pengendalian' },
-    { id: 'aset', icon: '🏢', easy: 'Aset & Inventaris', pro: 'Aset Tetap & KDP', hide: isReadOnly || isPetugas },
-    { id: 'riwayat', icon: '🧾', easy: 'Persetujuan & Riwayat', pro: 'Riwayat Jurnal', badge: pendingCount > 0 ? String(pendingCount) : '' },
-    { id: 'akrual', icon: '📅', easy: 'Penyesuaian & Tutup Buku', pro: 'Akrual & Tutup Buku', hide: isReadOnly || isPetugas },
-
+    { id: 'aset', icon: '🏢', easy: 'Aset & Inventaris', pro: 'Aset Tetap & KDP' },
+    { id: 'riwayat', icon: '🧾', easy: 'Persetujuan & Riwayat', pro: 'Riwayat Jurnal', badge: pendingCount > 0 && access.role === 'DIREKTUR' ? String(pendingCount) : '' },
+    { id: 'akrual', icon: '📅', easy: 'Penyesuaian & Tutup Buku', pro: 'Akrual & Tutup Buku' },
     { group: 'Pelaporan & Administrasi' },
     { id: 'laporan', icon: '📊', easy: 'Laporan Keuangan', pro: '5 Laporan & Poster 578' },
-    { id: 'import', icon: '📁', easy: 'Impor & Backup Data', pro: 'Import / Export Data', hide: isReadOnly },
-    { id: 'kepatuhan', icon: '📜', easy: 'Dokumen Legal & Musdes', pro: 'Kepatuhan & AoI', hide: isPetugas },
-    { id: 'profil', icon: '⚙️', easy: 'Profil, Unit & Akun', pro: 'Profil, Kebijakan & Akun', hide: isPetugas }
+    { id: 'import', icon: '📁', easy: 'Impor & Backup Data', pro: 'Import / Export Data' },
+    { id: 'kepatuhan', icon: '📜', easy: 'Dokumen Legal & Musdes', pro: 'Kepatuhan & AoI' },
+    { id: 'profil', icon: '⚙️', easy: 'Profil, Unit & Akun', pro: 'Profil, Kebijakan & Akun' }
   ];
-
+  const visible = items.filter(function (it) {
+    if (it.group) return true;
+    if (!canAccessTenantPage_(it.id)) return false;
+    if (it.id === 'dagang' && !ff.dagang && !ff.manufaktur) return false;
+    if (it.id === 'billing' && !ff.jasa_pelanggan) return false;
+    if (it.id === 'manufaktur' && !ff.manufaktur) return false;
+    if (it.id === 'lkd' && !ff.pinjaman_lkd) return false;
+    return true;
+  });
   let html = '';
-  items.forEach(function (it) {
+  let groupHasItems = false;
+  visible.forEach(function (it, idx) {
     if (it.group) {
-      html += '<div class="nav-group-label">' + esc(it.group) + '</div>';
-    } else if (!it.hide) {
+      const nextHasItem = visible.slice(idx + 1).some(function (x) {
+        if (x.group) return false;
+        return canAccessTenantPage_(x.id) &&
+          !(x.id === 'dagang' && !ff.dagang && !ff.manufaktur) &&
+          !(x.id === 'billing' && !ff.jasa_pelanggan) &&
+          !(x.id === 'manufaktur' && !ff.manufaktur) &&
+          !(x.id === 'lkd' && !ff.pinjaman_lkd);
+      });
+      if (nextHasItem) {
+        html += '<div class="nav-group-label">' + esc(it.group) + '</div>';
+        groupHasItems = true;
+      }
+    } else {
       const badgeHtml = it.badge
         ? ('<span class="nav-badge ' + (it.badgeCls || '') + '">' + esc(it.badge) + '</span>')
         : '';
       html += '<div class="nav-item" id="nav-' + it.id + '" title="' + esc(it.easy) + '" onclick="navigateTenant(\'' + it.id + '\')">' +
         '<span class="nav-left"><span class="nav-icon">' + it.icon + '</span>' +
           '<span class="nav-label"><span class="lbl-easy">' + esc(it.easy) + '</span><span class="lbl-pro">' + esc(it.pro) + '</span></span>' +
-        '</span>' +
-        badgeHtml +
-      '</div>';
+        '</span>' + badgeHtml + '</div>';
     }
   });
   document.getElementById('sidebarNav').innerHTML = html;
 }
-
 const PAGE_CONTEXT_META = {
   dashboard: { pathEasy: 'Beranda', pathPro: 'Beranda → Dashboard', next: 'Pilih tombol aksi cepat di bawah untuk langsung mencatat kegiatan hari ini.' },
   'saldo-awal': { pathEasy: 'Beranda → Saldo Awal', pathPro: 'Beranda → Saldo Awal Neraca', next: 'Isi saldo kas, modal, & aset sebelum pakai aplikasi, lalu klik Simpan.' },
@@ -465,6 +523,11 @@ function openPendingApprovalsView() {
 }
 
 function navigateTenant(pageId) {
+  if (!canAccessTenantPage_(pageId)) {
+    showToast('Menu ini tidak tersedia untuk peran Anda.', 'error');
+    if (pageId !== 'dashboard' && canAccessTenantPage_('dashboard')) return navigateTenant('dashboard');
+    return;
+  }
   STATE.currentPage = pageId;
   updatePageContextBar_(pageId);
   document.querySelectorAll('.tenant-page').forEach(function (p) { p.classList.add('hidden'); });
@@ -913,14 +976,12 @@ function renderSilkMagnificationDock() {
   }
   wrap.classList.remove('hidden');
 
-  const effRole = typeof getEffectiveRole_ === 'function' ? getEffectiveRole_() : (STATE.profile ? String(STATE.profile.role || '').toUpperCase() : '');
-  const isReadOnly = (effRole === 'PENGAWAS' || effRole === 'PENASIHAT');
-
+  const access = getTenantUiAccess_();
   const dockItems = [
     { icon: '🏠', label: 'Beranda', action: function () { navigateTenant('dashboard'); } },
-    !isReadOnly ? { icon: '💰', label: 'Uang Masuk', action: function () { openQuickTx('terima'); } } : null,
-    !isReadOnly ? { icon: '💸', label: 'Uang Keluar', action: function () { openQuickTx('bayar'); } } : null,
-    !isReadOnly ? { icon: '📋', label: 'Saldo Awal', action: function () { navigateTenant('saldo-awal'); } } : null,
+    canAccessTenantPage_('transaksi') ? { icon: '💰', label: 'Uang Masuk', action: function () { openQuickTx('terima'); } } : null,
+    canAccessTenantPage_('transaksi') ? { icon: '💸', label: 'Uang Keluar', action: function () { openQuickTx('bayar'); } } : null,
+    canAccessTenantPage_('saldo-awal') ? { icon: '📋', label: 'Saldo Awal', action: function () { navigateTenant('saldo-awal'); } } : null,
     { icon: '📊', label: 'Laporan', action: function () { navigateTenant('laporan'); } },
     { icon: '❓', label: 'Bantuan', action: function () { openHelpModal('guide'); } }
   ].filter(Boolean);
