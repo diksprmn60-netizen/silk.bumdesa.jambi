@@ -286,7 +286,7 @@ function evaluatePlanningEarlyWarnings(token, fiscalYear) {
 function planningCoaGroupCode_(rawGroup) {
   const value = String(rawGroup || '').trim().toUpperCase();
   // Canonical Master/tenant values are prefixed with account class numbers.
-  const match = value.match(/^([1-7])\\s*-/);
+  const match = value.match(/^([1-7])\s*-/);
   if (match) {
     return {
       '1':'ASET', '2':'KEWAJIBAN', '3':'EKUITAS', '4':'PENDAPATAN',
@@ -331,7 +331,7 @@ function planningBudgetCoaCompatible_(kind, coa) {
       // prepayments, tax credits and other current assets). Restrict it to
       // the 1.1 current-asset account branch, not long-term/other assets.
       return currentAssetSubtype.indexOf(subtype) >= 0 ||
-        (subtype === 'UMUM' && /^1\\.1\\./.test(code));
+        (subtype === 'UMUM' && /^1\.1\./.test(code));
     }
     if (group === 'KEWAJIBAN') {
       return [
