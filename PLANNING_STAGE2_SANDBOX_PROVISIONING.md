@@ -26,7 +26,7 @@ Hard stops:
 6. Create five synthetic users through the existing tenant user-provisioning workflow. Assign one effective role per account:
    - `STG2-DIR-01` — DIREKTUR
    - `STG2-BEN-01` — BENDAHARA
-   - `STG2- SEK-01` — SEKRETARIS (username alias may omit the space; use `STG2-SEK-01`)
+   - `STG2-SEK-01` — SEKRETARIS
    - `STG2-PGW-01` — PENGAWAS
    - `STG2-PNS-01` — PENASIHAT
    Create an additional synthetic plan creator only if needed to exercise creator/reviewer segregation independently of the five role accounts.
