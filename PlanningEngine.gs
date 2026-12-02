@@ -286,7 +286,10 @@ function savePlanningBudget(token, payload) {
     appendObjectsBatch_(ctx.ss, 'tb_plan_budget_line', clean.map(function (l) { l.id_budget=budgetId; return l; }));
     planningAudit_(ctx.ss, ctx.session, 'SAVE_PLANNING_BUDGET', budgetId, 'Membuat versi anggaran ' + version + ' untuk ' + plan.nama_rencana);
   } catch (e) {
-    throw new Error('Anggaran gagal diselesaikan. Periksa audit dan data tenant; tidak ada jaminan transaksi atomik: ' + e.message);
+    planningDeleteRowsByField_(ctx.ss, 'tb_plan_budget_line', 'id_budget', budgetId);
+    planningDeleteRowsByField_(ctx.ss, 'tb_plan_budget', 'id_budget', budgetId);
+    existing.forEach(function (b) { planningUpdateRowField_(ctx.ss, 'tb_plan_budget', 'id_budget', b.id_budget, 'status', 'DRAFT'); });
+    throw new Error('Anggaran dibatalkan karena proses audit/penyimpanan gagal. Pemulihan otomatis bersifat best-effort: ' + e.message);
   }
   return { ok:true, id_budget:budgetId, versi:version, total_anggaran:total, line_count:clean.length };
 }
@@ -305,8 +308,14 @@ function submitPlanningPlan(token, planId) {
   if (!lines.length) throw new Error('Anggaran belum memiliki rincian.');
   const now=nowWibIso_(), before=plan.status;
   planningUpdatePlanFields_(ctx.ss, plan.id_plan, {status:'SUBMITTED',submitted_by:ctx.session.user_id,submitted_at:now});
-  planningWorkflow_(ctx.ss, ctx.session, plan.id_plan, 'SUBMIT', before, 'SUBMITTED', 'Diajukan untuk review');
-  planningAudit_(ctx.ss, ctx.session, 'SUBMIT_PLANNING_PLAN', plan.id_plan, 'Mengajukan rencana ' + plan.nama_rencana);
+  try {
+    planningWorkflow_(ctx.ss, ctx.session, plan.id_plan, 'SUBMIT', before, 'SUBMITTED', 'Diajukan untuk review');
+    planningAudit_(ctx.ss, ctx.session, 'SUBMIT_PLANNING_PLAN', plan.id_plan, 'Mengajukan rencana ' + plan.nama_rencana);
+  } catch (e) {
+    planningUpdatePlanFields_(ctx.ss, plan.id_plan, {status:before,submitted_by:'',submitted_at:''});
+    planningDeleteWorkflow_(ctx.ss, plan.id_plan, 'SUBMIT');
+    throw new Error('Pengajuan dibatalkan karena audit gagal dicatat: ' + e.message);
+  }
   return {ok:true,status:'SUBMITTED'};
 }
 
@@ -320,8 +329,14 @@ function reviewPlanningPlan(token, payload) {
   if(['RETURNED','READY_FOR_RATIFICATION'].indexOf(decision)<0) throw new Error('Keputusan review tidak valid.');
   const before=plan.status, now=nowWibIso_();
   planningUpdatePlanFields_(ctx.ss,plan.id_plan,{status:decision,reviewed_by:ctx.session.user_id,reviewed_at:now,review_note:note});
-  planningWorkflow_(ctx.ss,ctx.session,plan.id_plan,'REVIEW',before,decision,note);
-  planningAudit_(ctx.ss,ctx.session,'REVIEW_PLANNING_PLAN',plan.id_plan,'Review '+decision+': '+note);
+  try {
+    planningWorkflow_(ctx.ss,ctx.session,plan.id_plan,'REVIEW',before,decision,note);
+    planningAudit_(ctx.ss,ctx.session,'REVIEW_PLANNING_PLAN',plan.id_plan,'Review '+decision+': '+note);
+  } catch (e) {
+    planningUpdatePlanFields_(ctx.ss,plan.id_plan,{status:before,reviewed_by:'',reviewed_at:'',review_note:''});
+    planningDeleteWorkflow_(ctx.ss,plan.id_plan,'REVIEW');
+    throw new Error('Review dibatalkan karena audit gagal dicatat: '+e.message);
+  }
   return {ok:true,status:decision};
 }
 
@@ -339,8 +354,16 @@ function recordPlanningRatification(token, payload) {
   if(sh && sh.getLastRow()>1){const vals=sh.getDataRange().getValues(),h=vals[0].map(String),ix=h.indexOf('id_budget'),st=h.indexOf('status');for(let i=1;i<vals.length;i++)if(budgets.some(function(b){return b.id_budget===String(vals[i][ix]);}))sh.getRange(i+1,st+1).setValue('APPROVED');}
   const snapshot={header:plan,budgets:budgets,budget_lines:readTableAsObjects_(ctx.ss,'tb_plan_budget_line').filter(function(l){return budgets.some(function(b){return b.id_budget===l.id_budget;});}),objectives:readTableAsObjects_(ctx.ss,'tb_plan_objective').filter(function(x){return x.id_plan===plan.id_plan;}),kpis:readTableAsObjects_(ctx.ss,'tb_plan_kpi').filter(function(x){return x.id_plan===plan.id_plan;})};
   appendObjectRow_(ctx.ss,'tb_plan_version',{id_version:generateId_('PLV'),id_plan:plan.id_plan,versi:Number(plan.versi||1),snapshot_json:JSON.stringify(snapshot),alasan_perubahan:'Baseline disahkan: '+ref,created_by:ctx.session.user_id,created_at:now});
-  planningWorkflow_(ctx.ss,ctx.session,plan.id_plan,'RATIFY',before,'APPROVED','Pengesahan '+body+' nomor '+ref+' tanggal '+date);
-  planningAudit_(ctx.ss,ctx.session,'RATIFY_PLANNING_PLAN',plan.id_plan,'Mencatat pengesahan '+body+' nomor '+ref);
+  try {
+    planningWorkflow_(ctx.ss,ctx.session,plan.id_plan,'RATIFY',before,'APPROVED','Pengesahan '+body+' nomor '+ref+' tanggal '+date);
+    planningAudit_(ctx.ss,ctx.session,'RATIFY_PLANNING_PLAN',plan.id_plan,'Mencatat pengesahan '+body+' nomor '+ref);
+  } catch (e) {
+    planningUpdatePlanFields_(ctx.ss,plan.id_plan,{status:before,approved_by:'',approved_at:'',ratification_body:'',ratification_reference:'',ratification_date:''});
+    budgets.forEach(function(b){planningUpdateRowField_(ctx.ss,'tb_plan_budget','id_budget',b.id_budget,'status','DRAFT');});
+    planningDeleteRowsByField_(ctx.ss,'tb_plan_version','id_plan',plan.id_plan);
+    planningDeleteWorkflow_(ctx.ss,plan.id_plan,'RATIFY');
+    throw new Error('Pengesahan tidak dicatat karena audit gagal. Pemulihan otomatis bersifat best-effort: '+e.message);
+  }
   return {ok:true,status:'APPROVED'};
 }
 
@@ -355,4 +378,22 @@ function planningUpdatePlanFields_(ss, planId, fields) {
 
 function planningWorkflow_(ss,session,planId,action,before,after,note) {
   appendObjectRow_(ss,'tb_plan_workflow_log',{id_log:generateId_('PWL'),id_plan:planId,aksi:action,status_sebelum:before,status_sesudah:after,aktor_user_id:session.user_id,aktor_username:session.username,aktor_role:getEffectiveRoleForSession_(session),catatan:note,waktu_wib:nowWibIso_()});
+}
+
+function planningDeleteRowsByField_(ss, sheetName, fieldName, value) {
+  const sh=ss.getSheetByName(sheetName); if(!sh||sh.getLastRow()<2)return;
+  const values=sh.getDataRange().getValues(), headers=values[0].map(String), ix=headers.indexOf(fieldName);
+  if(ix<0)return;
+  for(let i=values.length-1;i>=1;i--)if(String(values[i][ix])===String(value))sh.deleteRow(i+1);
+}
+function planningUpdateRowField_(ss,sheetName,keyField,keyValue,fieldName,value) {
+  const sh=ss.getSheetByName(sheetName);if(!sh||sh.getLastRow()<2)return;
+  const values=sh.getDataRange().getValues(),headers=values[0].map(String),ki=headers.indexOf(keyField),fi=headers.indexOf(fieldName);
+  if(ki<0||fi<0)return;
+  for(let i=1;i<values.length;i++)if(String(values[i][ki])===String(keyValue)){sh.getRange(i+1,fi+1).setValue(value);return;}
+}
+function planningDeleteWorkflow_(ss,planId,action) {
+  const sh=ss.getSheetByName('tb_plan_workflow_log');if(!sh||sh.getLastRow()<2)return;
+  const values=sh.getDataRange().getValues(),headers=values[0].map(String),pi=headers.indexOf('id_plan'),ai=headers.indexOf('aksi');
+  for(let i=values.length-1;i>=1;i--)if(String(values[i][pi])===String(planId)&&String(values[i][ai])===String(action))sh.deleteRow(i+1);
 }
