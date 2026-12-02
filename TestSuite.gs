@@ -24,6 +24,20 @@ function assertEqualSmoke_(actual, expected, msg) {
  * Menjalankan seluruh rangkaian smoke & regression test inti SILK BUMDesa V.1.3.1.
  * Mengembalikan ringkasan JSON hasil eksekusi seluruh test case.
  */
+function testEvidenceUnitScope_() {
+  assertSmoke_(isEvidenceRecordWithinUnitScope_({ role: 'PETUGAS_UNIT', kode_unit_akses: 'PAM' }, { kode_unit: 'PAM' }),
+    'Petugas harus dapat membaca bukti jurnal pada unit yang ditugaskan.');
+  assertSmoke_(!isEvidenceRecordWithinUnitScope_({ role: 'PETUGAS_UNIT', kode_unit_akses: 'PAM' }, { kode_unit: 'WIFI' }),
+    'Petugas tidak boleh membaca bukti jurnal unit lain.');
+  assertSmoke_(!isEvidenceRecordWithinUnitScope_({ role: 'PETUGAS_UNIT', kode_unit_akses: 'PAM' }, { kode_unit: '' }),
+    'Bukti tanpa relasi unit harus ditolak untuk Petugas.');
+  assertSmoke_(isEvidenceRecordWithinUnitScope_({ role: 'PETUGAS_UNIT', kode_unit_akses: 'ALL' }, { kode_unit: 'WIFI' }),
+    'Petugas dengan assignment ALL dapat membaca bukti unit yang memiliki kode unit.');
+  assertSmoke_(!isEvidenceRecordWithinUnitScope_({ role: 'BPKP_DEV', effective_role: 'PETUGAS_UNIT', kode_unit_akses: 'PAM' }, { kode_unit: 'WIFI' }),
+    'BPKP_DEV yang mensimulasikan Petugas tetap mengikuti batas unit.');
+  return { ok: true };
+}
+
 function testTenantUiPermissionRoleSetCoverage_() {
   const sets = tenantUiPermissionRoleSets_().map(function (roles) {
     return authorizationPolicyKey_(roles);
@@ -62,6 +76,10 @@ function runPreBetaSmokeTests() {
   try {
     runCase_('00_Tenant_UI_Permission_Manifest_Coverage', function () {
       testTenantUiPermissionRoleSetCoverage_();
+    });
+
+    runCase_('00b_Isolasi_Unit_Bukti_Dukung', function () {
+      testEvidenceUnitScope_();
     });
 
     // 1. Uji COA_KEYS, Parser ID Drive, & Unik ID Generator
