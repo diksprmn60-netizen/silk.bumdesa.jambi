@@ -354,6 +354,7 @@ function recordPlanningRatification(token, payload) {
   const p=payload||{}, plan=readTableAsObjects_(ctx.ss,'tb_plan_header').find(function(x){return x.id_plan===String(p.id_plan);});
   if(!plan || String(plan.status).toUpperCase()!=='READY_FOR_RATIFICATION') throw new Error('Rencana belum siap dicatat pengesahannya.');
   if(String(plan.created_by)===String(ctx.session.user_id)) throw new Error('Penyusun rencana tidak dapat mencatat pengesahan sendiri.');
+  if(String(plan.reviewed_by||'')===String(ctx.session.user_id)) throw new Error('Pemisahan tugas: reviewer tidak boleh menjadi pencatat pengesahan akhir.');
   const body=String(p.ratification_body||'').trim(), ref=String(p.ratification_reference||'').trim(), date=String(p.ratification_date||'');
   if(!body || !ref || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Badan/Forum pengesah, nomor keputusan/notulen, dan tanggal wajib diisi.');
   const before=plan.status, now=nowWibIso_();
