@@ -153,10 +153,14 @@ function renderCatatMeterTable(items) {
   }
   items.forEach(function (p) {
     const dis = p.sudah_ditagih_periode_ini ? ' disabled' : '';
+    const canWrite = typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('billing.payment.write');
+    const meterInput = canWrite
+      ? '<input type="number" class="m-akhir" min="' + esc(p.meter_awal) + '" placeholder=">= ' + esc(p.meter_awal) + '"' + dis + ' oninput="checkMeterAnomaly(this)">' 
+      : '<span>' + esc(p.meter_akhir || p.meter_awal) + '</span>';
     html += '<tr class="meter-row" data-id="' + esc(p.id_pelanggan) + '" data-awal="' + esc(p.meter_awal) + '" data-avg="' + esc(p.rata_rata_3bln_m3) + '">' +
       '<td>' + esc(p.no_sambungan) + '</td><td><strong>' + esc(p.nama_pelanggan) + '</strong><br><small>' + esc(p.nama_paket) + '</small></td>' +
       '<td class="num">' + esc(p.meter_awal) + '</td>' +
-      '<td><input type="number" class="m-akhir" min="' + esc(p.meter_awal) + '" placeholder=">= ' + esc(p.meter_awal) + '"' + dis + ' oninput="checkMeterAnomaly(this)">' +
+      '<td>' + meterInput +
       '<div class="m-warn" style="font-size:11px;"></div></td>' +
       '<td>' + esc(p.rata_rata_3bln_m3) + ' m³</td>' +
       '<td>' + (p.sudah_ditagih_periode_ini ? '<span class="badge badge-green">Sudah Terbit</span>' : '<span class="badge badge-amber">Belum</span>') + '</td></tr>';
@@ -246,14 +250,15 @@ function renderTagihanBelumLunas() {
   const list = ((STATE.billingData && STATE.billingData.tagihans_belum_lunas) || []).filter(function (t) {
     return !q || String(t.nama_pelanggan).toLowerCase().includes(q) || String(t.no_sambungan).toLowerCase().includes(q);
   });
+  const canPay = typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('billing.payment.write');
   let html = '<thead><tr><th>Periode</th><th>Pelanggan</th><th>Golongan</th><th class="num">Total</th><th class="num">Sisa Piutang</th><th>Aksi</th></tr></thead><tbody>';
   if (list.length === 0) html += '<tr><td colspan="6" style="text-align:center;color:#64748B;">Tidak ada tagihan belum lunas.</td></tr>';
   list.forEach(function (t) {
     const isQueuedPaid = !!localPaidMap[String(t.id_tagihan)];
-    const actHtml = isQueuedPaid
+    const actHtml = !canPay ? '-' : (isQueuedPaid
       ? '<span class="badge badge-amber">⏳ Menunggu Sync (Lunas HP)</span>'
       : ('<button class="btn btn-success btn-sm" onclick="handlePayTagihan(\'' + esc(t.id_tagihan) + '\',' + Number(t.sisa_piutang) + ',false)">Bayar Lunas</button> ' +
-         '<button class="btn btn-outline btn-sm" onclick="handlePayTagihan(\'' + esc(t.id_tagihan) + '\',' + Number(t.sisa_piutang) + ',true)">Simpan Offline</button>');
+         '<button class="btn btn-outline btn-sm" onclick="handlePayTagihan(\'' + esc(t.id_tagihan) + '\',' + Number(t.sisa_piutang) + ',true)">Simpan Offline</button>'));
     html += '<tr><td>' + esc(t.periode_tagih) + '</td><td><strong>' + esc(t.nama_pelanggan) + '</strong><br><small>' + esc(t.no_sambungan) +
       '</small></td><td>' + esc(t.kelompok_snapshot) + '</td><td class="num">' + fmtRp(t.total_tagihan) + '</td><td class="num"><strong>' +
       fmtRp(t.sisa_piutang) + '</strong></td><td style="white-space:nowrap;">' + actHtml + '</td></tr>';
@@ -481,8 +486,9 @@ async function loadBatchList() {
   try {
     const res = await callServer('getBatchProduksiList', STATE.token);
     let html = '<thead><tr><th>ID Batch</th><th>Nama Batch</th><th class="num">Total WIP</th><th class="num">Hasil Jadi</th><th class="num">HPP/Unit</th><th>Status</th><th>Aksi</th></tr></thead><tbody>';
+    const canManageBatch = typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('manufaktur.batch.write');
     (res.items || []).forEach(function (b) {
-      const actions = b.status_batch === 'DALAM_PROSES'
+      const actions = canManageBatch && b.status_batch === 'DALAM_PROSES'
         ? '<button class="btn btn-outline btn-sm" onclick="promptAddBiayaBatch(\'' + esc(b.id_batch) + '\')">+ Biaya</button> ' +
           '<button class="btn btn-success btn-sm" onclick="promptFinishBatch(\'' + esc(b.id_batch) + '\')">Selesai</button>'
         : '-';
@@ -622,9 +628,10 @@ async function loadLkdList() {
   try {
     const res = await callServer('getPinjamanLkdList', STATE.token);
     STATE._lkdItems = res.items || [];
+    const canCollect = typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('lkd.installment.write');
     let html = '<thead><tr><th>ID</th><th>Jenis</th><th>Kelompok/Mitra</th><th class="num">Pokok</th><th class="num">Sisa Pokok</th><th>Status</th><th>Aksi</th></tr></thead><tbody>';
     (res.items || []).forEach(function (p) {
-      const btn = p.status_pinjaman === 'AKTIF'
+      const btn = canCollect && p.status_pinjaman === 'AKTIF'
         ? '<button class="btn btn-success btn-sm" onclick="promptAngsuranLkd(\'' + esc(p.id_pinjaman) + '\')">Terima Angsuran</button>' : '-';
       html += '<tr><td>' + esc(p.id_pinjaman) + '</td><td>' + esc(p.jenis_pinjaman) + '</td><td><strong>' + esc(p.nama_mitra_kelompok) +
         '</strong></td><td class="num">' + fmtRp(p.pokok_pinjaman) + '</td><td class="num">' + fmtRp(p.sisa_pokok) + '</td><td>' + esc(p.status_pinjaman) + '</td><td>' + btn + '</td></tr>';
