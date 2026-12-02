@@ -293,6 +293,15 @@ function planningBudgetCoaCompatible_(kind, coa) {
 }
 
 
+function planningBudgetTotals_(lines) {
+  const totals = { PENDAPATAN:0, BEBAN:0, INVESTASI:0, MODAL_KERJA:0, ARUS_KAS:0 };
+  (lines || []).forEach(function (line) {
+    const kind = String(line.jenis_anggaran || '').toUpperCase();
+    if (Object.prototype.hasOwnProperty.call(totals, kind)) totals[kind] += Number(line.nominal || 0);
+  });
+  return totals;
+}
+
 function savePlanningBudget(token, payload) {
   // Resolve auth/schema before taking the mutation lock (schema initialization also uses ScriptLock).
   const ctx = planningSession_(token, ['DIREKTUR','BENDAHARA']);
@@ -335,8 +344,7 @@ function savePlanningBudget(token, payload) {
     const existing = allPlanBudgets.filter(function (b) { return ['DRAFT','RETURNED'].indexOf(String(b.status).toUpperCase()) >= 0; });
     const version = allPlanBudgets.reduce(function (n,b) { return Math.max(n, Number(b.versi || 0)); }, 0) + 1;
     const budgetId = generateId_('BDG'), now = nowWibIso_();
-    const totals = { PENDAPATAN:0, BEBAN:0, INVESTASI:0, MODAL_KERJA:0, ARUS_KAS:0 };
-    clean.forEach(function (line) { totals[line.jenis_anggaran] += line.nominal; });
+    const totals = planningBudgetTotals_(clean);
     const header = { id_budget:budgetId, id_plan:plan.id_plan, kode_unit:unit, tahun_anggaran:year,
       nama_anggaran:budgetName, status:'DRAFT', versi:version,
       // Deprecated/undefined composite total: never sum unlike budget dimensions.
