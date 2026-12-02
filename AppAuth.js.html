@@ -411,6 +411,8 @@ function applyRoleUi_() {
   if (saldoBanner) saldoBanner.classList.toggle('hidden', access.readOnly || access.petugas);
   const pendingBanner = document.getElementById('dashPendingDirBanner');
   if (pendingBanner) pendingBanner.classList.toggle('hidden', access.role !== 'DIREKTUR');
+  const userAdminTab = document.getElementById('pfTabUsers');
+  if (userAdminTab) userAdminTab.classList.toggle('hidden', access.role !== 'DIREKTUR');
 }
 
 function buildSidebarTenant(data) {
