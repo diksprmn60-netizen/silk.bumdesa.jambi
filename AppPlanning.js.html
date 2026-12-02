@@ -50,7 +50,7 @@ function renderPlanningWorkspace_() {
   const table = document.getElementById('planningPlanList');
   if (!table) return;
   if (!plans.length) { table.innerHTML = '<div class="empty-state">Belum ada rencana. Buat draft pertama melalui formulir di atas.</div>'; return; }
-  table.innerHTML = '<table><thead><tr><th>Rencana</th><th>Periode / Scope</th><th>Status</th><th>Versi</th><th>Anggaran</th><th>Aksi</th></tr></thead><tbody>'+plans.map(function(p){
+  table.innerHTML = '<table><thead><tr><th>Rencana</th><th>Periode / Scope</th><th>Status</th><th>Versi Rencana</th><th>Versi Anggaran</th><th>Ringkasan Anggaran</th><th>Aksi</th></tr></thead><tbody>'+plans.map(function(p){
     const bs=budgets.filter(function(b){return b.id_plan===p.id_plan;});
     const latestBudget=bs.slice().sort(function(a,b){return Number(b.versi||0)-Number(a.versi||0);})[0];
     const budgetSummary=latestBudget?('V'+esc(latestBudget.versi)+' • Pendapatan '+fmtRp(latestBudget.total_pendapatan||0)+' • Beban '+fmtRp(latestBudget.total_beban||0)+' • Investasi '+fmtRp(latestBudget.total_investasi||0)):'Belum ada';
