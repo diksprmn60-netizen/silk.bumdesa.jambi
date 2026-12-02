@@ -569,7 +569,7 @@
             <div class="tab-bar transaction-tabs">
               <button class="tab-btn active" id="txTab-terima" onclick="switchSubTab('tx', 'terima', this)">💰 Terima Uang</button>
               <button class="tab-btn" id="txTab-bayar" onclick="switchSubTab('tx', 'bayar', this)">💸 <span class="lbl-easy">Bayar Biaya</span><span class="lbl-pro">Bayar Beban</span></button>
-              <button class="tab-btn" id="txTab-utang" onclick="switchSubTab('tx', 'utang', this)">📄 <span class="lbl-easy">Tagihan &amp; Utang</span><span class="lbl-pro">Tagihan Utang &amp; Bayar</span></button>
+              <button class="tab-btn" id="txTab-utang" onclick="switchSubTab('tx', 'utang', this)" data-ui-permission="transaction.cash.write">📄 <span class="lbl-easy">Tagihan &amp; Utang</span><span class="lbl-pro">Tagihan Utang &amp; Bayar</span></button>
               <button class="tab-btn" id="txTab-transfer" onclick="switchSubTab('tx', 'transfer', this)">🔁 <span class="lbl-easy">Pindah Kas &amp; Transfer Unit</span><span class="lbl-pro">Kas↔Bank &amp; RK</span></button>
               <button class="tab-btn" id="txTab-agen" onclick="switchSubTab('tx', 'agen', this)">🏪 <span class="lbl-easy">Jasa Agen (PPOB)</span><span class="lbl-pro">Jasa Keagenan</span></button>
               <button class="tab-btn tab-btn-pro" id="txTab-jurnal" onclick="switchSubTab('tx', 'jurnal', this)">📐 <span class="lbl-easy">Jurnal Umum (Lanjutan)</span><span class="lbl-pro">Jurnal Umum</span></button>
@@ -667,7 +667,7 @@
             </div>
 
             <!-- 3C. UTANG AKRUAL & PELUNASAN -->
-            <div id="tx-utang" class="card hidden">
+            <div id="tx-utang" class="card hidden" data-ui-permission="transaction.cash.write">
               <div class="grid-2">
                 <div>
                   <div class="card-title"><span class="lbl-easy">1. Catat Tagihan Belum Dibayar (Utang Baru)</span><span class="lbl-pro">1. Catat Tagihan Belum Dibayar (Beban Akrual / Utang)</span></div>
@@ -731,7 +731,7 @@
                     <button type="submit" class="btn btn-primary">Proses Mutasi Kas</button>
                   </form>
                 </div>
-                <div id="rkTransferSection">
+                <div id="rkTransferSection" data-ui-permission="transaction.cash.write">
                   <div class="card-title">Transfer Internal Pusat ↔ Unit (Pasangan RK Otomatis)</div>
                   <form class="tx-form" id="formTransferRk" onsubmit="handleTransferRk(event)">
                     <div class="form-group"><label>Tanggal</label><input type="date" id="rkTgl" required></div>
@@ -1450,7 +1450,7 @@
               <div class="table-wrap"><table id="tblComplianceAoi"></table></div>
             </div>
 
-            <div class="card" id="complianceEditCard">
+            <div class="card" id="complianceEditCard" data-ui-permission="compliance.document.write">
               <div class="card-title">Unggah / Perbarui / Catat Status Dokumen Legal &amp; BA Musdes (Berversi)</div>
               <form id="formComplianceDoc" onsubmit="handleSaveComplianceDoc(event)" data-ui-permission="compliance.document.write">
                 <div class="grid-3">
