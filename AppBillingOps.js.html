@@ -976,6 +976,7 @@ async function submitModalKoreksiJournal_(ev, idJurnal) {
 /* ==================== ASISTEN AKRUAL & TUTUP BUKU ==================== */
 
 async function handleRunPenyusutan() {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('akrual.run')) return showToast('Tidak memiliki izin untuk menjalankan penyusutan.', 'error');
   const ym = document.getElementById('akrBulanDep').value;
   if (!confirm('Jalankan penyusutan garis lurus tanpa residu untuk periode ' + ym + '?')) return;
   showLoader('Menghitung penyusutan aset tetap...');
@@ -987,6 +988,7 @@ async function handleRunPenyusutan() {
 }
 
 async function handleRunDeferral() {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('akrual.run')) return showToast('Tidak memiliki izin untuk menjalankan amortisasi.', 'error');
   const ym = document.getElementById('akrBulanDef').value;
   showLoader('Menjalankan amortisasi deferral...');
   try {
@@ -1025,6 +1027,7 @@ async function handleLoadSuggestedPenyisihan() {
 }
 
 async function handleRunPenyisihan(ev) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('akrual.run')) return showToast('Tidak memiliki izin untuk menjalankan penyisihan.', 'error');
   ev.preventDefault();
   showLoader('Menghitung penyisihan piutang...');
   try {
@@ -1044,6 +1047,7 @@ async function handleRunPenyisihan(ev) {
 }
 
 async function handleStokOpnameAtk(ev) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('akrual.run')) return showToast('Tidak memiliki izin untuk mencatat stok opname ATK.', 'error');
   ev.preventDefault();
   showLoader('Mencatat penyesuaian sisa fisik ATK...');
   try {
@@ -1059,6 +1063,7 @@ async function handleStokOpnameAtk(ev) {
 }
 
 async function handleRunBatchPenyesuaianBulan() {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('akrual.run')) return showToast('Tidak memiliki izin untuk menjalankan penyesuaian akrual.', 'error');
   const ym = document.getElementById('akrBatchBulan').value || currentMonthIso();
   if (!confirm('Jalankan seluruh penyesuaian akrual bulan ' + ym + ' (Penyusutan Aset + Amortisasi Deferral + Penyisihan Piutang Otomatis)?')) return;
   showLoader('Menjalankan paket penyesuaian akrual bulan ' + ym + '...');
@@ -1078,6 +1083,7 @@ async function handleRunBatchPenyesuaianBulan() {
 }
 
 async function handleTutupBuku() {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('year.close')) return showToast('Tidak memiliki izin untuk melakukan tutup buku.', 'error');
   showLoader('Memeriksa checklist kesiapan Tutup Buku Tahunan...');
   let chkRes;
   try {
