@@ -56,6 +56,10 @@ function tariffVersionBaseRoles_() {
   return ['DIREKTUR'];
 }
 
+function auditTrailBaseRoles_() {
+  return ['BPKP_DEV', 'DIREKTUR', 'PENGAWAS', 'PENASIHAT'];
+}
+
 function tenantUiPermissionDefinitions_() {
   const tenantReaders = ['DIREKTUR', 'BENDAHARA', 'SEKRETARIS', 'PENGAWAS', 'PENASIHAT', 'PETUGAS_UNIT'];
   return {
@@ -94,6 +98,7 @@ function tenantUiPermissionDefinitions_() {
       'aset.manage': ['DIREKTUR', 'BENDAHARA'],
       'akrual.run': ['DIREKTUR', 'BENDAHARA'],
       'year.close': ['DIREKTUR'],
+      'audit.trail.read': auditTrailBaseRoles_(),
       'import.snapshot.create': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
       'import.snapshot.read': ['DIREKTUR', 'BENDAHARA', 'BPKP_DEV'],
       'import.data.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
