@@ -828,9 +828,6 @@ async function loadRecentJournals() {
   try {
     const status = document.getElementById('riwFilterStatus').value;
     const res = await callServer('getRecentJournals', STATE.token, { status_posting: status, limit: 100 });
-    const effectiveRole = typeof getEffectiveRole_ === 'function'
-      ? getEffectiveRole_()
-      : (STATE.profile ? String(STATE.profile.role || '').toUpperCase() : '');
     const canApprove = typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('transaction.approve');
     const canCorrect = typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('transaction.journal.write');
 
