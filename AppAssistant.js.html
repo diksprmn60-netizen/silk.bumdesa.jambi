@@ -42,7 +42,7 @@ function silkAssistantRender() {
       '</p></div>';
     return;
   }
-  host.innerHTML = SILK_ASSISTANT.messages.map(function (m) {
+  host.innerHTML = SILK_ASSISTANT.messages.map(function (m, i) {
     var isUser = m.role === 'user';
     var result = m.result || null;
     var html = '<div style="display:flex;justify-content:' + (isUser ? 'flex-end' : 'flex-start') + ';margin-bottom:10px;"><div style="max-width:94%;background:' + (isUser ? '#DBEAFE' : '#fff') + ';border:1px solid #E2E8F0;border-radius:11px;padding:10px 11px;font-size:12px;line-height:1.55;white-space:pre-wrap;">' + esc(m.content).replace(/\n/g,'<br>') + '</div></div>';
@@ -71,19 +71,18 @@ function silkAssistantApplyJournalDraft(messageIndex) {
     if (tab) switchSubTab('tx', 'jurnal', tab);
     var container = document.getElementById('juLinesContainer');
     if (!container) throw new Error('Formulir Jurnal Umum tidak ditemukan.');
+    var available = ((STATE.bootstrap && STATE.bootstrap.coa) || []).filter(function (a) { return a.tipe_baris === 'DETAIL'; });
+    var unavailable = draft.lines.filter(function (line) {
+      return !available.some(function (a) { return String(a.kode_akun) === String(line.kode_akun); });
+    });
+    if (unavailable.length) throw new Error('Akun ' + unavailable.map(function (x) { return x.kode_akun; }).join(', ') + ' tidak tersedia pada COA formulir. Tidak ada isian yang diubah.');
     container.innerHTML = '';
     draft.lines.forEach(function (line) {
       addJuLine(line.kode_akun, line.debit > 0 ? 'D' : 'K');
       var row = container.lastElementChild;
-      var account = row.querySelector('.ju-akun');
-      var debit = row.querySelector('.ju-dr');
-      var credit = row.querySelector('.ju-cr');
-      if (!Array.prototype.some.call(account.options, function (o) { return o.value === line.kode_akun; })) {
-        throw new Error('Akun ' + line.kode_akun + ' tidak tersedia pada COA formulir. Draft tidak dapat diisikan seluruhnya.');
-      }
-      account.value = line.kode_akun;
-      debit.value = line.debit ? String(line.debit) : '';
-      credit.value = line.kredit ? String(line.kredit) : '';
+      row.querySelector('.ju-akun').value = line.kode_akun;
+      row.querySelector('.ju-dr').value = line.debit ? String(line.debit) : '';
+      row.querySelector('.ju-cr').value = line.kredit ? String(line.kredit) : '';
     });
     var ket = document.getElementById('juKet');
     if (ket) ket.value = draft.keterangan || '';
