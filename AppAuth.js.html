@@ -376,9 +376,13 @@ function getTenantUiAccess_() {
     pages = ['dashboard', 'riwayat', 'laporan', 'kepatuhan'];
   } else if (petugas) {
     pages = ['dashboard', 'transaksi', 'dagang', 'billing', 'manufaktur', 'lkd', 'riwayat', 'laporan'];
+  } else if (role === 'SEKRETARIS') {
+    // Endpoint transaksi, saldo awal, aset, akrual, dan impor tidak memberi hak kepada SEKRETARIS.
+    // Ruang kerja sekretariat dipusatkan pada profil, dokumen tata kelola, dan pelaporan.
+    pages = ['dashboard', 'riwayat', 'laporan', 'kepatuhan', 'profil'];
   } else {
-    // Direktur, Bendahara, dan Sekretaris mengikuti baseline portal tenant.
-    // Pembatasan substantif tetap ditegakkan oleh guard endpoint di server.
+    // Direktur dan Bendahara mengikuti baseline keuangan tenant.
+    // Aksi khusus tetap dibatasi sesuai role pada tiap endpoint.
     pages = ['dashboard', 'transaksi', 'saldo-awal', 'dagang', 'billing', 'manufaktur',
       'lkd', 'aset', 'riwayat', 'akrual', 'laporan', 'import', 'kepatuhan', 'profil'];
   }
@@ -406,9 +410,9 @@ function applyRoleUi_() {
   if (assistantPanel && !tenantVisible) assistantPanel.classList.add('hidden');
 
   const quickCard = document.getElementById('dashQuickActionsCard');
-  if (quickCard) quickCard.classList.toggle('hidden', access.readOnly);
+  if (quickCard) quickCard.classList.toggle('hidden', !canAccessTenantPage_('transaksi'));
   const saldoBanner = document.getElementById('dashSaldoAwalBanner');
-  if (saldoBanner) saldoBanner.classList.toggle('hidden', access.readOnly || access.petugas);
+  if (saldoBanner) saldoBanner.classList.toggle('hidden', !canAccessTenantPage_('saldo-awal'));
   const pendingBanner = document.getElementById('dashPendingDirBanner');
   if (pendingBanner) pendingBanner.classList.toggle('hidden', access.role !== 'DIREKTUR');
   const userAdminTab = document.getElementById('pfTabUsers');
