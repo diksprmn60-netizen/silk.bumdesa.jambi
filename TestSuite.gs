@@ -42,6 +42,9 @@ function testTenantUiPermissionRoleSetCoverage_() {
   assertSmoke_(definitions.pages.profil.indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh memperoleh halaman Profil.');
   assertSmoke_(definitions.actions['aset.manage'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengelola aset tetap.');
   assertSmoke_(definitions.actions['transaction.journal.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengakses Jurnal Umum.');
+  assertSmoke_(definitions.actions['transaction.payable.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh membuat/melunasi utang usaha.');
+  assertSmoke_(definitions.actions['transaction.internal_transfer.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh melakukan transfer RK internal.');
+  assertSmoke_(definitions.actions['profile.mitra.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengelola master mitra tenant-wide.');
   return { ok: true, page_count: Object.keys(definitions.pages).length, action_count: Object.keys(definitions.actions).length };
 }
 
