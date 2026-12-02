@@ -1,6 +1,6 @@
 # UI Permission Manifest — SILK BUMDesa
 
-Status: implemented on `feature/ui-redesign-v3`  
+Status: implemented and extended on `feature/ui-redesign-v3`  
 Version: 1  
 Source of truth: active server-side guard policy in Master DB (`tb_authority_policy`), with endpoint default role sets as fallback.
 
