@@ -1333,7 +1333,7 @@
                 <button class="btn btn-outline btn-sm" onclick="loadBukuPembantu('UTANG')">BP Utang</button>
                 <button class="btn btn-outline btn-sm" onclick="loadBukuPembantu('PERSEDIAAN')">BP Persediaan</button>
                 <button class="btn btn-outline btn-sm" onclick="loadBukuPembantu('DEFERRAL')">Jadwal Deferral</button>
-                <button class="btn btn-outline btn-sm" onclick="loadBukuPembantu('AUDIT_TRAIL')">Audit Trail</button>
+                <button class="btn btn-outline btn-sm" data-ui-permission="audit.trail.read" onclick="loadBukuPembantu('AUDIT_TRAIL')">Audit Trail</button>
                 <button class="btn btn-primary btn-sm" onclick="loadSubledgerGlRecon()">Rekonsiliasi Sub-Ledger vs BB</button>
               </div>
               <div id="bpAuditFilterBar" class="hidden no-print" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:12px;">
@@ -1343,7 +1343,7 @@
                   <div class="form-group" style="margin:0;"><label>Filter Aksi / User / Kata Kunci</label><input type="text" id="audKeyword" placeholder="mis. RETROAKTIF / KOREKSI / admin"></div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
                     <button type="button" class="btn btn-primary btn-sm" onclick="loadBukuPembantu('AUDIT_TRAIL')">Terapkan Filter</button>
-                    <button type="button" class="btn btn-success btn-sm" onclick="exportFullAuditTrailCsv()">Export CSV Lengkap</button>
+                    <button type="button" class="btn btn-success btn-sm" data-ui-permission="audit.trail.read" onclick="exportFullAuditTrailCsv()">Export CSV Lengkap</button>
                   </div>
                 </div>
               </div>
