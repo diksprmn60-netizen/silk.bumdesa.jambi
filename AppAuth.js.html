@@ -419,7 +419,7 @@ function applyRoleUi_() {
   const saldoBanner = document.getElementById('dashSaldoAwalBanner');
   if (saldoBanner) saldoBanner.classList.toggle('hidden', !canAccessTenantPage_('saldo-awal'));
   const pendingBanner = document.getElementById('dashPendingDirBanner');
-  if (pendingBanner) pendingBanner.classList.toggle('hidden', access.role !== 'DIREKTUR');
+  if (pendingBanner) pendingBanner.classList.toggle('hidden', !canAccessUiPermission_('transaction.approve'));
   document.querySelectorAll('[data-ui-permission]').forEach(function (el) {
     const permission = String(el.getAttribute('data-ui-permission') || '');
     el.classList.toggle('hidden', !canAccessUiPermission_(permission));
