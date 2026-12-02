@@ -71,6 +71,17 @@ function testTenantUiPermissionRoleSetCoverage_() {
   return { ok: true, page_count: Object.keys(definitions.pages).length, action_count: Object.keys(definitions.actions).length };
 }
 
+function testPlanningIsoDateValidation_() {
+  assertSmoke_(planningIsIsoDate_('2028-02-29'), 'Tanggal kabisat valid harus diterima.');
+  assertSmoke_(!planningIsIsoDate_('2027-02-29'), 'Tanggal kalender tidak valid harus ditolak.');
+  assertSmoke_(!planningIsIsoDate_('2027-13-01'), 'Bulan tidak valid harus ditolak.');
+  assertSmoke_(!planningIsIsoDate_('2027-04-31'), 'Tanggal di luar jumlah hari bulan harus ditolak.');
+  assertSmoke_(Object.keys(PLANNING_DB_SCHEMA_).length === 11, 'Modul perencanaan harus memiliki 11 tabel tenant.');
+  assertSmoke_(PLANNING_DB_SCHEMA_.tb_plan_header.indexOf('baseline_json') >= 0, 'Header rencana harus menyimpan baseline snapshot.');
+  assertSmoke_(PLANNING_DB_SCHEMA_.tb_plan_version.indexOf('snapshot_json') >= 0, 'Versi rencana harus menyimpan snapshot immutable.');
+  return { ok:true };
+}
+
 function runPreBetaSmokeTests() {
   const results = [];
   let tmpSs = null;
@@ -86,6 +97,7 @@ function runPreBetaSmokeTests() {
     runCase_('00_Tenant_UI_Permission_Manifest_Coverage', function () {
       testTenantUiPermissionRoleSetCoverage_();
     });
+    runCase_('00c_Planning_Date_and_Schema', function () { testPlanningIsoDateValidation_(); });
 
     runCase_('00b_Isolasi_Unit_Bukti_Dukung', function () {
       testEvidenceUnitScope_();
