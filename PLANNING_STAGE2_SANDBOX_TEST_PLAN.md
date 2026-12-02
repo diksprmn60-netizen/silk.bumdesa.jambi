@@ -1,0 +1,98 @@
+# Stage 2 Sandbox Role-Based Test Plan
+
+Status: sandbox execution required; no production execution authorized.
+Target branch: `feature/ui-redesign-v3`.
+Test actors: DIREKTUR, BENDAHARA, SEKRETARIS, PENGAWAS, PENASIHAT.
+Environment: isolated tenant spreadsheet + synthetic users/data; never use production tenant data or Master DB.
+
+## A. Preconditions and test fixture
+
+- Create a disposable tenant spreadsheet using the existing tenant schema initializer. Record spreadsheet ID in a restricted test log, not source control.
+- Create five synthetic tenant users with unique user IDs and exactly one effective role each. Create two active units (UNIT_A and UNIT_B).
+- Create synthetic plan PLAN_A (annual, consolidated) and PLAN_B (annual, UNIT_A) plus a separate creator user so segregation tests are meaningful.
+- Seed only synthetic active/inactive/detail/header COAs. Never mutate the real COA master or Master Database.
+- Enable a test-only audit sink / test tenant audit sheet. Verify audit failure injection is possible without changing production code paths.
+- Capture build commit SHA, schema version, test timestamp (Asia/Jakarta), role-policy snapshot, and result evidence.
+
+## B. Baseline role expectations (current source defaults; BPKP_DEV may alter policy)
+
+| Capability | DIREKTUR | BENDAHARA | SEKRETARIS | PENGAWAS | PENASIHAT |
+|---|---|---|---|---|---|
+| Open/read planning workspace | Yes | Yes | Yes | Yes | Yes |
+| Create plan | Yes | No* | Yes | No | No |
+| Save budget | Yes | Yes | No | No | No |
+| Submit plan | Yes | Yes | Yes | No | No |
+| Review submitted plan | Yes** | Yes** | No | Yes** | Yes** |
+| Record external ratification | Yes*** | No | No | No | No |
+| Record manual KPI actual | Yes | Yes | No | No | No |
+| Evaluate/read EWS | Yes | Yes | Yes | Yes | Yes |
+
+* Current endpoint permits BENDAHARA to create plan too; the intended matrix above should be treated as a policy decision, not asserted as implemented. Current code's `createPlanningPlan` permits DIREKTUR, SEKRETARIS, BENDAHARA.
+** Reviewer cannot be plan creator. Reviewer must enter a note. Current code permits these four roles.
+*** Current endpoint permits DIREKTUR only and prevents the creator/reviewer from recording ratification. External forum/legal ratification must have actually occurred; the application only records evidence.
+Current endpoint guards are also constrained by BPKP_DEV-managed role policy. Sandbox must test the effective configured policy, not merely the static defaults.
+
+## C. Positive and negative authorization tests
+
+For each of five accounts, test page visibility AND direct server endpoint invocation (UI hiding is not security):
+- Workspace read: all five can read tenant-scoped planning data.
+- Create: only roles configured for `planning.plan.write`; direct calls from other roles denied.
+- Budget save: only `planning.budget.write`; inactive, header/group, non-detail COA and invalid amount/period rejected.
+- Submit: only `planning.submit`; incomplete plan rejected.
+- Review: only `planning.review`; non-SUBMITTED plan, blank note, invalid decision and creator self-review rejected.
+- Ratify: only `planning.ratify`; wrong state, missing body/reference/date, creator self-ratification and reviewer self-ratification rejected.
+- KPI actual: only `planning.actual.write`; SILK-source KPI cannot be manually entered; out-of-period, duplicate period and unauthorized unit rejected.
+- EWS: configured reader roles can evaluate/read; verify no write access to baseline or budget.
+- Super Admin is not part of this Stage 2 user set and must remain denied tenant planning endpoints unless explicitly authorized by the tenant security model. BPKP_DEV must enter tenant simulation; unscoped developer session denied.
+
+## D. Workflow end-to-end scenarios
+
+1. **Happy path**: creator creates plan + objectives/KPIs; budget owner saves monthly COA lines; submitter submits; a different reviewer marks READY_FOR_RATIFICATION; a different authorized director records verified external ratification; plan and budget become APPROVED; baseline/version/workflow/audit evidence all exist.
+2. **Return loop**: reviewer returns with reason; plan and budget become RETURNED; budget owner creates a new budget version; previous budget version remains SUPERSEDED/retained; resubmit and review again.
+3. **Segregation**: creator cannot review or ratify own plan; reviewer cannot ratify same plan; no same user may bypass by changing UI role; test effective identity on server.
+4. **Immutability**: after approval, save budget and submit again denied; baseline JSON and approved budget lines remain unchanged.
+5. **Unit scope**: UNIT_A plan cannot contain UNIT_B budget line; user with UNIT_A assignment cannot read/write UNIT_B; consolidated plans are visible to five governance roles, but petugas must not gain access to consolidated totals by implication.
+6. **Versioning**: create multiple draft budget versions; verify version increments and old rows preserved; no duplicate active current budget version after successful save.
+7. **Audit failure**: inject failure at create, save, submit, review, ratify and KPI actual audit steps; verify compensating rollback is complete, or mark scenario failed if orphan/partial records remain. Google Sheets compensation is best-effort, not ACID.
+8. **Concurrent writes**: two budget writes / submissions to same plan concurrently; ensure locks/version checks prevent race and duplicate current version. If no lock exists, record as release blocker.
+9. **Read-only governance**: PENGAWAS and PENASIHAT can inspect plans, budget, alerts and workflow evidence but cannot mutate plan/budget/KPI actual.
+10. **Audit provenance**: each event records user ID, username, effective role, action, plan/budget reference, timestamp and before/after status.
+
+## E. Budget coverage and control checks
+
+- Categories: PENDAPATAN, BEBAN, INVESTASI, MODAL_KERJA, ARUS_KAS.
+- Monthly coverage: all months within plan period; no month outside annual plan period.
+- COA: active, detail/postable only; mapping to budget category must be semantically consistent (not yet enforced by current code — add explicit validation/mapping before release).
+- Unit: consolidated line may be consolidated or allocated to an active unit; unit plan only its own unit.
+- Totals: category totals equal sum of line amounts; total_anggaran currently blank in source and needs a defined formula/meaning.
+- Cash flow: avoid double counting PENDAPATAN/BEBAN again as ARUS_KAS. ARUS_KAS should be a separate net cash forecast view or explicit inflow/outflow subtype, not another additive budget bucket.
+- Monthly phasing: budget line sums by month, COA and unit; annual total ties to approved budget header.
+- Versioning: prior draft superseded, approved baseline frozen, revision after approval creates new plan/budget version and requires approval.
+- No auto financial actuals until Stage 3 mapping controls and integration tests pass.
+
+## F. Known implementation issues to resolve before Stage 2 acceptance
+
+1. Current `planningSession_(token, roles)` must be inspected to confirm its passed `roles` argument is enforced against effective role and BPKP_DEV policy on every endpoint.
+2. Static endpoint role arrays and BPKP_DEV dynamic permission keys must not diverge; test each action after policy changes.
+3. Current code permits BENDAHARA to create plans despite some prior manifest/default design language suggesting plan creator is DIREKTUR/SEKRETARIS; explicitly settle this.
+4. Current budget code accepts a `jenis_anggaran` independent of COA account nature; reject semantic mismatch using a maintained COA-category map.
+5. `total_anggaran` is currently stored blank; define whether it means sum of categories, net budget, or leave deprecated.
+6. ARUS_KAS can double-count PENDAPATAN and BEBAN if all five totals are summed. Define separate cash forecast semantics.
+7. Budget write/version transitions do not visibly use a ScriptLock; add lock + re-read/version check before accepting concurrent writes.
+8. Workflow transition writes are multi-sheet best-effort, not ACID. Inject failure and verify recovery.
+9. GUI supports one objective/KPI only; test and document limitation or complete repeatable editor before acceptance.
+10. Post-approval revision, KPI actual correction/versioning, and formal multi-stage approval matrix remain outside current Stage 2.
+11. Ratification is an evidence record; the app must not infer legal authority from role DIREKTUR alone.
+12. Audit trail is mandatory; do not treat UI toast success as evidence of durable audit record.
+
+## G. Exit criteria
+
+Stage 2 is accepted only when:
+- all five role tests pass for UI + server endpoints under the approved sandbox policy;
+- workflow happy path, return loop, segregation and immutable baseline pass;
+- all budget validation and reconciliation tests pass;
+- no unresolved critical/high severity security, authorization, concurrency, audit or data-integrity defects;
+- evidence package is saved and reviewed;
+- owner explicitly approves the test report.
+
+No merge, deployment, production migration, or live user onboarding is included in this work.
