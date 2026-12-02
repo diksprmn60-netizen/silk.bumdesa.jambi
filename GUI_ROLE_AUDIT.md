@@ -2,7 +2,7 @@
 
 Tanggal: 2026-12-02  
 Branch: `feature/ui-redesign-v3`  
-Status: tahap 2 selesai secara statis; audit endpoint dan uji runtime masih berlanjut.
+Status: tahap 3 selesai secara statis; audit CRUD endpoint dan uji runtime masih berlanjut.
 
 ## Tujuan
 
