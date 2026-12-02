@@ -57,7 +57,7 @@ Penolakan: `RETURNED`; revisi setelah approval: versi baru, bukan edit baseline.
 - AI: hanya penjelas/rekomendasi; tidak menetapkan status alert, tidak mengubah baseline, tidak menyetujui anggaran.
 
 ## Early warning tahap 1
-KPI kumulatif dibanding target prorata bulan berjalan. Evaluasi V1 dibatasi pada rencana tahunan; KPI strategis multi-tahun dikecualikan sampai target tahunan diturunkan dan disimpan per tahun. Default HIGHER: WARNING di bawah 80%, DANGER di bawah 60%; LOWER: WARNING di atas 100%, DANGER di atas 120%. Rule V1 eksplisit, bukan model prediktif. Ambang perlu dikalibrasi per jenis KPI sebelum produksi. Alert bersifat idempotent per plan/KPI/periode/rule.
+KPI kumulatif dibanding target prorata bulan berjalan. Evaluasi V1 dibatasi pada rencana tahunan; KPI strategis multi-tahun dikecualikan sampai target tahunan diturunkan dan disimpan per tahun. Default HIGHER: WARNING di bawah 80%, DANGER di bawah 60%; LOWER: WARNING di atas 100%, DANGER di atas 120%. Rule V1 eksplisit, bukan model prediktif. Periode tanpa input realisasi menghasilkan status `NO_DATA`, bukan langsung dianggap kinerja nol. Ambang perlu dikalibrasi per jenis KPI sebelum produksi. Alert bersifat idempotent per plan/KPI/periode/rule.
 
 ## Tahapan implementasi
 - Stage 1: schema tenant additive, draft plan + objective/KPI, input aktual KPI, EWS rule-based dasar, desain dan permission manifest.
