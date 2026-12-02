@@ -319,21 +319,31 @@ function getInitialDashboardData(token) {
   const profilList = readTableAsObjects_(ss, 'tb_profil_bumdes');
   const profil = profilList.length > 0 ? profilList[0] : {};
   const policy = getActivePolicy_(ss, session);
+  const effectiveRole = getEffectiveRoleForSession_(session);
+  const assignedUnitCodes = String(session.kode_unit_akses || '').toUpperCase().split(',').map(function (x) {
+    return x.trim();
+  }).filter(Boolean);
+  const unitInScope = function (row) {
+    if (effectiveRole !== 'PETUGAS_UNIT') return true;
+    if (assignedUnitCodes.indexOf('ALL') !== -1) return true;
+    return assignedUnitCodes.indexOf(String(row.kode_unit || '').toUpperCase()) !== -1;
+  };
   const units = readTableAsObjects_(ss, 'tb_unit_usaha').filter(function (u) {
-    return String(u.status_aktif).toUpperCase() === 'AKTIF';
+    return String(u.status_aktif).toUpperCase() === 'AKTIF' && unitInScope(u);
   });
-  const pengurus = readTableAsObjects_(ss, 'tb_pengurus_sdm').filter(function (p) {
+  const pengurusAll = readTableAsObjects_(ss, 'tb_pengurus_sdm').filter(function (p) {
     return String(p.status_aktif).toUpperCase() === 'AKTIF';
   }).map(function (p) {
     return Object.assign({}, p, {
       nik_terenkripsi_opsional: p.nik_terenkripsi_opsional ? '[TERLINDUNGI]' : ''
     });
   });
+  const pengurus = effectiveRole === 'PETUGAS_UNIT' ? [] : pengurusAll;
   const coa = readTableAsObjects_(ss, 'tb_coa_aktif').filter(function (c) {
     return String(c.status_aktif).toUpperCase() === 'AKTIF';
   });
   const mitra = readTableAsObjects_(ss, 'tb_mitra');
-  const items = readTableAsObjects_(ss, 'tb_item_persediaan');
+  const items = readTableAsObjects_(ss, 'tb_item_persediaan').filter(unitInScope);
 
   // Dynamic Feature Toggle berdasarkan sektor unit usaha yang aktif
   const activeSectors = {};
