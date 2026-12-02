@@ -40,7 +40,7 @@ function ensurePlanningSchema_(ss) {
 function planningSession_(token, roles) {
   // Resolve the effective tenant role first, then enforce the BPKP_DEV-managed
   // authorization policy on the server. UI visibility is never the security boundary.
-  const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES.filter(function (r) { return r !== 'SUPER_ADMIN' && r !== 'BPKP_DEV'; }));
+  const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES.filter(function (r) { return r !== 'SUPER_ADMIN'; }));
   const role = getEffectiveRoleForSession_(session);
   const allowed = getConfiguredRolesForGuard_(roles);
   if (allowed.indexOf(role) < 0) throw new Error('FORBIDDEN: Role ' + role + ' tidak memiliki kewenangan untuk tindakan perencanaan ini.');
@@ -76,7 +76,7 @@ function planningAudit_(ss, session, action, refId, summary) {
 }
 
 function getPlanningWorkspace(token, fiscalYear) {
-  const ctx = planningSession_(token, SECURITY_CONFIG.VALID_ROLES.filter(function (r) { return r !== 'SUPER_ADMIN'; }));
+  const ctx = planningSession_(token, SECURITY_CONFIG.VALID_ROLES.filter(function (r) { return r !== 'SUPER_ADMIN' && r !== 'BPKP_DEV'; }));
   const year = parseInt(fiscalYear, 10) || new Date().getFullYear();
   const role = ctx.role;
   const read = function (name) { return readTableAsObjects_(ctx.ss, name); };
