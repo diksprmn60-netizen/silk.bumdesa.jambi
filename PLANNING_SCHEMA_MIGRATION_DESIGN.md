@@ -56,7 +56,7 @@ These tables are system metadata, not business transaction tables. Do not edit t
 
 - `PLANNING_SCHEMA_VERSION_` is currently `2`.
 - Any intentional change to `PLANNING_DB_SCHEMA_` requires a version bump and a reviewed migration note.
-- A tenant registry version greater than the code version is rejected.
+- A malformed registry version, a registry status other than `APPLIED`, or a tenant registry version greater than the code version is rejected.
 - A checksum mismatch at the same version is rejected. This catches an unversioned code/schema change instead of silently applying it.
 - Missing columns with a matching registered checksum are treated as schema drift and repaired additively; the event is recorded as `PLANNING_SCHEMA_DRIFT_REPAIR`.
 - The first versioned initialization of a tenant without a registry is recorded as an upgrade from version 0.
