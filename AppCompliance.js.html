@@ -129,6 +129,7 @@ function prefillComplianceForm(kodeJenis, modeAksi) {
 }
 
 async function handleSaveComplianceDoc(ev) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('compliance.document.write')) return showToast('Tidak memiliki izin memperbarui dokumen kepatuhan.', 'error');
   ev.preventDefault();
   const jenis = document.getElementById('cmpJenisDok').value;
   const statusDok = document.getElementById('cmpStatusDok').value;
@@ -176,6 +177,7 @@ async function handleSaveComplianceDoc(ev) {
 }
 
 function handleCabutDokumen(idDok, jenisDok) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('compliance.document.revoke')) return showToast('Tidak memiliki izin mencabut dokumen.', 'error');
   const html =
     '<form id="formModalCabutDok" onsubmit="submitModalCabutDokumen_(event, \'' + esc(idDok) + '\')">' +
       '<div class="alert-box alert-WARNING" style="margin-bottom:10px;">Dokumen yang dicabut tidak dihapus permanen, melainkan ditandai <strong>DICABUT</strong> untuk arsip audit.</div>' +
