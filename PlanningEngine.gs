@@ -122,12 +122,14 @@ function createPlanningPlan(token, payload) {
   if (['KONSOLIDASI','UNIT'].indexOf(scope) < 0) throw new Error('Scope rencana tidak valid.');
   const unit = planningCheckUnit_(ctx.session, ctx.role, scope === 'UNIT' ? p.kode_unit : '', scope === 'KONSOLIDASI');
   const name = String(p.nama_rencana || '').trim();
-  if (!name) throw new Error('Nama rencana wajib diisi.');
+  if (!name || name.length > 160) throw new Error('Nama rencana wajib diisi dan maksimal 160 karakter.');
+  const basis = String(p.dasar_penetapan || '').trim();
+  if (basis.length > 250) throw new Error('Referensi dasar penetapan maksimal 250 karakter.');
   const planId = generateId_('PLN'), now = nowWibIso_();
   const row = {
     id_plan: planId, nama_rencana: name, jenis_rencana: type, periode_mulai: start, periode_selesai: end,
     tahun_anggaran: Number(start.substring(0,4)), scope_type: scope, kode_unit: unit,
-    status: 'DRAFT', versi: 1, baseline_json: '', dasar_penetapan: String(p.dasar_penetapan || '').trim(),
+    status: 'DRAFT', versi: 1, baseline_json: '', dasar_penetapan: basis,
     created_by: ctx.session.user_id, created_at: now
   };
   appendObjectRow_(ctx.ss, 'tb_plan_header', row);
@@ -137,19 +139,26 @@ function createPlanningPlan(token, payload) {
     if (objectives.length > 100 || kpis.length > 300) throw new Error('Jumlah sasaran/indikator melebihi batas.');
     const objIds = {};
     const objRows = objectives.map(function (o) {
-      const id = generateId_('OBJ'); objIds[String(o.client_key || o.sasaran)] = id;
-      return { id_objective:id, id_plan:planId, kode_unit:unit, sasaran:String(o.sasaran || '').trim(), uraian:String(o.uraian || '').trim(), perspektif:String(o.perspektif || 'KEUANGAN').toUpperCase(), prioritas:Number(o.prioritas || 3), status_aktif:'AKTIF' };
+      const sasaran=String(o.sasaran||'').trim(), perspektif=String(o.perspektif||'KEUANGAN').toUpperCase();
+      if(!sasaran||sasaran.length>160||String(o.uraian||'').length>500)throw new Error('Sasaran wajib diisi (maks. 160 karakter); uraian maksimal 500 karakter.');
+      if(['KEUANGAN','PELANGGAN','PROSES_INTERNAL','PEMBELAJARAN'].indexOf(perspektif)<0)throw new Error('Perspektif sasaran tidak valid.');
+      const id = generateId_('OBJ'); objIds[String(o.client_key || sasaran)] = id;
+      return { id_objective:id, id_plan:planId, kode_unit:unit, sasaran:sasaran, uraian:String(o.uraian || '').trim(), perspektif:perspektif, prioritas:Number(o.prioritas || 3), status_aktif:'AKTIF' };
     });
     if (objRows.some(function (o) { return !o.sasaran; })) throw new Error('Nama sasaran tidak boleh kosong.');
     if (objRows.length) appendObjectsBatch_(ctx.ss, 'tb_plan_objective', objRows);
     const kpiRows = kpis.map(function (k) {
-      const target = Number(k.target_value);
-      if (!String(k.nama_indikator || '').trim() || !isFinite(target)) throw new Error('Nama indikator dan target numerik wajib diisi.');
-      return { id_kpi:generateId_('KPI'), id_plan:planId, id_objective:objIds[String(k.objective_key || '')] || '', kode_unit:unit,
-        nama_indikator:String(k.nama_indikator).trim(), definisi:String(k.definisi || '').trim(), satuan:String(k.satuan || '').trim(),
-        arah_kinerja:String(k.arah_kinerja || 'HIGHER').toUpperCase() === 'LOWER' ? 'LOWER' : 'HIGHER',
-        baseline_value:Number(k.baseline_value || 0), target_value:target, frekuensi:String(k.frekuensi || 'BULANAN').toUpperCase(),
-        sumber_data:String(k.sumber_data || 'MANUAL').toUpperCase(), status_aktif:'AKTIF' };
+      const target = Number(k.target_value), baseline=Number(k.baseline_value||0), kpiName=String(k.nama_indikator||'').trim(), unitName=String(k.satuan||'').trim();
+      const objectiveId=objIds[String(k.objective_key || '')] || '';
+      if (!kpiName || kpiName.length>160 || !unitName || unitName.length>30 || !isFinite(target) || target<0 || !isFinite(baseline) || baseline<0) throw new Error('Nama indikator, satuan, baseline dan target harus valid (angka non-negatif).');
+      if(!objectiveId)throw new Error('Setiap KPI wajib terhubung ke sasaran.');
+      const direction=String(k.arah_kinerja||'HIGHER').toUpperCase(),frequency=String(k.frekuensi||'BULANAN').toUpperCase(),source=String(k.sumber_data||'MANUAL').toUpperCase();
+      if(['HIGHER','LOWER'].indexOf(direction)<0||['BULANAN','TRIWULAN','SEMESTER','TAHUNAN'].indexOf(frequency)<0||['MANUAL','SILK'].indexOf(source)<0)throw new Error('Arah, frekuensi, atau sumber KPI tidak valid.');
+      if(String(k.definisi||'').length>500)throw new Error('Definisi KPI maksimal 500 karakter.');
+      return { id_kpi:generateId_('KPI'), id_plan:planId, id_objective:objectiveId, kode_unit:unit,
+        nama_indikator:kpiName, definisi:String(k.definisi || '').trim(), satuan:unitName,
+        arah_kinerja:direction, baseline_value:baseline, target_value:target, frekuensi:frequency,
+        sumber_data:source, status_aktif:'AKTIF' };
     });
     if (kpiRows.length) appendObjectsBatch_(ctx.ss, 'tb_plan_kpi', kpiRows);
     const snapshot = { header: row, objectives: objRows, kpis: kpiRows };
@@ -256,7 +265,9 @@ function savePlanningBudget(token, payload) {
   const plan = plans.find(function (x) { return String(x.id_plan) === String(p.id_plan); });
   if (!plan || ['DRAFT','RETURNED'].indexOf(String(plan.status).toUpperCase()) < 0) throw new Error('Anggaran hanya dapat dibuat untuk rencana DRAFT/RETURNED.');
   const year = Number(p.tahun_anggaran || plan.tahun_anggaran);
-  if (year < Number(plan.periode_mulai.substring(0,4)) || year > Number(plan.periode_selesai.substring(0,4))) throw new Error('Tahun anggaran di luar periode rencana.');
+  if (!Number.isInteger(year) || year < Number(plan.periode_mulai.substring(0,4)) || year > Number(plan.periode_selesai.substring(0,4))) throw new Error('Tahun anggaran di luar periode rencana.');
+  const budgetName=String(p.nama_anggaran||('Anggaran '+year)).trim();
+  if(!budgetName||budgetName.length>160)throw new Error('Nama anggaran wajib diisi dan maksimal 160 karakter.');
   const unit = planningCheckUnit_(ctx.session, ctx.role, plan.kode_unit, plan.scope_type === 'KONSOLIDASI');
   const lines = Array.isArray(p.lines) ? p.lines : [];
   if (!lines.length || lines.length > 300) throw new Error('Anggaran harus memiliki 1–300 baris.');
@@ -268,9 +279,10 @@ function savePlanningBudget(token, payload) {
     if (coa.tipe_baris && /HEADER|GROUP|INDUK/i.test(String(coa.tipe_baris))) throw new Error('COA induk tidak dapat dipakai pada anggaran: ' + code);
     if (coa.level !== '' && coa.level !== null && coa.level !== undefined && Number(coa.level) < 4) throw new Error('Pilih akun COA detail: ' + code);
     const month = String(line.periode_bulan || '');
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || Number(month.substring(0,4)) !== year) throw new Error('Periode anggaran harus bulan dalam tahun anggaran.');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || Number(month.substring(0,4)) !== year || month < plan.periode_mulai.substring(0,7) || month > plan.periode_selesai.substring(0,7)) throw new Error('Periode anggaran harus bulan dalam rentang rencana.');
     const amount = Number(line.nominal);
-    if (!isFinite(amount) || amount < 0) throw new Error('Nominal anggaran harus angka non-negatif.');
+    if (!isFinite(amount) || amount < 0 || amount > 1000000000000000) throw new Error('Nominal anggaran harus angka non-negatif dan tidak melebihi batas sistem.');
+    if(String(line.uraian||'').length>200)throw new Error('Uraian anggaran maksimal 200 karakter.');
     const kind = String(line.jenis_anggaran || '').toUpperCase();
     if (['PENDAPATAN','BEBAN','INVESTASI','MODAL_KERJA','ARUS_KAS'].indexOf(kind) < 0) throw new Error('Jenis anggaran tidak valid.');
     const lineUnit = String(line.kode_unit || unit || '').trim().toUpperCase();
@@ -286,7 +298,7 @@ function savePlanningBudget(token, payload) {
   const totals = { PENDAPATAN:0, BEBAN:0, INVESTASI:0, MODAL_KERJA:0, ARUS_KAS:0 };
   clean.forEach(function(l){totals[l.jenis_anggaran]+=l.nominal;});
   const header = { id_budget:budgetId, id_plan:plan.id_plan, kode_unit:unit, tahun_anggaran:year,
-    nama_anggaran:String(p.nama_anggaran || ('Anggaran ' + year)).trim(), status:'DRAFT', versi:version,
+    nama_anggaran:budgetName, status:'DRAFT', versi:version,
     total_anggaran:'', total_pendapatan:totals.PENDAPATAN, total_beban:totals.BEBAN,
     total_investasi:totals.INVESTASI, total_modal_kerja:totals.MODAL_KERJA, total_arus_kas:totals.ARUS_KAS,
     created_by:ctx.session.user_id, created_at:now };
