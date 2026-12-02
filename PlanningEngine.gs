@@ -357,19 +357,22 @@ function recordPlanningRatification(token, payload) {
   if(String(plan.reviewed_by||'')===String(ctx.session.user_id)) throw new Error('Pemisahan tugas: reviewer tidak boleh menjadi pencatat pengesahan akhir.');
   const body=String(p.ratification_body||'').trim(), ref=String(p.ratification_reference||'').trim(), date=String(p.ratification_date||'');
   if(!body || !ref || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Badan/Forum pengesah, nomor keputusan/notulen, dan tanggal wajib diisi.');
-  const before=plan.status, now=nowWibIso_();
-  planningUpdatePlanFields_(ctx.ss,plan.id_plan,{status:'APPROVED',approved_by:ctx.session.user_id,approved_at:now,ratification_body:body,ratification_reference:ref,ratification_date:date});
+  const before=plan.status, now=nowWibIso_(), approvedVersion=Number(plan.versi||1)+1;
+  planningUpdatePlanFields_(ctx.ss,plan.id_plan,{status:'APPROVED',approved_by:ctx.session.user_id,approved_at:now,ratification_body:body,ratification_reference:ref,ratification_date:date,versi:approvedVersion});
   const budgets=readTableAsObjects_(ctx.ss,'tb_plan_budget').filter(function(b){return b.id_plan===plan.id_plan && String(b.status).toUpperCase()==='DRAFT';});
   const sh=ctx.ss.getSheetByName('tb_plan_budget');
   if(sh && sh.getLastRow()>1){const vals=sh.getDataRange().getValues(),h=vals[0].map(String),ix=h.indexOf('id_budget'),st=h.indexOf('status');for(let i=1;i<vals.length;i++)if(budgets.some(function(b){return b.id_budget===String(vals[i][ix]);}))sh.getRange(i+1,st+1).setValue('APPROVED');}
   const versionId=generateId_('PLV');
   try {
-    const snapshot={header:plan,budgets:budgets,budget_lines:readTableAsObjects_(ctx.ss,'tb_plan_budget_line').filter(function(l){return budgets.some(function(b){return b.id_budget===l.id_budget;});}),objectives:readTableAsObjects_(ctx.ss,'tb_plan_objective').filter(function(x){return x.id_plan===plan.id_plan;}),kpis:readTableAsObjects_(ctx.ss,'tb_plan_kpi').filter(function(x){return x.id_plan===plan.id_plan;})};
-    appendObjectRow_(ctx.ss,'tb_plan_version',{id_version:versionId,id_plan:plan.id_plan,versi:Number(plan.versi||1),snapshot_json:JSON.stringify(snapshot),alasan_perubahan:'Baseline disahkan: '+ref,created_by:ctx.session.user_id,created_at:now});
+    const approvedHeader=Object.assign({},plan,{status:'APPROVED',approved_by:ctx.session.user_id,approved_at:now,ratification_body:body,ratification_reference:ref,ratification_date:date,versi:approvedVersion});
+    const snapshot={header:approvedHeader,budgets:budgets,budget_lines:readTableAsObjects_(ctx.ss,'tb_plan_budget_line').filter(function(l){return budgets.some(function(b){return b.id_budget===l.id_budget;});}),objectives:readTableAsObjects_(ctx.ss,'tb_plan_objective').filter(function(x){return x.id_plan===plan.id_plan;}),kpis:readTableAsObjects_(ctx.ss,'tb_plan_kpi').filter(function(x){return x.id_plan===plan.id_plan;})};
+    const snapshotJson=JSON.stringify(snapshot);
+    planningUpdatePlanFields_(ctx.ss,plan.id_plan,{baseline_json:snapshotJson});
+    appendObjectRow_(ctx.ss,'tb_plan_version',{id_version:versionId,id_plan:plan.id_plan,versi:approvedVersion,snapshot_json:snapshotJson,alasan_perubahan:'Baseline disahkan: '+ref,created_by:ctx.session.user_id,created_at:now});
     planningWorkflow_(ctx.ss,ctx.session,plan.id_plan,'RATIFY',before,'APPROVED','Pengesahan '+body+' nomor '+ref+' tanggal '+date);
     planningAudit_(ctx.ss,ctx.session,'RATIFY_PLANNING_PLAN',plan.id_plan,'Mencatat pengesahan '+body+' nomor '+ref);
   } catch (e) {
-    planningUpdatePlanFields_(ctx.ss,plan.id_plan,{status:before,approved_by:'',approved_at:'',ratification_body:'',ratification_reference:'',ratification_date:''});
+    planningUpdatePlanFields_(ctx.ss,plan.id_plan,{status:before,approved_by:'',approved_at:'',ratification_body:'',ratification_reference:'',ratification_date:'',versi:plan.versi||1,baseline_json:''});
     budgets.forEach(function(b){planningUpdateRowField_(ctx.ss,'tb_plan_budget','id_budget',b.id_budget,'status','DRAFT');});
     planningDeleteRowsByField_(ctx.ss,'tb_plan_version','id_version',versionId);
     planningDeleteWorkflow_(ctx.ss,plan.id_plan,'RATIFY');
