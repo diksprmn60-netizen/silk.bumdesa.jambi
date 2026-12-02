@@ -45,6 +45,7 @@ function renderPlanningWorkspace_() {
   if (budgetPlan) {
     const drafts = plans.filter(function(p){return ['DRAFT','RETURNED'].indexOf(String(p.status).toUpperCase())>=0;});
     budgetPlan.innerHTML = '<option value="">Pilih rencana draft</option>'+drafts.map(function(p){return '<option value="'+esc(p.id_plan)+'">'+esc(p.nama_rencana)+' ('+esc(p.tahun_anggaran)+')</option>';}).join('');
+    syncPlanningBudgetYear();
   }
   const table = document.getElementById('planningPlanList');
   if (!table) return;
@@ -99,20 +100,35 @@ async function handleCreatePlanningPlan(ev) {
   finally {hideLoader();}
 }
 
+function syncPlanningBudgetYear() {
+  const id=(document.getElementById('plBudgetPlan')||{}).value;
+  const plan=((PLANNING_DATA&&PLANNING_DATA.plans)||[]).find(function(p){return p.id_plan===id;});
+  const year=document.getElementById('plBudgetYear');
+  if(year&&plan)year.value=plan.tahun_anggaran;
+  document.querySelectorAll('.planning-budget-line').forEach(function(row){
+    const sel=row.querySelector('.pl-line-unit');if(!sel)return;
+    const fixed=plan&&plan.scope_type==='UNIT';
+    sel.disabled=!!fixed;if(fixed)sel.value=plan.kode_unit;
+  });
+}
+
 function addPlanningBudgetLine() {
   const host=document.getElementById('planningBudgetLines'); if(!host)return;
   const seq=++PLANNING_LINE_SEQ, coa=(STATE.bootstrap&&STATE.bootstrap.coa)||[];
   const options=coa.filter(function(c){return String(c.status_aktif).toUpperCase()==='AKTIF';}).map(function(c){return '<option value="'+esc(c.kode_akun)+'">'+esc(c.kode_akun)+' — '+esc(c.nama_akun)+'</option>';}).join('');
+  const units=(STATE.bootstrap&&STATE.bootstrap.units)||[];
+  const unitOptions='<option value="">Konsolidasi</option>'+units.map(function(u){return '<option value="'+esc(u.kode_unit)+'">'+esc(u.nama_unit||u.nama_usaha||u.kode_unit)+'</option>';}).join('');
   const row=document.createElement('div'); row.className='card planning-budget-line'; row.style.cssText='padding:10px;margin:8px 0;background:var(--surface-soft);';
-  row.innerHTML='<div class="grid-4"><div class="form-group"><label>COA</label><select class="pl-line-coa" required><option value="">Pilih akun</option>'+options+'</select></div><div class="form-group"><label>Jenis</label><select class="pl-line-kind"><option value="PENDAPATAN">Pendapatan</option><option value="BEBAN">Beban</option><option value="INVESTASI">Investasi</option><option value="MODAL_KERJA">Modal Kerja</option><option value="ARUS_KAS">Arus Kas</option></select></div><div class="form-group"><label>Bulan</label><input class="pl-line-month" type="month" required></div><div class="form-group"><label>Nominal (Rp)</label><input class="pl-line-amount" type="number" min="0" step="1" required></div></div><div class="form-group"><label>Uraian</label><input class="pl-line-desc" maxlength="200" placeholder="Keterangan anggaran"></div><button type="button" class="btn btn-outline btn-sm" onclick="this.closest(\'.planning-budget-line\').remove()">Hapus baris</button>';
+  row.innerHTML='<div class="grid-4"><div class="form-group"><label>Unit / Konsolidasi</label><select class="pl-line-unit">'+unitOptions+'</select></div><div class="form-group"><label>COA</label><select class="pl-line-coa" required><option value="">Pilih akun</option>'+options+'</select></div><div class="form-group"><label>Jenis</label><select class="pl-line-kind"><option value="PENDAPATAN">Pendapatan</option><option value="BEBAN">Beban</option><option value="INVESTASI">Investasi</option><option value="MODAL_KERJA">Modal Kerja</option><option value="ARUS_KAS">Arus Kas</option></select></div><div class="form-group"><label>Bulan</label><input class="pl-line-month" type="month" required></div><div class="form-group"><label>Nominal (Rp)</label><input class="pl-line-amount" type="number" min="0" step="1" required></div></div><div class="form-group"><label>Uraian</label><input class="pl-line-desc" maxlength="200" placeholder="Keterangan anggaran"></div><button type="button" class="btn btn-outline btn-sm" onclick="this.closest(\'.planning-budget-line\').remove()">Hapus baris</button>';
   host.appendChild(row);
+  syncPlanningBudgetYear();
 }
 
 async function handleSavePlanningBudget(ev) {
   ev.preventDefault();
   const planId=document.getElementById('plBudgetPlan').value;
   const lines=Array.from(document.querySelectorAll('.planning-budget-line')).map(function(row){
-    return {kode_akun:row.querySelector('.pl-line-coa').value,jenis_anggaran:row.querySelector('.pl-line-kind').value,periode_bulan:row.querySelector('.pl-line-month').value,nominal:Number(row.querySelector('.pl-line-amount').value),uraian:row.querySelector('.pl-line-desc').value};
+    return {kode_unit:row.querySelector('.pl-line-unit').value,kode_akun:row.querySelector('.pl-line-coa').value,jenis_anggaran:row.querySelector('.pl-line-kind').value,periode_bulan:row.querySelector('.pl-line-month').value,nominal:Number(row.querySelector('.pl-line-amount').value),uraian:row.querySelector('.pl-line-desc').value};
   });
   if(!planId||!lines.length)return showToast('Pilih rencana dan tambahkan minimal satu baris anggaran.','warn');
   showLoader('Menyimpan versi anggaran...');
