@@ -14,6 +14,8 @@ Environment: isolated tenant spreadsheet + synthetic users/data; never use produ
 
 ## A. Preconditions and test fixture
 
+Provisioning steps and the restricted environment register are defined in [PLANNING_STAGE2_SANDBOX_PROVISIONING.md](PLANNING_STAGE2_SANDBOX_PROVISIONING.md). Current status: no sandbox tenant, sandbox deployment, or five synthetic accounts have been provisioned yet. The runbook must be completed before endpoint/UI acceptance tests begin.
+
 - Create a disposable tenant spreadsheet using the existing tenant schema initializer. Record spreadsheet ID in a restricted test log, not source control.
 - Create five synthetic tenant users with unique user IDs and exactly one effective role each. Create two active units (UNIT_A and UNIT_B).
 - Create synthetic plan PLAN_A (annual, consolidated) and PLAN_B (annual, UNIT_A) plus a separate creator user so segregation tests are meaningful.
@@ -102,7 +104,7 @@ Stage 2 is accepted only when:
 - evidence package is saved and reviewed;
 - owner explicitly approves the test report.
 
-No merge, deployment, production migration, or live user onboarding is included in this work.
+No merge, production deployment, production migration, or live user onboarding is included in this work. A sandbox-only deployment may be created only after the isolated tenant and synthetic accounts are provisioned under the runbook.
 
 
 ## Hardening implemented on branch (not yet sandbox-accepted)
