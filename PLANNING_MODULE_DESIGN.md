@@ -50,7 +50,7 @@ Penolakan: `RETURNED`; revisi setelah approval: versi baru, bukan edit baseline.
 - SUPER_ADMIN tidak memperoleh akses tenant planning. BPKP_DEV hanya lewat simulasi role tenant.
 
 ## Integrasi
-- COA: mapping baris anggaran ke `kode_akun`, validasi terhadap `tb_coa_aktif` dan konsistensi `golongan`/`sub_tipe`/`kategori_lak_default` dengan kategori anggaran.
+- COA: mapping baris anggaran ke `kode_akun`, validasi terhadap `tb_coa_aktif` dan konsistensi `golongan`/`sub_tipe`/`kategori_lak_default` dengan kategori anggaran. Implementasi harus menormalisasi golongan aktual bernomor (`1 - Aset` sampai `7 - Pendapatan & Beban Lain-lain`); kelompok 7 dibedakan dengan subtype pendapatan/beban; arus kas mengenali prefiks LAK `OP_`, `INV_`, `DAN_`; modal kerja hanya menerima aset lancar dan kewajiban jangka pendek. Jangan mengganti sumber data dengan asumsi enum singkat.
 - Accounting: realisasi finansial dari `tb_jurnal_header` status POSTED + `tb_jurnal_detail`; agregasi berdasarkan akun, periode, kode_unit. Hindari double count jurnal antar modul.
 - Dagang/billing/manufaktur/LKD: indikator operasional dari sumber modul yang authoritative.
 - Cash/bank: forecast arus kas harus mempertimbangkan saldo awal, arus masuk/keluar terjadwal, dan kewajiban jatuh tempo. `ARUS_KAS` adalah tampilan terpisah dan non-additive, tidak dijumlahkan dengan pendapatan/beban/investasi/modal kerja.
