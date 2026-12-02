@@ -69,6 +69,8 @@ function tenantUiPermissionDefinitions_() {
     },
     actions: {
       'transaction.cash.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'transaction.payable.write': ['DIREKTUR', 'BENDAHARA'],
+      'transaction.internal_transfer.write': ['DIREKTUR', 'BENDAHARA'],
       'transaction.journal.write': ['DIREKTUR', 'BENDAHARA'],
       'transaction.approve': ['DIREKTUR'],
       'saldo_awal.write': ['DIREKTUR', 'BENDAHARA'],
