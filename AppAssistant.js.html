@@ -1,0 +1,92 @@
+<script>
+var SILK_ASSISTANT = { mode: 'TRANSAKSI', messages: [], busy: false, configured: null };
+function silkAssistantToggle() {
+  var panel = document.getElementById('silkAssistantPanel');
+  if (!panel) return;
+  panel.classList.toggle('hidden');
+  if (!panel.classList.contains('hidden')) {
+    silkAssistantCheckConfig();
+    document.getElementById('silkAssistantInput').focus();
+  }
+}
+function silkAssistantSetMode(mode) {
+  if (SILK_ASSISTANT.mode === mode) return;
+  SILK_ASSISTANT.mode = mode;
+  SILK_ASSISTANT.messages = [];
+  document.getElementById('silkAssistantModeTx').className = mode === 'TRANSAKSI' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+  document.getElementById('silkAssistantModeConsult').className = mode === 'KONSULTASI' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+  silkAssistantRender();
+}
+function silkAssistantCheckConfig() {
+  if (!STATE || !STATE.token) {
+    document.getElementById('silkAssistantStatus').textContent = 'Silakan login untuk menggunakan Asisten SILK.';
+    return;
+  }
+  callServer('assistantGetConfig', STATE.token).then(function (r) {
+    SILK_ASSISTANT.configured = !!r.configured;
+    document.getElementById('silkAssistantStatus').textContent = r.configured
+      ? 'AI terhubung. Periksa setiap rekomendasi sebelum digunakan.'
+      : 'AI belum dikonfigurasi. Hubungi BPKP_DEV untuk konfigurasi provider.';
+    if (!SILK_ASSISTANT.messages.length) silkAssistantRender();
+  }).catch(function (e) {
+    document.getElementById('silkAssistantStatus').textContent = e.message || 'Tidak dapat memeriksa layanan AI.';
+  });
+}
+function silkAssistantRender() {
+  var host = document.getElementById('silkAssistantMessages');
+  if (!host) return;
+  if (!SILK_ASSISTANT.messages.length) {
+    host.innerHTML = '<div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:12px;font-size:12px;line-height:1.55;">' +
+      '<strong>' + (SILK_ASSISTANT.mode === 'TRANSAKSI' ? 'Mode Asisten Transaksi' : 'Mode Konsultasi Akuntansi') + '</strong><p style="margin:7px 0 0;">' +
+      (SILK_ASSISTANT.mode === 'TRANSAKSI' ? 'Jelaskan transaksi seperti Anda bercerita kepada petugas akuntansi. Asisten akan mengidentifikasi informasi yang kurang, menyarankan COA, dan menyiapkan draft jurnal.' : 'Ajukan pertanyaan tentang perlakuan akuntansi, pencatatan, perhitungan, atau alasan pemilihan akun. Asisten akan membedakan asumsi dan fakta kebijakan.') +
+      '</p></div>';
+    return;
+  }
+  host.innerHTML = SILK_ASSISTANT.messages.map(function (m) {
+    var isUser = m.role === 'user';
+    var result = m.result || null;
+    var html = '<div style="display:flex;justify-content:' + (isUser ? 'flex-end' : 'flex-start') + ';margin-bottom:10px;"><div style="max-width:94%;background:' + (isUser ? '#DBEAFE' : '#fff') + ';border:1px solid #E2E8F0;border-radius:11px;padding:10px 11px;font-size:12px;line-height:1.55;white-space:pre-wrap;">' + esc(m.content).replace(/\n/g,'<br>') + '</div></div>';
+    if (result) {
+      if (result.questions && result.questions.length) html += '<div style="margin:0 0 10px;padding:10px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:9px;font-size:12px;"><strong>Perlu klarifikasi</strong><ul style="margin:5px 0 0 18px;">' + result.questions.map(function(q){return '<li>'+esc(q)+'</li>';}).join('') + '</ul></div>';
+      if (result.recommendations && result.recommendations.length) html += '<div style="margin:0 0 10px;padding:10px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:9px;font-size:12px;"><strong>Rekomendasi COA</strong>' + result.recommendations.map(function(a){return '<div style="margin-top:6px;"><b>'+esc(a.kode_akun)+' — '+esc(a.nama_akun)+'</b><div>'+esc(a.reason)+'</div></div>';}).join('') + '</div>';
+      if (result.journal_draft) html += '<div style="margin:0 0 10px;padding:10px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:9px;font-size:11px;"><strong>Draft jurnal — belum diposting</strong><div style="overflow:auto;"><table style="width:100%;font-size:11px;margin-top:6px;"><thead><tr><th>Akun</th><th>Debit</th><th>Kredit</th></tr></thead><tbody>' + result.journal_draft.lines.map(function(l){return '<tr><td>'+esc(l.kode_akun)+'<br>'+esc(l.nama_akun)+'</td><td>'+Number(l.debit).toLocaleString('id-ID')+'</td><td>'+Number(l.kredit).toLocaleString('id-ID')+'</td></tr>';}).join('') + '</tbody></table></div><b>Total: '+Number(result.journal_draft.total_debit).toLocaleString('id-ID')+' / '+Number(result.journal_draft.total_kredit).toLocaleString('id-ID')+'</b><div style="color:'+(result.journal_draft.balanced?'#15803D':'#B91C1C')+';font-weight:700;">'+(result.journal_draft.balanced?'Seimbang secara aritmetika':'Tidak seimbang — jangan digunakan')+'</div></div>';
+      if (result.calculations && result.calculations.length) html += '<div style="margin:0 0 10px;padding:9px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:9px;font-size:11px;"><strong>Hasil hitung terverifikasi server</strong>'+result.calculations.map(function(c){return '<div>'+esc(c.label)+': <b>'+Number(c.result).toLocaleString('id-ID')+'</b> <span style="color:#64748B">('+esc(c.expression)+')</span></div>';}).join('')+'</div>';
+      if (result.assumptions && result.assumptions.length) html += '<div style="font-size:11px;color:#64748B;margin-bottom:9px;">Asumsi: '+result.assumptions.map(esc).join('; ')+'</div>';
+    }
+    return html;
+  }).join('');
+  host.scrollTop = host.scrollHeight;
+}
+function silkAssistantSend(event) {
+  if (event) event.preventDefault();
+  var input = document.getElementById('silkAssistantInput');
+  var value = String(input.value || '').trim();
+  if (!value || SILK_ASSISTANT.busy) return;
+  if (!STATE || !STATE.token) { showToast('Silakan login kembali.', 'error'); return; }
+  SILK_ASSISTANT.messages.push({ role: 'user', content: value });
+  input.value = '';
+  silkAssistantRender();
+  SILK_ASSISTANT.busy = true;
+  document.getElementById('silkAssistantSend').disabled = true;
+  document.getElementById('silkAssistantStatus').textContent = 'Asisten sedang menganalisis...';
+  callServer('assistantChat', STATE.token, { mode: SILK_ASSISTANT.mode, messages: SILK_ASSISTANT.messages.slice(-10).map(function(m){return {role:m.role,content:m.content};}) })
+    .then(function (r) {
+      if (!r.ok && r.code === 'AI_NOT_CONFIGURED') {
+        SILK_ASSISTANT.messages.push({ role: 'assistant', content: r.message });
+      } else {
+        SILK_ASSISTANT.messages.push({ role: 'assistant', content: r.reply, result: r });
+      }
+      silkAssistantRender();
+      document.getElementById('silkAssistantStatus').textContent = 'Periksa rekomendasi dan dasar perlakuannya sebelum digunakan.';
+    })
+    .catch(function (e) {
+      SILK_ASSISTANT.messages.push({ role: 'assistant', content: 'Permintaan belum berhasil diproses: ' + (e.message || 'kesalahan layanan') });
+      silkAssistantRender();
+      document.getElementById('silkAssistantStatus').textContent = 'Layanan mengalami kendala. Silakan coba kembali.';
+    })
+    .finally(function () {
+      SILK_ASSISTANT.busy = false;
+      document.getElementById('silkAssistantSend').disabled = false;
+    });
+}
+</script>
