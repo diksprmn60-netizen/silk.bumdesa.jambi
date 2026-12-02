@@ -682,6 +682,32 @@ function uploadPrivateEvidence(token, base64Data, originalName, mimeType, noBukt
   };
 }
 
+function isEvidenceRecordWithinUnitScope_(session, record) {
+  if (getEffectiveRoleForSession_(session) !== 'PETUGAS_UNIT') return true;
+  const kodeUnit = String(record && record.kode_unit || '').trim().toUpperCase();
+  if (!kodeUnit) return false;
+  const assigned = String(session.kode_unit_akses || '').toUpperCase().split(',')
+    .map(function (x) { return x.trim(); }).filter(Boolean);
+  return assigned.indexOf('ALL') !== -1 || assigned.indexOf(kodeUnit) !== -1;
+}
+
+function assertPrivateEvidenceUnitScope_(tenantSs, session, fileId) {
+  if (getEffectiveRoleForSession_(session) !== 'PETUGAS_UNIT') return true;
+  const sh = tenantSs.getSheetByName('tb_jurnal_header');
+  if (!sh || sh.getLastRow() < 2) {
+    throw new Error('FORBIDDEN: Bukti unit tidak dapat diverifikasi karena jurnal tenant tidak tersedia.');
+  }
+  const matches = readTableAsObjects_(tenantSs, 'tb_jurnal_header').filter(function (row) {
+    return String(row.url_bukti_dukung || '').trim() === String(fileId || '').trim();
+  });
+  if (!matches.length || matches.some(function (row) {
+    return !isEvidenceRecordWithinUnitScope_(session, row);
+  })) {
+    throw new Error('FORBIDDEN: Bukti dukung tidak terhubung ke jurnal pada unit yang ditugaskan.');
+  }
+  return true;
+}
+
 function getPrivateEvidenceBase64(token, fileId) {
   const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES);
   if (!fileId || !/^[a-zA-Z0-9_-]{10,60}$/.test(String(fileId))) {
@@ -695,6 +721,12 @@ function getPrivateEvidenceBase64(token, fileId) {
   }
   enforcePrivateDriveFolder_(DriveApp.getFolderById(evidenceRootId), 'Folder bukti dukung utama');
   enforcePrivateDriveFolder_(DriveApp.getFolderById(evidenceFolderId), 'Folder bukti tenant');
+  if (!session.db_file_id) throw new Error('Sesi tidak terikat pada database tenant.');
+  const tenantSs = SpreadsheetApp.openById(session.db_file_id);
+  if (!tenantSs.getSheetByName('tb_audit_trail')) throw new Error('AUDIT_REQUIRED: Sheet audit tenant tidak tersedia.');
+  // Petugas Unit hanya dapat membaca file yang direferensikan jurnal pada unit assignment-nya.
+  // Dokumen legal tenant-wide tanpa relasi unit tidak dibuka melalui akun Petugas Unit.
+  assertPrivateEvidenceUnitScope_(tenantSs, session, String(fileId));
   const file = DriveApp.getFileById(String(fileId));
   // Tidak ada bypass SUPER_ADMIN: semua pembaca wajib membuktikan file berada
   // di bawah folder bukti tenant yang terikat pada sesi aktif.
@@ -709,9 +741,6 @@ function getPrivateEvidenceBase64(token, fileId) {
   }
   const blob = file.getBlob();
   try {
-    if (!session.db_file_id) throw new Error('Sesi tidak terikat pada database tenant.');
-    const tenantSs = SpreadsheetApp.openById(session.db_file_id);
-    if (!tenantSs.getSheetByName('tb_audit_trail')) throw new Error('Sheet audit tenant tidak tersedia.');
     appendAuditTrail_(tenantSs, session, 'READ_PRIVATE_EVIDENCE',
       file.getId(), 'Akses baca bukti dukung: ' + file.getName() + ' (' + blob.getContentType() + ').');
   } catch (auditError) {
