@@ -110,6 +110,9 @@ function getPlanningWorkspace(token, fiscalYear) {
 
 function createPlanningPlan(token, payload) {
   const ctx = planningSession_(token, ['DIREKTUR','SEKRETARIS','BENDAHARA']);
+  const workflowLock = LockService.getScriptLock();
+  workflowLock.waitLock(30000);
+  try {
   const p = payload || {};
   const type = String(p.jenis_rencana || 'TAHUNAN').toUpperCase();
   if (['STRATEGIS','TAHUNAN'].indexOf(type) < 0) throw new Error('Jenis rencana tidak valid.');
@@ -181,10 +184,16 @@ function createPlanningPlan(token, payload) {
     throw e;
   }
   return { ok:true, id_plan:planId, status:'DRAFT' };
+  } finally {
+    workflowLock.releaseLock();
+  }
 }
 
 function recordPlanningKpiActual(token, payload) {
   const ctx = planningSession_(token, ['DIREKTUR','BENDAHARA','PETUGAS_UNIT']);
+  const workflowLock = LockService.getScriptLock();
+  workflowLock.waitLock(30000);
+  try {
   const p = payload || {};
   const kpis = readTableAsObjects_(ctx.ss, 'tb_plan_kpi');
   const kpi = kpis.find(function (x) { return String(x.id_kpi) === String(p.id_kpi); });
@@ -217,6 +226,9 @@ function recordPlanningKpiActual(token, payload) {
     throw new Error('AUDIT_REQUIRED: Realisasi dibatalkan karena audit gagal dicatat: ' + auditError.message);
   }
   return { ok:true, id_actual:id };
+  } finally {
+    workflowLock.releaseLock();
+  }
 }
 
 function evaluatePlanningEarlyWarnings(token, fiscalYear) {
