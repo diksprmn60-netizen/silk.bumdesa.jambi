@@ -181,10 +181,11 @@ function recordPlanningKpiActual(token, payload) {
   const kpis = readTableAsObjects_(ctx.ss, 'tb_plan_kpi');
   const kpi = kpis.find(function (x) { return String(x.id_kpi) === String(p.id_kpi); });
   if (!kpi) throw new Error('Indikator tidak ditemukan.');
-  const unit = planningCheckUnit_(ctx.session, ctx.role, kpi.kode_unit, false);
   const plans = readTableAsObjects_(ctx.ss, 'tb_plan_header');
   const plan = plans.find(function (x) { return x.id_plan === kpi.id_plan; });
   if (!plan || String(plan.status).toUpperCase() !== 'APPROVED') throw new Error('Realisasi hanya dapat dicatat pada rencana yang telah disahkan.');
+  const allowConsolidated = String(plan.scope_type).toUpperCase() === 'KONSOLIDASI' && !String(kpi.kode_unit || '').trim();
+  const unit = planningCheckUnit_(ctx.session, ctx.role, kpi.kode_unit, allowConsolidated);
   const period = String(p.periode || '');
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) || period < plan.periode_mulai.substring(0,7) || period > plan.periode_selesai.substring(0,7)) throw new Error('Periode realisasi di luar periode rencana.');
   const value = Number(p.nilai_realisasi);
