@@ -412,6 +412,63 @@
             <div id="silkNextStepHint" class="silk-next-step">Langkah berikut: Cek kondisi kas &amp; pilih aksi cepat transaksi.</div>
           </div>
           <div id="easyGuidePanel" class="easy-guide-card no-print"></div>
+          <!-- MODUL PERENCANAAN & PENGENDALIAN KINERJA -->
+          <div id="page-planning" class="tenant-page hidden">
+            <div class="dashboard-intro">
+              <div><div class="eyebrow">PLANNING &amp; PERFORMANCE CONTROL</div><h2 class="dashboard-heading">Perencanaan &amp; Penganggaran BUMDesa</h2><p class="dashboard-subtitle">Rencana strategis, target tahunan, anggaran per COA, review, dan pencatatan pengesahan.</p></div>
+              <div class="dashboard-period-note">Baseline disahkan tidak dapat ditimpa</div>
+            </div>
+            <div id="planningSummary" class="grid-4" style="margin-bottom:14px;"></div>
+            <div id="planningWorkspaceNotice" class="alert-box alert-INFO">Memuat ruang kerja perencanaan...</div>
+            <div class="card" style="margin-bottom:14px;" data-ui-permission="planning.plan.write">
+              <div class="card-title">Buat Rencana Baru</div>
+              <form id="planningPlanForm" onsubmit="handleCreatePlanningPlan(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Nama Rencana</label><input id="plNama" required maxlength="160" placeholder="Rencana Kerja dan Anggaran BUMDesa"></div>
+                  <div class="form-group"><label>Jenis</label><select id="plJenis"><option value="TAHUNAN">Tahunan</option><option value="STRATEGIS">Strategis (3–5 tahun)</option></select></div>
+                  <div class="form-group"><label>Ruang Lingkup</label><select id="plScope" onchange="togglePlanningUnitField()"><option value="KONSOLIDASI">Konsolidasi BUMDesa</option><option value="UNIT">Per Unit Usaha</option></select></div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label>Mulai</label><input id="plMulai" type="date" required></div>
+                  <div class="form-group"><label>Selesai</label><input id="plSelesai" type="date" required></div>
+                  <div class="form-group hidden" id="plUnitGroup"><label>Unit Usaha</label><select id="plUnit"></select></div>
+                </div>
+                <div class="form-group"><label>Dasar Penetapan / Referensi Dokumen</label><input id="plDasar" maxlength="250" placeholder="Mis. hasil Musdes / Perdes / AD-ART / dokumen rencana"></div>
+                <div class="card" style="background:var(--surface-soft);margin-bottom:12px;">
+                  <div class="card-title">Sasaran dan KPI Utama</div>
+                  <div class="grid-2">
+                    <div class="form-group"><label>Sasaran</label><input id="plObjective" required placeholder="Meningkatkan pendapatan usaha"></div>
+                    <div class="form-group"><label>Nama Indikator</label><input id="plKpiName" required placeholder="Omzet usaha"></div>
+                    <div class="form-group"><label>Baseline</label><input id="plBaseline" type="number" min="0" step="any" value="0"></div>
+                    <div class="form-group"><label>Target Tahunan / Akhir Periode</label><input id="plTarget" type="number" min="0" step="any" required></div>
+                    <div class="form-group"><label>Satuan</label><input id="plSatuan" required placeholder="Rupiah, unit, pelanggan"></div>
+                    <div class="form-group"><label>Arah Kinerja</label><select id="plDirection"><option value="HIGHER">Semakin tinggi semakin baik</option><option value="LOWER">Semakin rendah semakin baik</option></select></div>
+                  </div>
+                  <div class="field-help">Form tahap awal membuat satu sasaran dan satu KPI utama. Sasaran/KPI tambahan dapat ditambahkan pada iterasi berikutnya.</div>
+                </div>
+                <button class="btn btn-primary" type="submit">Simpan Draft Rencana</button>
+              </form>
+            </div>
+            <div class="card" style="margin-bottom:14px;" data-ui-permission="planning.budget.write">
+              <div class="card-title">Susun Anggaran</div>
+              <form id="planningBudgetForm" onsubmit="handleSavePlanningBudget(event)">
+                <div class="grid-3">
+                  <div class="form-group"><label>Rencana Draft</label><select id="plBudgetPlan" required></select></div>
+                  <div class="form-group"><label>Nama Anggaran</label><input id="plBudgetName" required placeholder="Anggaran Operasional 2027"></div>
+                  <div class="form-group"><label>Tahun Anggaran</label><input id="plBudgetYear" type="number" min="2015" max="2050" required></div>
+                </div>
+                <div id="planningBudgetLines"></div>
+                <button type="button" class="btn btn-outline btn-sm" onclick="addPlanningBudgetLine()">+ Tambah Baris Anggaran</button>
+                <button class="btn btn-primary btn-sm" type="submit">Simpan Versi Anggaran</button>
+                <div class="field-help">Penyimpanan berikutnya menghasilkan versi baru. Anggaran sebelumnya tetap tersimpan dan ditandai superseded.</div>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-title">Daftar Rencana, Anggaran &amp; Workflow</div>
+              <div id="planningPlanList" class="table-wrap">Belum dimuat.</div>
+            </div>
+          </div>
+
           <!-- 1. DASHBOARD -->
           <div id="page-dashboard" class="tenant-page dashboard-page">
             <div id="dashAlerts"></div>
@@ -1855,5 +1912,6 @@
   <?!= includeHtml_('AppCompliance.js'); ?>
   <?!= includeHtml_('Help.js'); ?>
   <?!= includeHtml_('AppAssistant.js'); ?>
+  <?!= includeHtml_('AppPlanning.js'); ?>
 </body>
 </html>
