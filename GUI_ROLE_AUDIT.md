@@ -33,11 +33,14 @@ Baseline berikut adalah kebijakan presentasi GUI, bukan pengganti matriks kewena
 | DIREKTUR | Baseline portal tenant lengkap; banner persetujuan dan tab administrasi akun tenant ditampilkan. |
 | BENDAHARA | Baseline portal tenant saat ini; tindakan individual tetap mengikuti guard server. Perlu matriks kewenangan substantif yang disahkan sebelum mempersempit/menambah hak GUI. |
 | SEKRETARIS | Baseline portal tenant saat ini; belum boleh diasumsikan setara atau tidak setara dengan Direktur tanpa dasar AD/ART, Perdes/Perkades, keputusan Musdes, atau SOP. |
-| PENGAWAS | Dashboard, riwayat, dan laporan; shortcut operasional disembunyikan. |
-| PENASIHAT | Dashboard, riwayat, dan laporan; shortcut operasional disembunyikan. |
+| PENGAWAS | Dashboard, riwayat, laporan, dan repositori kepatuhan (read-only). |
+| PENASIHAT | Dashboard, riwayat, laporan, dan repositori kepatuhan (read-only). |
 | PETUGAS_UNIT | Dashboard, transaksi, dan modul operasional yang relevan; saldo awal, aset, akrual/tutup buku, impor, kepatuhan, dan profil/administrasi disembunyikan. Pembatasan unit tetap diperiksa server. |
 
 Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective role untuk tampilan tenant. Identitas asli tetap BPKP_DEV di server.
+
+| GUI-08 | Tab operasional di dalam halaman belum mengikuti perbedaan izin per endpoint (misalnya tarif, setoran kolektor, jurnal umum, retur, dan pencairan LKD). | Pengguna dapat melihat form/tombol yang backend akan tolak. | Tab/form khusus PETUGAS_UNIT disembunyikan dan `switchSubTab()` menolak akses tab tersebut; tombol tutup buku dibatasi DIREKTUR. |
+| GUI-09 | Pengguna read-only tidak dapat mengakses repositori kepatuhan walaupun endpoint baca mengizinkan; sebaliknya tombol cabut dokumen tampil untuk BENDAHARA. | Pengawas/Penasihat kehilangan fungsi pengawasan; Bendahara melihat aksi yang tidak berwenang. | Kepatuhan ditampilkan read-only untuk Pengawas/Penasihat; form revisi dan tombol cabut dibatasi sesuai role endpoint. |
 
 ## Perubahan kode tahap 1
 
@@ -53,6 +56,8 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
   - Antrean offline tidak ditampilkan pada role read-only.
 - `AppAssistant.js.html`
   - Pemindahan draft AI ke Jurnal Umum hanya tersedia bagi role dengan akses transaksi; fungsi handler memeriksa izin lagi sebelum mengisi formulir.
+- `AppCompliance.js.html`
+  - Repositori kepatuhan dapat dibaca Pengawas/Penasihat, tetapi aksi revisi/tindak lanjut hanya muncul untuk Direktur/Sekretaris/Bendahara dan pencabutan hanya untuk Direktur/Sekretaris.
 - `Index.html`
   - Menandai tab Akun Login untuk kontrol visibilitas role.
   - Menandai shortcut dashboard untuk pengelolaan akses lanjutan.
@@ -73,7 +78,7 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 - [ ] SUPER_ADMIN: hanya dapat membuat/mengelola akun; tidak ada menu konfigurasi sistem, migrasi, atau asisten tenant.
 - [ ] DIREKTUR: dapat melihat banner persetujuan dan tab Akun Login.
 - [ ] BENDAHARA dan SEKRETARIS: tab Akun Login tidak tampil; operasi yang tidak diizinkan ditolak server.
-- [ ] PENGAWAS dan PENASIHAT: hanya dashboard, riwayat, dan laporan; tidak ada shortcut transaksi atau antrean offline.
+- [ ] PENGAWAS dan PENASIHAT: dashboard, riwayat, laporan, dan repositori kepatuhan read-only; tidak ada shortcut transaksi atau antrean offline.
 - [ ] PETUGAS_UNIT: halaman operasional sesuai feature flag; data dan aksi hanya pada unit yang ditugaskan.
 - [ ] Semua role: coba panggil `navigateTenant()` ke halaman yang tidak diizinkan; harus ditolak oleh frontend.
 - [ ] Semua role: uji layar 360px, 390px, tablet, desktop, keyboard-only, dan reduced-motion.
