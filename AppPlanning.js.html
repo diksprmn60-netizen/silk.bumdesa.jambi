@@ -115,7 +115,7 @@ function syncPlanningBudgetYear() {
 function addPlanningBudgetLine() {
   const host=document.getElementById('planningBudgetLines'); if(!host)return;
   const seq=++PLANNING_LINE_SEQ, coa=(STATE.bootstrap&&STATE.bootstrap.coa)||[];
-  const options=coa.filter(function(c){return String(c.status_aktif).toUpperCase()==='AKTIF';}).map(function(c){return '<option value="'+esc(c.kode_akun)+'">'+esc(c.kode_akun)+' — '+esc(c.nama_akun)+'</option>';}).join('');
+  const options=coa.filter(function(c){const type=String(c.tipe_baris||'').toUpperCase();const level=String(c.level||'');return String(c.status_aktif).toUpperCase()==='AKTIF'&&!/HEADER|GROUP|INDUK/.test(type)&&(!level||isNaN(Number(level))||Number(level)>=4);}).map(function(c){return '<option value="'+esc(c.kode_akun)+'">'+esc(c.kode_akun)+' — '+esc(c.nama_akun)+'</option>';}).join('');
   const units=(STATE.bootstrap&&STATE.bootstrap.units)||[];
   const unitOptions='<option value="">Konsolidasi</option>'+units.map(function(u){return '<option value="'+esc(u.kode_unit)+'">'+esc(u.nama_unit||u.nama_usaha||u.kode_unit)+'</option>';}).join('');
   const row=document.createElement('div'); row.className='card planning-budget-line'; row.style.cssText='padding:10px;margin:8px 0;background:var(--surface-soft);';
