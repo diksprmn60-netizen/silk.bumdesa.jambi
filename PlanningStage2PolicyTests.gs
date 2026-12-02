@@ -193,6 +193,20 @@ function runPlanningSchemaMigrationPolicyTests() {
   var checksumC = planningSchemaChecksum_({tb_alpha:['id','name','created_at'],tb_beta:['code']});
   planningStage2Assert_(checksumA===checksumB, 'Schema checksum must be independent of object key insertion order.');
   planningStage2Assert_(checksumA!==checksumC, 'Schema checksum must change when schema definition changes.');
+  planningStage2Assert_(planningSchemaValidateRegistry_(null,2,checksumA)===0, 'Missing registry must be treated as an unversioned tenant.');
+  planningStage2Assert_(planningSchemaValidateRegistry_({schema_version:1,status:'APPLIED'},2,checksumA)===1, 'Older valid registry must be eligible for version upgrade.');
+  var newerRejected=false;
+  try { planningSchemaValidateRegistry_({schema_version:3,status:'APPLIED'},2,checksumA); } catch(e) { newerRejected=/NEWER_VERSION/.test(String(e.message)); }
+  planningStage2Assert_(newerRejected, 'Newer tenant schema must be rejected by older code.');
+  var checksumRejected=false;
+  try { planningSchemaValidateRegistry_({schema_version:2,status:'APPLIED',schema_checksum:'different'},2,checksumA); } catch(e) { checksumRejected=/CHECKSUM_MISMATCH/.test(String(e.message)); }
+  planningStage2Assert_(checksumRejected, 'Same-version checksum mismatch must be rejected.');
+  var invalidRegistryRejected=false;
+  try { planningSchemaValidateRegistry_({schema_version:'not-a-number',status:'APPLIED'},2,checksumA); } catch(e) { invalidRegistryRejected=/REGISTRY_INVALID/.test(String(e.message)); }
+  planningStage2Assert_(invalidRegistryRejected, 'Malformed registry version must be rejected.');
+  var nonAppliedRegistryRejected=false;
+  try { planningSchemaValidateRegistry_({schema_version:1,status:'FAILED'},2,checksumA); } catch(e) { nonAppliedRegistryRejected=/REGISTRY_INVALID/.test(String(e.message)); }
+  planningStage2Assert_(nonAppliedRegistryRejected, 'Registry with non-APPLIED status must be rejected.');
 
-  return {ok:true, cases:10};
+  return {ok:true, cases:16};
 }
