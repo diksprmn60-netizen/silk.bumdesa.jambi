@@ -2,7 +2,9 @@
 async function loadImportWorkspace() {
   if (!STATE.token) return;
   await checkImportExistingDataWarning();
-  await refreshImportSnapshots();
+  if (typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('import.snapshot.read')) {
+    await refreshImportSnapshots();
+  }
 }
 
 function getSelectedImportTargets_() {
@@ -39,7 +41,7 @@ async function checkImportExistingDataWarning() {
 
 async function refreshImportSnapshots() {
   const sel = document.getElementById('importSnapshotSelect');
-  if (!sel || !STATE.token) return;
+  if (!sel || !STATE.token || (typeof canAccessUiPermission_ === 'function' && !canAccessUiPermission_('import.snapshot.read'))) return;
   try {
     const res = await callServer('listImportSnapshots', STATE.token);
     const items = (res && res.items) || [];
@@ -62,7 +64,7 @@ async function handleManualSnapshotBackup() {
   try {
     const res = await callServer('createImportSnapshotBackup', STATE.token, 'Backup manual sebelum import');
     showToast('Backup tersimpan (' + res.snapshot_id + ').');
-    await refreshImportSnapshots();
+    if (typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('import.snapshot.read')) await refreshImportSnapshots();
   } catch (err) {
     showToast(err.message, 'error');
   } finally {
@@ -71,6 +73,9 @@ async function handleManualSnapshotBackup() {
 }
 
 async function handleRollbackSnapshot(overrideSnapId) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('import.snapshot.rollback')) {
+    return showToast('Peran Anda tidak memiliki hak rollback snapshot.', 'error');
+  }
   const sel = document.getElementById('importSnapshotSelect');
   const snapId = overrideSnapId || (sel ? sel.value : '');
   if (!snapId) {
@@ -594,7 +599,8 @@ async function handleImportTemplateFile() {
         res.errors.map(esc).join('<br>') + '</div>';
     }
     if (box) {
-      const rbBtn = res.snapshot_id
+      const canRollback = typeof canAccessUiPermission_ === 'function' && canAccessUiPermission_('import.snapshot.rollback');
+      const rbBtn = res.snapshot_id && canRollback
         ? ' <button type="button" class="btn btn-outline btn-sm" style="margin-left:6px;" onclick="handleRollbackSnapshot(\'' + esc(res.snapshot_id) + '\')">Rollback Snapshot (' + esc(res.snapshot_id) + ')</button>'
         : '';
       box.innerHTML = '<div class="alert-box alert-SUCCESS">Import selesai (Backup: <strong>' + esc(res.snapshot_id || '-') + '</strong>): ' +
