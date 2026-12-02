@@ -97,7 +97,8 @@ function renderComplianceRepoTable_(docs) {
         acts += '<button type="button" class="btn btn-outline btn-sm" onclick="previewPrivateEvidence(\'' + esc(d.file_id_drive) + '\')">Lihat File</button> ';
       }
       acts += '<button type="button" class="btn btn-outline btn-sm" onclick="openDocHistoryModal(\'' + esc(d.jenis_dokumen) + '\')">Histori</button> ';
-      if (['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'].includes(String(effectiveRole).toUpperCase()) &&
+      if (typeof canAccessUiPermission_ === 'function' &&
+          canAccessUiPermission_('compliance.document.write') &&
           (st === 'BERLAKU' || st === 'SEDANG_DISUSUN')) {
         acts += '<button type="button" class="btn btn-primary btn-sm" onclick="prefillComplianceForm(\'' + esc(d.jenis_dokumen) + '\',\'REVISI\')">Revisi/Ganti</button> ';
       }
