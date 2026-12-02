@@ -82,17 +82,23 @@ function getPlanningWorkspace(token, fiscalYear) {
   }
   const ids = {};
   plans.forEach(function (p) { ids[p.id_plan] = true; });
-  const pick = function (name, field) {
-    return read(name).filter(function (x) {
-      if (!ids[x.id_plan]) return false;
-      if (role === 'PETUGAS_UNIT') return String(x.kode_unit).toUpperCase() === String(x.kode_unit || '').toUpperCase() && plans.some(function (p) { return p.id_plan === x.id_plan && p.kode_unit === x.kode_unit; });
-      return true;
-    });
+  const allowedPlanRows = function (x) {
+    if (!ids[x.id_plan]) return false;
+    if (role === 'PETUGAS_UNIT') return plans.some(function (p) { return p.id_plan === x.id_plan && p.kode_unit === x.kode_unit; });
+    return true;
   };
+  const pick = function (name) { return read(name).filter(allowedPlanRows); };
+  const budgets = pick('tb_plan_budget');
+  const budgetIds = {};
+  budgets.forEach(function (b) { budgetIds[b.id_budget] = true; });
+  const budgetLines = read('tb_plan_budget_line').filter(function (line) {
+    if (!budgetIds[line.id_budget]) return false;
+    return role !== 'PETUGAS_UNIT' || budgets.some(function (b) { return b.id_budget === line.id_budget && b.kode_unit === line.kode_unit; });
+  });
   return {
     ok: true, fiscal_year: year, plans: plans,
     objectives: pick('tb_plan_objective'), kpis: pick('tb_plan_kpi'),
-    budgets: pick('tb_plan_budget'), budget_lines: pick('tb_plan_budget_line'),
+    budgets: budgets, budget_lines: budgetLines,
     actuals: pick('tb_plan_kpi_actual'), alerts: pick('tb_plan_ews_alert'),
     actions: pick('tb_plan_action')
   };
