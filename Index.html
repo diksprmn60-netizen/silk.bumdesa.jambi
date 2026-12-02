@@ -569,7 +569,7 @@
             <div class="tab-bar transaction-tabs">
               <button class="tab-btn active" id="txTab-terima" onclick="switchSubTab('tx', 'terima', this)">💰 Terima Uang</button>
               <button class="tab-btn" id="txTab-bayar" onclick="switchSubTab('tx', 'bayar', this)">💸 <span class="lbl-easy">Bayar Biaya</span><span class="lbl-pro">Bayar Beban</span></button>
-              <button class="tab-btn" id="txTab-utang" onclick="switchSubTab('tx', 'utang', this)" data-ui-permission="transaction.cash.write">📄 <span class="lbl-easy">Tagihan &amp; Utang</span><span class="lbl-pro">Tagihan Utang &amp; Bayar</span></button>
+              <button class="tab-btn" id="txTab-utang" onclick="switchSubTab('tx', 'utang', this)" data-ui-permission="transaction.payable.write">📄 <span class="lbl-easy">Tagihan &amp; Utang</span><span class="lbl-pro">Tagihan Utang &amp; Bayar</span></button>
               <button class="tab-btn" id="txTab-transfer" onclick="switchSubTab('tx', 'transfer', this)">🔁 <span class="lbl-easy">Pindah Kas &amp; Transfer Unit</span><span class="lbl-pro">Kas↔Bank &amp; RK</span></button>
               <button class="tab-btn" id="txTab-agen" onclick="switchSubTab('tx', 'agen', this)">🏪 <span class="lbl-easy">Jasa Agen (PPOB)</span><span class="lbl-pro">Jasa Keagenan</span></button>
               <button class="tab-btn tab-btn-pro" id="txTab-jurnal" onclick="switchSubTab('tx', 'jurnal', this)">📐 <span class="lbl-easy">Jurnal Umum (Lanjutan)</span><span class="lbl-pro">Jurnal Umum</span></button>
@@ -667,11 +667,11 @@
             </div>
 
             <!-- 3C. UTANG AKRUAL & PELUNASAN -->
-            <div id="tx-utang" class="card hidden" data-ui-permission="transaction.cash.write">
+            <div id="tx-utang" class="card hidden" data-ui-permission="transaction.payable.write">
               <div class="grid-2">
                 <div>
                   <div class="card-title"><span class="lbl-easy">1. Catat Tagihan Belum Dibayar (Utang Baru)</span><span class="lbl-pro">1. Catat Tagihan Belum Dibayar (Beban Akrual / Utang)</span></div>
-                  <form class="tx-form" id="formTagihanUtang" onsubmit="handleTagihanUtang(event)" data-ui-permission="transaction.cash.write">
+                  <form class="tx-form" id="formTagihanUtang" onsubmit="handleTagihanUtang(event)" data-ui-permission="transaction.payable.write">
                     <div class="form-group"><label>Tanggal Kejadian / Faktur</label><input type="date" id="utgTgl" required></div>
                     <div class="form-group"><label>Unit Usaha</label><select id="utgUnit" class="unit-select"></select></div>
                     <div class="form-group"><label>Akun Beban / Aset</label><select id="utgDebit" class="beban-select"></select></div>
@@ -692,7 +692,7 @@
                 </div>
                 <div>
                   <div class="card-title"><span class="lbl-easy">2. Bayar / Lunasi Utang</span><span class="lbl-pro">2. Pelunasan Utang (Anti Pembebanan Ganda)</span></div>
-                  <form class="tx-form" id="formLunasUtang" onsubmit="handleLunasUtang(event)" data-ui-permission="transaction.cash.write">
+                  <form class="tx-form" id="formLunasUtang" onsubmit="handleLunasUtang(event)" data-ui-permission="transaction.payable.write">
                     <div class="form-group"><label>Tanggal Pembayaran</label><input type="date" id="lnsTgl" required></div>
                     <div class="form-group"><label>Unit Usaha</label><select id="lnsUnit" class="unit-select"></select></div>
                     <div class="form-group"><label>Jenis Utang yang Dilunasi</label>
@@ -731,7 +731,7 @@
                     <button type="submit" class="btn btn-primary">Proses Mutasi Kas</button>
                   </form>
                 </div>
-                <div id="rkTransferSection" data-ui-permission="transaction.cash.write">
+                <div id="rkTransferSection" data-ui-permission="transaction.internal_transfer.write">
                   <div class="card-title">Transfer Internal Pusat ↔ Unit (Pasangan RK Otomatis)</div>
                   <form class="tx-form" id="formTransferRk" onsubmit="handleTransferRk(event)">
                     <div class="form-group"><label>Tanggal</label><input type="date" id="rkTgl" required></div>
@@ -1527,12 +1527,12 @@
           <!-- 12. PROFIL BUMDESA & AKUN PENGGUNA -->
           <div id="page-profil" class="tenant-page hidden">
             <div class="tab-bar">
-              <button class="tab-btn active" onclick="switchSubTab('pf', 't1', this)">1. Identitas &amp; Legal</button>
-              <button class="tab-btn" onclick="switchSubTab('pf', 't2', this)">2. Pengurus &amp; Staf</button>
-              <button class="tab-btn" onclick="switchSubTab('pf', 't3', this)">3. <span class="lbl-easy">Bagi Hasil &amp; Aturan</span><span class="lbl-pro">Kebijakan &amp; AD/ART</span></button>
-              <button class="tab-btn" onclick="switchSubTab('pf', 't4', this)">4. Unit Usaha &amp; Mitra</button>
-              <button class="tab-btn" onclick="switchSubTab('pf', 't5', this); ensurePubIndicatorsRendered();">5. <span class="lbl-easy">Logo &amp; Publikasi</span><span class="lbl-pro">Publikasi (578/2026)</span></button>
-              <button class="tab-btn" id="pfTabUsers" onclick="switchSubTab('pf', 't6', this); loadTenantUsers(); if (typeof renderTenantUnitCheckboxes === 'function' && STATE.bootstrap) renderTenantUnitCheckboxes(STATE.bootstrap.units);">6. <span class="lbl-easy">Akun Login</span><span class="lbl-pro">Akun Pengguna</span></button>
+              <button class="tab-btn active" id="pfTabIdentity" data-ui-permission="profile.identity.write" onclick="switchSubTab('pf', 't1', this)">1. Identitas &amp; Legal</button>
+              <button class="tab-btn" id="pfTabSdm" data-ui-permission="profile.sdm.write" onclick="switchSubTab('pf', 't2', this)">2. Pengurus &amp; Staf</button>
+              <button class="tab-btn" id="pfTabPolicy" data-ui-permission="profile.policy.write" onclick="switchSubTab('pf', 't3', this)">3. <span class="lbl-easy">Bagi Hasil &amp; Aturan</span><span class="lbl-pro">Kebijakan &amp; AD/ART</span></button>
+              <button class="tab-btn" id="pfTabUnit" data-ui-permission="profile.unit.write" onclick="switchSubTab('pf', 't4', this)">4. Unit Usaha &amp; Mitra</button>
+              <button class="tab-btn" id="pfTabPublication" data-ui-permission="profile.publication.write" onclick="switchSubTab('pf', 't5', this); ensurePubIndicatorsRendered();">5. <span class="lbl-easy">Logo &amp; Publikasi</span><span class="lbl-pro">Publikasi (578/2026)</span></button>
+              <button class="tab-btn" id="pfTabUsers" data-ui-permission="profile.users.manage" onclick="switchSubTab('pf', 't6', this); loadTenantUsers(); if (typeof renderTenantUnitCheckboxes === 'function' && STATE.bootstrap) renderTenantUnitCheckboxes(STATE.bootstrap.units);">6. <span class="lbl-easy">Akun Login</span><span class="lbl-pro">Akun Pengguna</span></button>
             </div>
 
             <div id="pf-t1" class="card">
