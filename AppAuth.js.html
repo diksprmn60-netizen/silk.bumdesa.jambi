@@ -385,6 +385,8 @@ function getTenantUiAccess_() {
   }
   const actions = manifest && manifest.actions ? manifest.actions : {};
   const canWriteTransactions = actions['transaction.cash.write'] === true ||
+    actions['transaction.payable.write'] === true ||
+    actions['transaction.internal_transfer.write'] === true ||
     actions['transaction.journal.write'] === true || actions['billing.payment.write'] === true ||
     actions['lkd.installment.write'] === true;
   return {
