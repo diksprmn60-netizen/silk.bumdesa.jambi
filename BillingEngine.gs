@@ -78,7 +78,7 @@ function saveGolonganTarif(token, payload) {
 }
 
 function createVersiTarifBaru(token, idTarifLama, payloadBaru) {
-  const session = requireAuth_(token, ['DIREKTUR']); // Aksi risiko tinggi: wajib Direktur
+  const session = requireAuth_(token, tariffVersionBaseRoles_()); // Aksi risiko tinggi; role set dikelola melalui policy BPKP_DEV
   const ss = getTenantDb_(session);
   const ok = updateRowByKey_(ss, 'tb_golongan_tarif', 'id_tarif', idTarifLama, { status_aktif: 'NONAKTIF' });
   if (!ok) throw new Error('Tarif lama tidak ditemukan.');
