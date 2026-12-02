@@ -23,6 +23,108 @@ function authorizationPolicyKey_(roles) {
 }
 
 /**
+ * Matriks guard yang dipakai GUI. Setiap role set harus identik dengan
+ * daftar allowedRoles endpoint terkait. Manifest hanya untuk visibilitas;
+ * requireAuth_ tetap menjadi kontrol otorisasi final pada setiap endpoint.
+ */
+function tenantUiPermissionRoleSets_() {
+  return [
+    ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+    ['DIREKTUR', 'BENDAHARA'],
+    ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT'],
+    ['DIREKTUR', 'PENGAWAS', 'BENDAHARA', 'PETUGAS_UNIT'],
+    ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA'],
+    ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'],
+    ['DIREKTUR', 'SEKRETARIS'],
+    ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA', 'BPKP_DEV'],
+    ['DIREKTUR', 'SEKRETARIS', 'BPKP_DEV'],
+    ['DIREKTUR'],
+    ['DIREKTUR', 'BENDAHARA', 'BPKP_DEV'],
+    ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
+    ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
+    ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'SEKRETARIS', 'PETUGAS_UNIT']
+  ];
+}
+
+function tenantUiPermissionDefinitions_() {
+  const tenantReaders = ['DIREKTUR', 'BENDAHARA', 'SEKRETARIS', 'PENGAWAS', 'PENASIHAT', 'PETUGAS_UNIT'];
+  return {
+    pages: {
+      dashboard: tenantReaders,
+      transaksi: ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'saldo-awal': ['DIREKTUR', 'BENDAHARA'],
+      dagang: ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+      billing: ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT'],
+      manufaktur: ['DIREKTUR', 'PENGAWAS', 'BENDAHARA', 'PETUGAS_UNIT'],
+      lkd: ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT'],
+      aset: ['DIREKTUR', 'BENDAHARA', 'PENGAWAS', 'PETUGAS_UNIT'],
+      riwayat: tenantReaders,
+      akrual: ['DIREKTUR', 'BENDAHARA'],
+      laporan: ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT'],
+      import: ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
+      kepatuhan: tenantReaders,
+      profil: tenantReaders
+    },
+    actions: {
+      'transaction.cash.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'transaction.journal.write': ['DIREKTUR', 'BENDAHARA'],
+      'transaction.approve': ['DIREKTUR'],
+      'saldo_awal.write': ['DIREKTUR', 'BENDAHARA'],
+      'billing.tariff.write': ['DIREKTUR', 'BENDAHARA'],
+      'billing.customer.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'billing.collector.manage': ['DIREKTUR', 'BENDAHARA'],
+      'dagang.retur.write': ['DIREKTUR', 'BENDAHARA'],
+      'manufaktur.batch.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'lkd.disburse': ['DIREKTUR', 'BENDAHARA'],
+      'lkd.installment.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'aset.manage': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'akrual.run': ['DIREKTUR', 'BENDAHARA'],
+      'year.close': ['DIREKTUR'],
+      'import.snapshot.create': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
+      'import.snapshot.rollback': ['DIREKTUR', 'BENDAHARA', 'BPKP_DEV'],
+      'compliance.document.write': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA', 'BPKP_DEV'],
+      'compliance.document.revoke': ['DIREKTUR', 'SEKRETARIS', 'BPKP_DEV'],
+      'profile.identity.write': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'],
+      'profile.sdm.write': ['DIREKTUR', 'SEKRETARIS'],
+      'profile.policy.write': ['DIREKTUR', 'BENDAHARA'],
+      'profile.unit.write': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'],
+      'profile.partnership.write': ['DIREKTUR', 'SEKRETARIS'],
+      'profile.publication.write': ['DIREKTUR', 'SEKRETARIS'],
+      'profile.users.manage': ['DIREKTUR']
+    }
+  };
+}
+
+function buildTenantUiPermissionManifest_(session) {
+  const role = getEffectiveRoleForSession_(session);
+  const definitions = tenantUiPermissionDefinitions_();
+  const resolved = {};
+  const can = function (baseRoles) {
+    const key = authorizationPolicyKey_(baseRoles);
+    if (!Object.prototype.hasOwnProperty.call(resolved, key)) {
+      resolved[key] = getConfiguredRolesForGuard_(baseRoles).indexOf(role) !== -1;
+    }
+    return resolved[key];
+  };
+  const pages = {};
+  Object.keys(definitions.pages).forEach(function (pageId) {
+    pages[pageId] = can(definitions.pages[pageId]);
+  });
+  const actions = {};
+  Object.keys(definitions.actions).forEach(function (actionId) {
+    actions[actionId] = can(definitions.actions[actionId]);
+  });
+  return {
+    version: 1,
+    source: 'SERVER_GUARD_POLICY',
+    generated_at: nowWibIso_(),
+    effective_role: role,
+    pages: pages,
+    actions: actions
+  };
+}
+
+/**
  * Dipanggil requireAuth_ untuk menerapkan konfigurasi role yang aktif.
  * Bila belum ada kebijakan, daftar role bawaan pada endpoint tetap berlaku.
  */
@@ -68,8 +170,15 @@ function getAuthorizationPolicyCatalog(token) {
     ['DIREKTUR', 'BENDAHARA', 'PENGAWAS', 'BPKP_DEV'],
     ['BPKP_DEV', 'SUPER_ADMIN', 'PENASIHAT', 'PENGAWAS', 'DIREKTUR', 'BENDAHARA', 'SEKRETARIS'],
     ['BPKP_DEV', 'SUPER_ADMIN', 'DIREKTUR', 'PENGAWAS', 'PENASIHAT']
-  ];
-  return { ok: true, items: groups.map(function (roles) {
+  ].concat(tenantUiPermissionRoleSets_());
+  const seenGroupKeys = {};
+  const uniqueGroups = groups.filter(function (roles) {
+    const key = authorizationPolicyKey_(roles);
+    if (!key || seenGroupKeys[key]) return false;
+    seenGroupKeys[key] = true;
+    return true;
+  });
+  return { ok: true, items: uniqueGroups.map(function (roles) {
     return { base_roles: roles, policy_key: authorizationPolicyKey_(roles) };
   }) };
 }
