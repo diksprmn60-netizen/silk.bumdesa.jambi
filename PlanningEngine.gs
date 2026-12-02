@@ -115,7 +115,7 @@ function createPlanningPlan(token, payload) {
   const type = String(p.jenis_rencana || 'TAHUNAN').toUpperCase();
   if (['STRATEGIS','TAHUNAN'].indexOf(type) < 0) throw new Error('Jenis rencana tidak valid.');
   const start = String(p.periode_mulai || ''), end = String(p.periode_selesai || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start) throw new Error('Periode rencana tidak valid.');
+  if (!planningIsIsoDate_(start) || !planningIsIsoDate_(end) || end < start) throw new Error('Periode rencana tidak valid.');
   const years = Number(end.substring(0,4)) - Number(start.substring(0,4)) + 1;
   if ((type === 'STRATEGIS' && (years < 3 || years > 5)) || (type === 'TAHUNAN' && years !== 1)) throw new Error('Rencana strategis harus 3–5 tahun; rencana tahunan tepat satu tahun.');
   const scope = String(p.scope_type || 'KONSOLIDASI').toUpperCase();
@@ -153,6 +153,7 @@ function createPlanningPlan(token, payload) {
     });
     if (kpiRows.length) appendObjectsBatch_(ctx.ss, 'tb_plan_kpi', kpiRows);
     const snapshot = { header: row, objectives: objRows, kpis: kpiRows };
+    if (JSON.stringify(snapshot).length > 45000) throw new Error('Snapshot rencana terlalu besar untuk disimpan aman di satu sel. Kurangi jumlah/panjang sasaran dan KPI.');
     appendObjectRow_(ctx.ss, 'tb_plan_version', { id_version:generateId_('PLV'), id_plan:planId, versi:1, snapshot_json:JSON.stringify(snapshot), alasan_perubahan:'Pembuatan rencana awal', created_by:ctx.session.user_id, created_at:now });
     appendObjectRow_(ctx.ss, 'tb_plan_workflow_log', { id_log:generateId_('PWL'), id_plan:planId, aksi:'CREATE_DRAFT', status_sebelum:'', status_sesudah:'DRAFT', aktor_user_id:ctx.session.user_id, aktor_username:ctx.session.username, aktor_role:ctx.role, catatan:'Rencana dibuat', waktu_wib:now });
     planningAudit_(ctx.ss, ctx.session, 'CREATE_PLANNING_PLAN', planId, 'Membuat rencana ' + type + ': ' + name);
@@ -356,7 +357,7 @@ function recordPlanningRatification(token, payload) {
   if(String(plan.created_by)===String(ctx.session.user_id)) throw new Error('Penyusun rencana tidak dapat mencatat pengesahan sendiri.');
   if(String(plan.reviewed_by||'')===String(ctx.session.user_id)) throw new Error('Pemisahan tugas: reviewer tidak boleh menjadi pencatat pengesahan akhir.');
   const body=String(p.ratification_body||'').trim(), ref=String(p.ratification_reference||'').trim(), date=String(p.ratification_date||'');
-  if(!body || !ref || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Badan/Forum pengesah, nomor keputusan/notulen, dan tanggal wajib diisi.');
+  if(!body || !ref || !planningIsIsoDate_(date)) throw new Error('Badan/Forum pengesah, nomor keputusan/notulen, dan tanggal wajib diisi.');
   const before=plan.status, now=nowWibIso_(), approvedVersion=Number(plan.versi||1)+1;
   planningUpdatePlanFields_(ctx.ss,plan.id_plan,{status:'APPROVED',approved_by:ctx.session.user_id,approved_at:now,ratification_body:body,ratification_reference:ref,ratification_date:date,versi:approvedVersion});
   const budgets=readTableAsObjects_(ctx.ss,'tb_plan_budget').filter(function(b){return b.id_plan===plan.id_plan && String(b.status).toUpperCase()==='DRAFT';});
@@ -367,6 +368,7 @@ function recordPlanningRatification(token, payload) {
     const approvedHeader=Object.assign({},plan,{status:'APPROVED',approved_by:ctx.session.user_id,approved_at:now,ratification_body:body,ratification_reference:ref,ratification_date:date,versi:approvedVersion});
     const snapshot={header:approvedHeader,budgets:budgets,budget_lines:readTableAsObjects_(ctx.ss,'tb_plan_budget_line').filter(function(l){return budgets.some(function(b){return b.id_budget===l.id_budget;});}),objectives:readTableAsObjects_(ctx.ss,'tb_plan_objective').filter(function(x){return x.id_plan===plan.id_plan;}),kpis:readTableAsObjects_(ctx.ss,'tb_plan_kpi').filter(function(x){return x.id_plan===plan.id_plan;})};
     const snapshotJson=JSON.stringify(snapshot);
+    if (snapshotJson.length > 45000) throw new Error('Snapshot baseline melebihi batas penyimpanan aman 45.000 karakter.');
     planningUpdatePlanFields_(ctx.ss,plan.id_plan,{baseline_json:snapshotJson});
     appendObjectRow_(ctx.ss,'tb_plan_version',{id_version:versionId,id_plan:plan.id_plan,versi:approvedVersion,snapshot_json:snapshotJson,alasan_perubahan:'Baseline disahkan: '+ref,created_by:ctx.session.user_id,created_at:now});
     planningWorkflow_(ctx.ss,ctx.session,plan.id_plan,'RATIFY',before,'APPROVED','Pengesahan '+body+' nomor '+ref+' tanggal '+date);
@@ -410,4 +412,11 @@ function planningDeleteWorkflow_(ss,planId,action) {
   const sh=ss.getSheetByName('tb_plan_workflow_log');if(!sh||sh.getLastRow()<2)return;
   const values=sh.getDataRange().getValues(),headers=values[0].map(String),pi=headers.indexOf('id_plan'),ai=headers.indexOf('aksi');
   for(let i=values.length-1;i>=1;i--)if(String(values[i][pi])===String(planId)&&String(values[i][ai])===String(action))sh.deleteRow(i+1);
+}
+
+function planningIsIsoDate_(value) {
+  const text=String(value||'');
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(text))return false;
+  const parts=text.split('-').map(Number),date=new Date(Date.UTC(parts[0],parts[1]-1,parts[2]));
+  return date.getUTCFullYear()===parts[0]&&date.getUTCMonth()===parts[1]-1&&date.getUTCDate()===parts[2];
 }
