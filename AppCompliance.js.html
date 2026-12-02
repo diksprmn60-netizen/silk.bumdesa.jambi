@@ -75,6 +75,8 @@ function renderComplianceAoiTable_(aoiList) {
 
 function renderComplianceRepoTable_(docs) {
   const tbl = document.getElementById('tblComplianceRepo');
+  const effectiveRole = typeof getEffectiveRole_ === 'function' ? getEffectiveRole_() : '';
+  const canRevoke = ['DIREKTUR', 'SEKRETARIS'].includes(String(effectiveRole).toUpperCase());
   if (!tbl) return;
   const filterMode = (document.getElementById('cmpRepoFilter') && document.getElementById('cmpRepoFilter').value) || 'AKTIF';
   const list = (docs || []).filter(function (d) {
@@ -98,7 +100,7 @@ function renderComplianceRepoTable_(docs) {
       if (st === 'BERLAKU' || st === 'SEDANG_DISUSUN') {
         acts += '<button type="button" class="btn btn-primary btn-sm" onclick="prefillComplianceForm(\'' + esc(d.jenis_dokumen) + '\',\'REVISI\')">Revisi/Ganti</button> ';
       }
-      if (st === 'BERLAKU') {
+      if (st === 'BERLAKU' && canRevoke) {
         acts += '<button type="button" class="btn btn-danger btn-sm" onclick="handleCabutDokumen(\'' + esc(d.id_dokumen) + '\',\'' + esc(d.jenis_dokumen) + '\')">Cabut</button>';
       }
       html += '<tr>' +
