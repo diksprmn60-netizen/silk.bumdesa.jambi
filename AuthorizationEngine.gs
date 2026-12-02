@@ -64,7 +64,7 @@ function tenantUiPermissionDefinitions_() {
       laporan: ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT'],
       import: ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
       kepatuhan: tenantReaders,
-      profil: tenantReaders
+      profil: ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA']
     },
     actions: {
       'transaction.cash.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
@@ -121,6 +121,9 @@ function buildTenantUiPermissionManifest_(session) {
     source: 'SERVER_GUARD_POLICY',
     generated_at: nowWibIso_(),
     effective_role: role,
+    unit_scope: String(session.kode_unit_akses || '').toUpperCase() === 'ALL'
+      ? ['ALL']
+      : String(session.kode_unit_akses || '').split(',').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean),
     pages: pages,
     actions: actions
   };
