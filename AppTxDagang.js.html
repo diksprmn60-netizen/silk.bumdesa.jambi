@@ -173,9 +173,9 @@ function renderTenantDashboard(data) {
   document.getElementById('dashAlerts').innerHTML = alertsHtml;
   toggleEl('dashSaldoAwalBanner', !data.has_saldo_awal && (typeof canAccessTenantPage_ !== 'function' || canAccessTenantPage_('saldo-awal')));
 
-  const effRole = typeof getEffectiveRole_ === 'function' ? getEffectiveRole_() : ((STATE.profile && STATE.profile.role) || '');
   const pendingCount = Number(data.pending_approval_count || 0);
-  const showDirBanner = (effRole === 'DIREKTUR' && pendingCount > 0);
+  const showDirBanner = (typeof canAccessUiPermission_ === 'function' &&
+    canAccessUiPermission_('transaction.approve') && pendingCount > 0);
   toggleEl('dashPendingDirBanner', showDirBanner);
   const pendEl = document.getElementById('dashPendingDirCount');
   if (pendEl) pendEl.textContent = String(pendingCount);
