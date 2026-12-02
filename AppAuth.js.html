@@ -419,10 +419,19 @@ function applyRoleUi_() {
   if (userAdminTab) userAdminTab.classList.toggle('hidden', access.role !== 'DIREKTUR');
   const complianceEditCard = document.getElementById('complianceEditCard');
   if (complianceEditCard) complianceEditCard.classList.toggle('hidden', access.readOnly);
-  const petugasOnlyBlocks = ['txTab-utang', 'txTab-jurnal', 'tx-utang', 'tx-jurnal',
-    'dgTabRetur', 'dg-retur', 'blTabKolektor', 'bl-kolektor', 'blTabTarif', 'bl-tarif',
-    'rkTransferSection', 'formCairLkd'];
-  petugasOnlyBlocks.forEach(function (id) {
+  const petugasOnlyTabs = ['txTab-utang', 'txTab-jurnal', 'dgTabRetur', 'blTabKolektor', 'blTabTarif'];
+  petugasOnlyTabs.forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('hidden', access.petugas);
+  });
+  const petugasOnlyPanels = ['tx-utang', 'tx-jurnal', 'dg-retur', 'bl-kolektor', 'bl-tarif'];
+  if (access.petugas) {
+    petugasOnlyPanels.forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    });
+  }
+  ['rkTransferSection', 'formCairLkd'].forEach(function (id) {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', access.petugas);
   });
