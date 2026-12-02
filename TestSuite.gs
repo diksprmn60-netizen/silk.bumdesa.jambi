@@ -24,6 +24,27 @@ function assertEqualSmoke_(actual, expected, msg) {
  * Menjalankan seluruh rangkaian smoke & regression test inti SILK BUMDesa V.1.3.1.
  * Mengembalikan ringkasan JSON hasil eksekusi seluruh test case.
  */
+function testTenantUiPermissionRoleSetCoverage_() {
+  const sets = tenantUiPermissionRoleSets_().map(function (roles) {
+    return authorizationPolicyKey_(roles);
+  });
+  const definitions = tenantUiPermissionDefinitions_();
+  const missing = [];
+  Object.keys(definitions.pages).forEach(function (key) {
+    const roleKey = authorizationPolicyKey_(definitions.pages[key]);
+    if (sets.indexOf(roleKey) === -1) missing.push('page:' + key + ':' + roleKey);
+  });
+  Object.keys(definitions.actions).forEach(function (key) {
+    const roleKey = authorizationPolicyKey_(definitions.actions[key]);
+    if (sets.indexOf(roleKey) === -1) missing.push('action:' + key + ':' + roleKey);
+  });
+  assertSmoke_(missing.length === 0, 'Semua permission GUI harus memiliki role set pada katalog BPKP_DEV: ' + missing.join(', '));
+  assertSmoke_(definitions.pages.profil.indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh memperoleh halaman Profil.');
+  assertSmoke_(definitions.actions['aset.manage'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengelola aset tetap.');
+  assertSmoke_(definitions.actions['transaction.journal.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengakses Jurnal Umum.');
+  return { ok: true, page_count: Object.keys(definitions.pages).length, action_count: Object.keys(definitions.actions).length };
+}
+
 function runPreBetaSmokeTests() {
   const results = [];
   let tmpSs = null;
@@ -36,6 +57,10 @@ function runPreBetaSmokeTests() {
   }
 
   try {
+    runCase_('00_Tenant_UI_Permission_Manifest_Coverage', function () {
+      testTenantUiPermissionRoleSetCoverage_();
+    });
+
     // 1. Uji COA_KEYS, Parser ID Drive, & Unik ID Generator
     runCase_('01_COA_KEYS_dan_Helper_Setup', function () {
       assertSmoke_(typeof COA_KEYS === 'object' && COA_KEYS.KAS_TUNAI === '1.1.01.01', 'COA_KEYS.KAS_TUNAI harus terdefinisi.');
