@@ -56,6 +56,8 @@ function testTenantUiPermissionRoleSetCoverage_() {
   assertSmoke_(definitions.pages.planning.indexOf('SUPER_ADMIN') === -1, 'SUPER_ADMIN tidak boleh mengakses perencanaan tenant.');
   assertSmoke_(definitions.actions['planning.plan.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengubah rencana tenant.');
   assertSmoke_(definitions.actions['planning.actual.write'].indexOf('PETUGAS_UNIT') >= 0, 'Petugas Unit dapat mengisi realisasi operasional dalam unit yang ditugaskan.');
+  assertSmoke_(definitions.actions['planning.submit'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengajukan rencana konsolidasi.');
+  assertSmoke_(definitions.actions['planning.ratify'].length === 1 && definitions.actions['planning.ratify'][0] === 'DIREKTUR', 'Pencatatan pengesahan mengikuti role default Direktur dan dapat dikonfigurasi BPKP_DEV.');
   assertSmoke_(definitions.pages.profil.indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh memperoleh halaman Profil.');
   assertSmoke_(definitions.actions['aset.manage'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengelola aset tetap.');
   assertSmoke_(definitions.actions['transaction.journal.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengakses Jurnal Umum.');
