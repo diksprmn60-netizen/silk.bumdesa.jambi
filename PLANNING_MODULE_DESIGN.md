@@ -57,16 +57,19 @@ Penolakan: `RETURNED`; revisi setelah approval: versi baru, bukan edit baseline.
 - AI: hanya penjelas/rekomendasi; tidak menetapkan status alert, tidak mengubah baseline, tidak menyetujui anggaran.
 
 ## Early warning tahap 1
-KPI kumulatif dibanding target prorata bulan berjalan. Default HIGHER: WARNING di bawah 80%, DANGER di bawah 60%; LOWER: WARNING di atas 100%, DANGER di atas 120%. Rule V1 eksplisit, bukan model prediktif. Ambang perlu dikalibrasi per jenis KPI sebelum produksi. Alert bersifat idempotent per plan/KPI/periode/rule.
+KPI kumulatif dibanding target prorata bulan berjalan. Evaluasi V1 dibatasi pada rencana tahunan; KPI strategis multi-tahun dikecualikan sampai target tahunan diturunkan dan disimpan per tahun. Default HIGHER: WARNING di bawah 80%, DANGER di bawah 60%; LOWER: WARNING di atas 100%, DANGER di atas 120%. Rule V1 eksplisit, bukan model prediktif. Ambang perlu dikalibrasi per jenis KPI sebelum produksi. Alert bersifat idempotent per plan/KPI/periode/rule.
 
 ## Tahapan implementasi
-- Stage 1 (commit ini): schema tenant additive, draft plan + objective/KPI, input aktual KPI, EWS rule-based dasar, desain dan permission manifest.
-- Stage 2: GUI role-based, budget editor & approval/versioning, test CRUD dan scope unit.
+- Stage 1: schema tenant additive, draft plan + objective/KPI, input aktual KPI, EWS rule-based dasar, desain dan permission manifest.
+- Stage 2 (implementasi awal): GUI role-based; form draft rencana; satu sasaran/KPI utama per rencana pada UI awal; editor anggaran per bulan/COA/unit; budget versioning; pengajuan; review dengan keputusan RETURNED/READY_FOR_RATIFICATION; pencatatan pengesahan eksternal dengan badan/forum, nomor dokumen, dan tanggal; baseline dan anggaran dikunci setelah status APPROVED.
+- Stage 2 masih memiliki keterbatasan: editor GUI belum mendukung banyak sasaran/KPI dalam satu submission (API backend menerima array); revisi pasca-pengesahan belum tersedia; belum ada tabel alur multi-approval berdasarkan jenis dokumen; pengesahan dicatat sebagai bukti keputusan eksternal, bukan keputusan yang dibuat aplikasi.
+- Role-set backend untuk seluruh endpoint Planning kini memakai `getConfiguredRolesForGuard_`, sehingga perubahan kebijakan BPKP_DEV berlaku di server, bukan hanya menyembunyikan tombol. SUPER_ADMIN tetap dikecualikan; BPKP_DEV harus masuk melalui simulasi role tenant.
+- Stage 3: integrasi realisasi akuntansi/operasional otomatis, analisis varians dan forecast.
 - Stage 3: integrasi realisasi akuntansi/operasional otomatis, analisis varians dan forecast.
 - Stage 4: action plan + verifikasi, dashboard konsolidasi, laporan kinerja.
 - Stage 5: AI business advisor grounded pada data, dokumen dasar, dan provenance.
 
 ## Keterbatasan dan acceptance
-- Belum ada GUI, budget CRUD, approval endpoint, auto-financial aggregation, predictive model, atau AI advisor.
+- GUI dan workflow budgeting tahap awal telah ditambahkan; belum ada multi-approval dinamis berbasis dokumen kewenangan, revisi rencana pasca-pengesahan, koreksi KPI berversi, auto-financial aggregation, predictive model, atau AI advisor.
 - Tahap 1 belum dieksekusi pada Apps Script runtime; perlu sandbox test dan browser E2E.
 - Uji wajib: additive schema/idempotency, duplicate monthly actual rejection, period bounds, unit scope (ALL/satu/beberapa), approved-plan requirement, EWS thresholds/idempotency, tenant isolation, audit fail-closed.
