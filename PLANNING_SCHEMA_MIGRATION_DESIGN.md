@@ -92,7 +92,7 @@ Before a sandbox migration, create a backup copy of the blank/restricted sandbox
 
 ## 6. Deterministic test coverage
 
-`runPlanningSchemaMigrationPolicyTests()` tests the pure migration planner and checksum logic:
+`runPlanningSchemaMigrationPolicyTests()` tests the pure migration planner, checksum, and registry guard logic (16 cases):
 - Missing table planning.
 - Empty sheet initialization.
 - Append-only missing-column planning.
@@ -103,6 +103,7 @@ Before a sandbox migration, create a backup copy of the blank/restricted sandbox
 - Headerless data-bearing sheet rejection.
 - Duplicate schema definition rejection.
 - Stable checksum and checksum-change detection.
+- Missing/older/newer registry handling, malformed registry rejection, non-APPLIED registry rejection, and same-version checksum mismatch rejection.
 
 The policy tests are included in `runPreBetaSmokeTests()`.
 
