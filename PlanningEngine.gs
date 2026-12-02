@@ -104,7 +104,7 @@ function createPlanningPlan(token, payload) {
   const type = String(p.jenis_rencana || 'TAHUNAN').toUpperCase();
   if (['STRATEGIS','TAHUNAN'].indexOf(type) < 0) throw new Error('Jenis rencana tidak valid.');
   const start = String(p.periode_mulai || ''), end = String(p.periode_selesai || '');
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(start) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(end) || end < start) throw new Error('Periode rencana tidak valid.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start) throw new Error('Periode rencana tidak valid.');
   const years = Number(end.substring(0,4)) - Number(start.substring(0,4)) + 1;
   if ((type === 'STRATEGIS' && (years < 3 || years > 5)) || (type === 'TAHUNAN' && years !== 1)) throw new Error('Rencana strategis harus 3–5 tahun; rencana tahunan tepat satu tahun.');
   const scope = String(p.scope_type || 'KONSOLIDASI').toUpperCase();
@@ -174,7 +174,7 @@ function recordPlanningKpiActual(token, payload) {
   const plan = plans.find(function (x) { return x.id_plan === kpi.id_plan; });
   if (!plan || String(plan.status).toUpperCase() !== 'APPROVED') throw new Error('Realisasi hanya dapat dicatat pada rencana yang telah disahkan.');
   const period = String(p.periode || '');
-  if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(period) || period < plan.periode_mulai.substring(0,7) || period > plan.periode_selesai.substring(0,7)) throw new Error('Periode realisasi di luar periode rencana.');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) || period < plan.periode_mulai.substring(0,7) || period > plan.periode_selesai.substring(0,7)) throw new Error('Periode realisasi di luar periode rencana.');
   const value = Number(p.nilai_realisasi);
   if (!isFinite(value) || value < 0) throw new Error('Nilai realisasi harus angka non-negatif.');
   const rows = readTableAsObjects_(ctx.ss, 'tb_plan_kpi_actual');
@@ -184,7 +184,16 @@ function recordPlanningKpiActual(token, payload) {
   appendObjectRow_(ctx.ss, 'tb_plan_kpi_actual', { id_actual:id, id_plan:plan.id_plan, id_kpi:kpi.id_kpi, kode_unit:unit, periode:period,
     nilai_realisasi:value, catatan:String(p.catatan || '').trim(), sumber_realisasi:String(kpi.sumber_data || 'MANUAL'),
     evidence_ref:String(p.evidence_ref || '').trim(), created_by:ctx.session.user_id, created_at:nowWibIso_() });
-  planningAudit_(ctx.ss, ctx.session, 'RECORD_PLANNING_KPI_ACTUAL', id, 'Input realisasi KPI ' + kpi.nama_indikator + ' periode ' + period);
+  try {
+    planningAudit_(ctx.ss, ctx.session, 'RECORD_PLANNING_KPI_ACTUAL', id, 'Input realisasi KPI ' + kpi.nama_indikator + ' periode ' + period);
+  } catch (auditError) {
+    const sh = ctx.ss.getSheetByName('tb_plan_kpi_actual');
+    if (sh && sh.getLastRow() > 1) {
+      const values = sh.getDataRange().getValues(), headers = values[0].map(String), idx = headers.indexOf('id_actual');
+      for (let i = values.length - 1; i >= 1; i--) if (String(values[i][idx]) === id) { sh.deleteRow(i + 1); break; }
+    }
+    throw new Error('AUDIT_REQUIRED: Realisasi dibatalkan karena audit gagal dicatat: ' + auditError.message);
+  }
   return { ok:true, id_actual:id };
 }
 
