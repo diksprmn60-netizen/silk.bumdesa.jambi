@@ -1,6 +1,13 @@
 # Stage 2 Sandbox Role-Based Test Plan
 
-Status: sandbox execution required; no production execution authorized.
+Status: hardening implemented on branch; sandbox execution required; no production execution authorized.
+
+## Approved Stage 2 policy decisions
+
+- `BENDAHARA=create_review`: may create plans, prepare budgets, submit plans, and review plans created by other users. The creator must never review their own plan.
+- `ARUS_KAS=separate`: cash-flow forecast is a separate, non-additive view. It must not be added to income, expense, investment, or working-capital totals.
+- `PENGESAHAN=external`: an authorized external forum/body makes the formal decision. SILK records the evidence (body/forum, decision reference/minutes, and date); an application status is not itself legal ratification.
+
 Target branch: `feature/ui-redesign-v3`.
 Test actors: DIREKTUR, BENDAHARA, SEKRETARIS, PENGAWAS, PENASIHAT.
 Environment: isolated tenant spreadsheet + synthetic users/data; never use production tenant data or Master DB.
@@ -19,7 +26,7 @@ Environment: isolated tenant spreadsheet + synthetic users/data; never use produ
 | Capability | DIREKTUR | BENDAHARA | SEKRETARIS | PENGAWAS | PENASIHAT |
 |---|---|---|---|---|---|
 | Open/read planning workspace | Yes | Yes | Yes | Yes | Yes |
-| Create plan | Yes | No* | Yes | No | No |
+| Create plan | Yes | Yes | Yes | No | No |
 | Save budget | Yes | Yes | No | No | No |
 | Submit plan | Yes | Yes | Yes | No | No |
 | Review submitted plan | Yes** | Yes** | No | Yes** | Yes** |
@@ -27,7 +34,7 @@ Environment: isolated tenant spreadsheet + synthetic users/data; never use produ
 | Record manual KPI actual | Yes | Yes | No | No | No |
 | Evaluate/read EWS | Yes | Yes | Yes | Yes | Yes |
 
-* Current endpoint permits BENDAHARA to create plan too; the intended matrix above should be treated as a policy decision, not asserted as implemented. Current code's `createPlanningPlan` permits DIREKTUR, SEKRETARIS, BENDAHARA.
+* BENDAHARA create permission is now an explicit approved Stage 2 decision (`create_review`).
 ** Reviewer cannot be plan creator. Reviewer must enter a note. Current code permits these four roles.
 *** Current endpoint permits DIREKTUR only and prevents the creator/reviewer from recording ratification. External forum/legal ratification must have actually occurred; the application only records evidence.
 Current endpoint guards are also constrained by BPKP_DEV-managed role policy. Sandbox must test the effective configured policy, not merely the static defaults.
@@ -62,10 +69,10 @@ For each of five accounts, test page visibility AND direct server endpoint invoc
 
 - Categories: PENDAPATAN, BEBAN, INVESTASI, MODAL_KERJA, ARUS_KAS.
 - Monthly coverage: all months within plan period; no month outside annual plan period.
-- COA: active, detail/postable only; mapping to budget category must be semantically consistent (not yet enforced by current code — add explicit validation/mapping before release).
+- COA: active, detail/postable only; semantic validation is now enforced against `golongan`, `sub_tipe`, and `kategori_lak_default`. PENDAPATAN requires PENDAPATAN COA; BEBAN requires BEBAN/HPP; INVESTASI requires fixed-asset/investment mapping; MODAL_KERJA requires current-asset/current-liability mapping; ARUS_KAS requires cash-flow mapping.
 - Unit: consolidated line may be consolidated or allocated to an active unit; unit plan only its own unit.
 - Totals: category totals equal sum of line amounts; total_anggaran currently blank in source and needs a defined formula/meaning.
-- Cash flow: avoid double counting PENDAPATAN/BEBAN again as ARUS_KAS. ARUS_KAS should be a separate net cash forecast view or explicit inflow/outflow subtype, not another additive budget bucket.
+- Cash flow: `ARUS_KAS` is a separate non-additive forecast view. It is excluded from every combined budget total; only COAs with a cash-flow mapping (`kategori_lak_default`) can be used. PENDAPATAN/BEBAN remain accrual budget dimensions and are not added again to cash-flow totals.
 - Monthly phasing: budget line sums by month, COA and unit; annual total ties to approved budget header.
 - Versioning: prior draft superseded, approved baseline frozen, revision after approval creates new plan/budget version and requires approval.
 - No auto financial actuals until Stage 3 mapping controls and integration tests pass.
@@ -74,15 +81,15 @@ For each of five accounts, test page visibility AND direct server endpoint invoc
 
 1. Current `planningSession_(token, roles)` must be inspected to confirm its passed `roles` argument is enforced against effective role and BPKP_DEV policy on every endpoint.
 2. Static endpoint role arrays and BPKP_DEV dynamic permission keys must not diverge; test each action after policy changes.
-3. Current code permits BENDAHARA to create plans despite some prior manifest/default design language suggesting plan creator is DIREKTUR/SEKRETARIS; explicitly settle this.
+3. Resolved: BENDAHARA has `create_review` permission, with creator/reviewer segregation enforced by user identity.
 4. Current budget code accepts a `jenis_anggaran` independent of COA account nature; reject semantic mismatch using a maintained COA-category map.
 5. `total_anggaran` is currently stored blank; define whether it means sum of categories, net budget, or leave deprecated.
-6. ARUS_KAS can double-count PENDAPATAN and BEBAN if all five totals are summed. Define separate cash forecast semantics.
-7. Budget write/version transitions do not visibly use a ScriptLock; add lock + re-read/version check before accepting concurrent writes.
+6. Resolved: ARUS_KAS is a separate non-additive cash forecast; never sum it with PENDAPATAN/BEBAN/INVESTASI/MODAL_KERJA.
+7. Budget writes/version supersession and submit/review/external-evidence transitions now use ScriptLock and re-read state after acquiring the lock. Google Sheets still does not provide multi-sheet ACID transactions; failure-injection/recovery remains a sandbox release gate.
 8. Workflow transition writes are multi-sheet best-effort, not ACID. Inject failure and verify recovery.
 9. GUI supports one objective/KPI only; test and document limitation or complete repeatable editor before acceptance.
 10. Post-approval revision, KPI actual correction/versioning, and formal multi-stage approval matrix remain outside current Stage 2.
-11. Ratification is an evidence record; the app must not infer legal authority from role DIREKTUR alone.
+11. External ratification is recorded as evidence only. The app must not infer legal authority from role DIREKTUR alone; the forum/body and decision reference/date must identify the external decision.
 12. Audit trail is mandatory; do not treat UI toast success as evidence of durable audit record.
 
 ## G. Exit criteria
@@ -90,9 +97,18 @@ For each of five accounts, test page visibility AND direct server endpoint invoc
 Stage 2 is accepted only when:
 - all five role tests pass for UI + server endpoints under the approved sandbox policy;
 - workflow happy path, return loop, segregation and immutable baseline pass;
-- all budget validation and reconciliation tests pass;
+- all budget validation and reconciliation tests pass, including COA nature/category consistency and separate cash-flow totals;
 - no unresolved critical/high severity security, authorization, concurrency, audit or data-integrity defects;
 - evidence package is saved and reviewed;
 - owner explicitly approves the test report.
 
 No merge, deployment, production migration, or live user onboarding is included in this work.
+
+
+## Hardening implemented on branch (not yet sandbox-accepted)
+
+- Budget writes are serialized with `LockService.getScriptLock()`; current draft/returned versions are superseded only inside the locked write path, and prior status is restored on caught failure.
+- Budget lines reject COA/category mismatches using COA nature and cash-flow classification. This is a conservative first-pass mapping; tenant-specific COA extensions must be checked against sandbox fixtures before acceptance.
+- `total_anggaran` remains blank/deprecated; do not infer a grand total by adding unlike categories. `total_arus_kas` is displayed separately and is non-additive.
+- Submit, review, and external-ratification-evidence recording are serialized with ScriptLock and re-check workflow state while locked.
+- Deterministic tests cover role matrix, segregation, and COA category compatibility. They are not a substitute for direct Apps Script endpoint tests or five-account browser E2E.
