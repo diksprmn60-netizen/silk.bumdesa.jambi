@@ -446,27 +446,29 @@ function updateMobileBottomNav_() {
   }
   nav.classList.remove('hidden');
 
-  const effRole = typeof getEffectiveRole_ === 'function' ? getEffectiveRole_() : ((STATE.profile && STATE.profile.role) || '');
-  const isReadOnly = (effRole === 'PENGAWAS' || effRole === 'PENASIHAT');
+  const access = typeof getTenantUiAccess_ === 'function'
+    ? getTenantUiAccess_()
+    : { readOnly: false, petugas: false, pages: ['dashboard','transaksi','billing','dagang','riwayat','laporan'] };
+  const canPage = function (id) { return access.pages.indexOf(id) !== -1 && (typeof canAccessTenantPage_ !== 'function' || canAccessTenantPage_(id)); };
   const ff = (STATE.bootstrap && STATE.bootstrap.feature_flags) || {};
   const cur = STATE.currentPage || 'dashboard';
 
   let midBtn = '<button type="button" class="mob-nav-btn ' + (cur === 'riwayat' ? 'active' : '') + '" onclick="navigateTenant(\'riwayat\')"><span>🧾</span><span>Riwayat</span></button>';
-  if (!isReadOnly && ff.jasa_pelanggan) {
+  if (canPage('billing') && ff.jasa_pelanggan) {
     midBtn = '<button type="button" class="mob-nav-btn ' + (cur === 'billing' ? 'active' : '') + '" onclick="navigateTenant(\'billing\')"><span>💧</span><span>Tagih Warga</span></button>';
-  } else if (!isReadOnly && (ff.dagang || ff.manufaktur)) {
+  } else if (canPage('dagang') && (ff.dagang || ff.manufaktur)) {
     midBtn = '<button type="button" class="mob-nav-btn ' + (cur === 'dagang' ? 'active' : '') + '" onclick="navigateTenant(\'dagang\')"><span>🛒</span><span>Dagang</span></button>';
   }
 
-  const leftActBtn = isReadOnly
-    ? '<button type="button" class="mob-nav-btn ' + (cur === 'laporan' ? 'active' : '') + '" onclick="navigateTenant(\'laporan\')"><span>📊</span><span>Laporan</span></button>'
-    : '<button type="button" class="mob-nav-btn ' + (cur === 'transaksi' ? 'active' : '') + '" onclick="openQuickTx(\'terima\')"><span>💰</span><span>Catat Kas</span></button>';
+  const leftActBtn = canPage('transaksi')
+    ? '<button type="button" class="mob-nav-btn ' + (cur === 'transaksi' ? 'active' : '') + '" onclick="openQuickTx(\'terima\')"><span>💰</span><span>Catat Kas</span></button>'
+    : '<button type="button" class="mob-nav-btn ' + (cur === 'laporan' ? 'active' : '') + '" onclick="navigateTenant(\'laporan\')"><span>📊</span><span>Laporan</span></button>';
 
   nav.innerHTML =
     '<button type="button" class="mob-nav-btn ' + (cur === 'dashboard' ? 'active' : '') + '" onclick="navigateTenant(\'dashboard\')"><span>🏠</span><span>Beranda</span></button>' +
     leftActBtn +
     midBtn +
-    '<button type="button" class="mob-nav-btn" onclick="openOfflineQueueModal()"><span>📶</span><span>Antrean</span><span id="mobQueueBadge" class="mob-nav-badge ok">✓</span></button>';
+    (access.readOnly ? '' : '<button type="button" class="mob-nav-btn" onclick="openOfflineQueueModal()"><span>📶</span><span>Antrean</span><span id="mobQueueBadge" class="mob-nav-badge ok">✓</span></button>');
 
   updateNetworkStatusUi();
 }
