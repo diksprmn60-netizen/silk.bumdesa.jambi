@@ -91,7 +91,7 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 1. **Manifest tahap 2 baru mencakup halaman dan subset aksi utama, belum seluruh operasi di setiap halaman.** Seluruh tombol dinamis, ekspor, pembatalan, koreksi, persetujuan, dan operasi sekunder masih perlu dipetakan satu per satu ke guard endpoint.
 2. **Mitra memiliki mismatch kewenangan.** Endpoint `saveMitra` mengizinkan PETUGAS_UNIT, tetapi form Mitra berada di halaman Profil yang tidak dapat diakses PETUGAS_UNIT. Perlu keputusan apakah hak endpoint dipersempit atau disediakan workflow khusus yang dibatasi unit; jangan membuka seluruh Profil.
 3. **Tab internal selain Akun Login belum diaudit satu per satu.** Perlu inventarisasi setiap tab, tombol, form, aksi ekspor, approval, pembatalan, dan koreksi di semua halaman.
-4. **Isolasi unit untuk PETUGAS_UNIT belum terbukti penuh.** Bootstrap unit/item dan beberapa endpoint baca sudah dibatasi, tetapi seluruh widget/tabel/aksi dan endpoint tambahan masih harus diperiksa untuk kebocoran lintas unit.
+4. **Isolasi unit untuk PETUGAS_UNIT belum terbukti penuh.** Bootstrap unit/item dan beberapa endpoint baca sudah dibatasi, tetapi `getPrivateEvidenceBase64()` belum membuktikan relasi file ke unit sehingga bukti unit lain dalam folder tenant berpotensi dibaca bila ID diketahui. Daftar `mitra` tenant-wide juga masih dikirim dalam bootstrap karena skema mitra belum memiliki `kode_unit`. Keduanya harus ditutup sebelum menyatakan isolasi unit tuntas.
 5. **Aksesibilitas ikon dan konsistensi ikon visual belum direfaktor.** GUI masih memakai campuran emoji dan simbol teks. Belum dibuat aset ikon raster; langkah yang lebih tepat adalah sistem ikon SVG monokrom yang dapat diakses (label/tooltip, ukuran konsisten, dan source SVG di repo) setelah matriks fitur per role disepakati.
 6. Belum dilakukan uji runtime pada deployment/sandbox Google Apps Script. Pemeriksaan JavaScript statis bukan bukti bahwa navigasi dan interaksi berhasil di browser.
 
@@ -106,6 +106,7 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 - [ ] PENGAWAS: dashboard, riwayat, laporan, billing, manufaktur, LKD, aset, dan kepatuhan read-only; semua tombol tulis tidak tampil.
 - [ ] PENASIHAT: dashboard, riwayat, laporan, billing, LKD, dan kepatuhan read-only; semua tombol tulis tidak tampil.
 - [ ] PETUGAS_UNIT: halaman operasional sesuai feature flag; data dan aksi hanya pada unit yang ditugaskan; aset read-only; tidak ada pencairan LKD, jurnal umum, retur, tarif, setoran kolektor, atau rollback snapshot.
+- [ ] PETUGAS_UNIT: bukti dukung tidak dapat dibaca lintas unit dan data mitra tidak melebihi kebutuhan workflow.
 - [ ] Semua role: coba panggil `navigateTenant()` ke halaman yang tidak diizinkan; harus ditolak oleh frontend.
 - [ ] BPKP_DEV: ubah satu kebijakan role set di sandbox, login ulang, dan pastikan manifest serta menu berubah sesuai konfigurasi baru.
 - [ ] PETUGAS_UNIT: pastikan unit dan item bootstrap hanya berisi unit yang ditugaskan; coba akses data unit lain melalui endpoint.
