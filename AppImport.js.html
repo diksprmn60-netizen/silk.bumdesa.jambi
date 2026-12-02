@@ -60,6 +60,7 @@ async function refreshImportSnapshots() {
 }
 
 async function handleManualSnapshotBackup() {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('import.snapshot.create')) return showToast('Tidak memiliki izin membuat snapshot.', 'error');
   showLoader('Menyimpan snapshot backup data...');
   try {
     const res = await callServer('createImportSnapshotBackup', STATE.token, 'Backup manual sebelum import');
@@ -515,6 +516,7 @@ async function parseXlsxFileToSheets_(file) {
 }
 
 async function handleImportTemplateFile() {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('import.data.write')) return showToast('Tidak memiliki izin melakukan import data.', 'error');
   const selectedTargets = getSelectedImportTargets_();
   if (selectedTargets.length === 0) {
     return showToast('Centang minimal satu bagian data yang ingin diimpor.', 'warn');
