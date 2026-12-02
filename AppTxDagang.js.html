@@ -171,7 +171,7 @@ function renderTenantDashboard(data) {
     return '<div class="alert-box alert-' + esc(a.level) + '"><strong>' + esc(a.kode) + ':</strong> ' + esc(a.pesan) + '</div>';
   }).join('');
   document.getElementById('dashAlerts').innerHTML = alertsHtml;
-  toggleEl('dashSaldoAwalBanner', !data.has_saldo_awal);
+  toggleEl('dashSaldoAwalBanner', !data.has_saldo_awal && (typeof canAccessTenantPage_ !== 'function' || canAccessTenantPage_('saldo-awal')));
 
   const effRole = typeof getEffectiveRole_ === 'function' ? getEffectiveRole_() : ((STATE.profile && STATE.profile.role) || '');
   const pendingCount = Number(data.pending_approval_count || 0);
@@ -194,8 +194,8 @@ function renderTenantDashboard(data) {
     pinjaman_lkd: !!secSet['PINJAMAN_LKD']
   }, data.feature_flags || {});
   data.feature_flags = ff;
-  const isReadOnly = (effRole === 'PENGAWAS' || effRole === 'PENASIHAT');
-  toggleEl('dashQuickActionsCard', !isReadOnly);
+  const canUseTransactions = typeof canAccessTenantPage_ === 'function' ? canAccessTenantPage_('transaksi') : !['PENGAWAS', 'PENASIHAT'].includes(effRole);
+  toggleEl('dashQuickActionsCard', canUseTransactions);
   toggleEl('qBtnDagang', !!(ff.dagang || ff.manufaktur));
   toggleEl('qBtnBilling', !!ff.jasa_pelanggan);
   toggleEl('qBtnManufaktur', !!ff.manufaktur);
