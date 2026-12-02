@@ -453,7 +453,7 @@
               <div class="card-title">Susun Anggaran</div>
               <form id="planningBudgetForm" onsubmit="handleSavePlanningBudget(event)">
                 <div class="grid-3">
-                  <div class="form-group"><label>Rencana Draft</label><select id="plBudgetPlan" required></select></div>
+                  <div class="form-group"><label>Rencana Draft</label><select id="plBudgetPlan" required onchange="syncPlanningBudgetYear()"></select></div>
                   <div class="form-group"><label>Nama Anggaran</label><input id="plBudgetName" required placeholder="Anggaran Operasional 2027"></div>
                   <div class="form-group"><label>Tahun Anggaran</label><input id="plBudgetYear" type="number" min="2015" max="2050" required></div>
                 </div>
