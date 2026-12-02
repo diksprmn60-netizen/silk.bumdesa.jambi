@@ -233,12 +233,15 @@ function evaluatePlanningEarlyWarnings(token, fiscalYear) {
       if (ctx.role === 'PETUGAS_UNIT' && String(ctx.session.kode_unit_akses).toUpperCase().split(',').indexOf(String(kpi.kode_unit).toUpperCase()) < 0 && String(ctx.session.kode_unit_akses).toUpperCase() !== 'ALL') return;
       const elapsed = Math.max(0, Math.min(12, monthNow));
       if (!elapsed) return;
-      const sum = actuals.filter(function (a) { return a.id_kpi === kpi.id_kpi && a.periode <= year + '-' + String(elapsed).padStart(2,'0'); }).reduce(function (n,a) { return n + Number(a.nilai_realisasi || 0); },0);
+      const actualRows = actuals.filter(function (a) { return a.id_kpi === kpi.id_kpi && a.periode <= year + '-' + String(elapsed).padStart(2,'0'); });
+      const sum = actualRows.reduce(function (n,a) { return n + Number(a.nilai_realisasi || 0); },0);
       const target = Number(kpi.target_value || 0) * elapsed / 12;
       if (target <= 0) return;
       const pct = sum / target * 100;
-      let severity = '';
-      if (kpi.arah_kinerja === 'LOWER') {
+      let severity = actualRows.length === 0 ? 'NO_DATA' : '';
+      if (severity) {
+        // Missing monthly actual is distinct from measured under-performance.
+      } else if (kpi.arah_kinerja === 'LOWER') {
         if (pct > 120) severity = 'DANGER'; else if (pct > 100) severity = 'WARNING';
       } else {
         if (pct < 60) severity = 'DANGER'; else if (pct < 80) severity = 'WARNING';
