@@ -42,7 +42,8 @@ function tenantUiPermissionRoleSets_() {
     ['DIREKTUR', 'BENDAHARA', 'BPKP_DEV'],
     ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
     ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
-    ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'SEKRETARIS', 'PETUGAS_UNIT']
+    ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'SEKRETARIS', 'PETUGAS_UNIT'],
+    ['DIREKTUR', 'BENDAHARA', 'SEKRETARIS', 'PENGAWAS', 'PENASIHAT', 'PETUGAS_UNIT']
   ];
 }
 
@@ -89,6 +90,7 @@ function tenantUiPermissionDefinitions_() {
       'profile.policy.write': ['DIREKTUR', 'BENDAHARA'],
       'profile.unit.write': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'],
       'profile.partnership.write': ['DIREKTUR', 'SEKRETARIS'],
+      'profile.mitra.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
       'profile.publication.write': ['DIREKTUR', 'SEKRETARIS'],
       'profile.users.manage': ['DIREKTUR']
     }
