@@ -419,7 +419,6 @@ function canAccessTenantPage_(pageId) {
 function applyRoleUi_() {
   const tenantVisible = document.getElementById('viewTenant') &&
     !document.getElementById('viewTenant').classList.contains('hidden');
-  const access = getTenantUiAccess_();
   const assistantLauncher = document.getElementById('silkAssistantLauncher');
   const assistantPanel = document.getElementById('silkAssistantPanel');
   if (assistantLauncher) assistantLauncher.classList.toggle('hidden', !tenantVisible);
@@ -457,7 +456,7 @@ function applyRoleUi_() {
   };
   Object.keys(panelPermissions).forEach(function (id) {
     const el = document.getElementById(id);
-    if (el && !canAccessUiPermission_(panelPermissions[id])) el.classList.add('hidden');
+    if (el) el.classList.toggle('hidden', !canAccessUiPermission_(panelPermissions[id]));
   });
 }
 
@@ -631,7 +630,6 @@ function canAccessTenantSubTab_(prefix, tabKey) {
   };
   const action = actionByTab[prefix + ':' + tabKey];
   if (action && !canAccessUiPermission_(action)) return false;
-  if (prefix === 'tx' && tabKey === 'utang' && !canAccessUiPermission_('transaction.cash.write')) return false;
   return true;
 }
 
