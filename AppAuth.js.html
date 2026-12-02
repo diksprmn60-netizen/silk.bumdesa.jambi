@@ -384,8 +384,17 @@ function getTenantUiAccess_() {
       'lkd', 'aset', 'riwayat', 'akrual', 'laporan', 'import', 'kepatuhan', 'profil'];
   }
   const actions = manifest && manifest.actions ? manifest.actions : {};
-  const canWrite = Object.keys(actions).some(function (key) { return actions[key] === true; });
-  return { role: role, readOnly: !canWrite, petugas: petugas, pages: pages, actions: actions, manifest: manifest || null };
+  const canWriteTransactions = actions['transaction.cash.write'] === true ||
+    actions['transaction.journal.write'] === true || actions['billing.payment.write'] === true ||
+    actions['lkd.installment.write'] === true;
+  return {
+    role: role,
+    readOnly: !canWriteTransactions,
+    petugas: petugas,
+    pages: pages,
+    actions: actions,
+    manifest: manifest || null
+  };
 }
 
 function canAccessUiPermission_(permissionKey) {
