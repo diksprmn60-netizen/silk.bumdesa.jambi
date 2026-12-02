@@ -149,8 +149,6 @@ function ensurePlanningSchema_(ss, actor) {
 
     migrationId = generateId_('MIG');
     const migrationKey = currentVersion < PLANNING_SCHEMA_VERSION_ ? 'PLANNING_SCHEMA_V' + PLANNING_SCHEMA_VERSION_ : 'PLANNING_SCHEMA_DRIFT_REPAIR';
-    const logSheet = ss.getSheetByName('tb_schema_migration_log');
-    const logRow = logSheet.getLastRow() + 1;
     appendObjectRow_(ss, 'tb_schema_migration_log', {
       id_migration: migrationId, schema_key: 'PLANNING_TENANT', migration_key: migrationKey,
       from_version: currentVersion, to_version: PLANNING_SCHEMA_VERSION_, status: 'STARTED',
