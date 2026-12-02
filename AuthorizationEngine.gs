@@ -66,6 +66,7 @@ function tenantUiPermissionDefinitions_() {
   return {
     pages: {
       dashboard: tenantReaders,
+      planning: tenantReaders,
       transaksi: ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
       'saldo-awal': ['DIREKTUR', 'BENDAHARA'],
       dagang: ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
@@ -81,6 +82,11 @@ function tenantUiPermissionDefinitions_() {
       profil: ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA']
     },
     actions: {
+      'planning.plan.write': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'],
+      'planning.budget.write': ['DIREKTUR', 'BENDAHARA'],
+      'planning.actual.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'planning.review': ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA'],
+      'planning.action.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
       'transaction.cash.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
       'transaction.payable.write': ['DIREKTUR', 'BENDAHARA'],
       'transaction.internal_transfer.write': ['DIREKTUR', 'BENDAHARA'],
