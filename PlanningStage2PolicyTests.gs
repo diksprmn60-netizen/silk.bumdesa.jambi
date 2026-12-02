@@ -25,16 +25,9 @@ function planningStage2CanRatify_(creatorUserId, reviewerUserId, ratifierUserId)
     String(reviewerUserId) !== String(ratifierUserId);
 }
 function planningStage2CoaCompatible_(kind, coa) {
-  var group=String(coa && coa.golongan || '').toUpperCase();
-  var subtype=String(coa && coa.sub_tipe || '').toUpperCase();
-  var lak=String(coa && coa.kategori_lak_default || '').toUpperCase();
-  kind=String(kind || '').toUpperCase();
-  if(kind==='PENDAPATAN') return group==='PENDAPATAN';
-  if(kind==='BEBAN') return group==='BEBAN' || group==='HPP';
-  if(kind==='INVESTASI') return group==='ASET' && (/ASET_TETAP|INVESTASI/.test(subtype) || /INVESTASI_/.test(lak));
-  if(kind==='MODAL_KERJA') return ['ASET','KEWAJIBAN'].indexOf(group)>=0 && /KAS_BANK|PIUTANG|PERSEDIAAN|DIMUKA|UTANG|HUTANG|KEWAJIBAN|MODAL_KERJA|^RK_/.test(subtype) && !/ASET_TETAP|AKUM|PENYISIHAN/.test(subtype);
-  if(kind==='ARUS_KAS') return /^(OPERASI_|INVESTASI_|PENDANAAN_|KAS_IN_OUT)/.test(lak);
-  return false;
+  // Exercise the exact production predicate; do not maintain a second,
+  // potentially divergent implementation in the test harness.
+  return planningBudgetCoaCompatible_(kind, coa);
 }
 function planningStage2ValidateBudgetLine_(line, plan, coa) {
   var amount = Number(line.nominal), month = String(line.periode_bulan || '');
@@ -94,8 +87,50 @@ function runPlanningStage2PolicyTests() {
   planningStage2Assert_(planningStage2ValidateBudgetLine_({nominal:100,periode_bulan:'2026-01',jenis_anggaran:'MODAL_KERJA',kode_unit:'UNIT_A'},plan,{status_aktif:'AKTIF',tipe_baris:'DETAIL',level:4,golongan:'ASET',sub_tipe:'PERSEDIAAN'}), 'Working-capital budget rejected against inventory COA.');
   planningStage2Assert_(planningStage2ValidateBudgetLine_({nominal:100,periode_bulan:'2026-01',jenis_anggaran:'ARUS_KAS',kode_unit:'UNIT_A'},plan,{status_aktif:'AKTIF',tipe_baris:'DETAIL',level:4,golongan:'ASET',sub_tipe:'KAS_BANK',kategori_lak_default:'OPERASI_TERIMA'}), 'Cash-flow forecast line rejected.');
   planningStage2Assert_(!planningStage2ValidateBudgetLine_({nominal:100,periode_bulan:'2026-01',jenis_anggaran:'ARUS_KAS',kode_unit:'UNIT_A'},plan,{status_aktif:'AKTIF',tipe_baris:'DETAIL',level:4,golongan:'BEBAN',sub_tipe:'OPS',kategori_lak_default:''}), 'Cash-flow line without cash-flow mapping accepted.');
+  // Fixtures copied from the actual Master/tenant COA taxonomy (not generic aliases).
+  var actualRevenue={golongan:'4 - Pendapatan Usaha',sub_tipe:'PENDAPATAN_USAHA',kategori_lak_default:'OP_MASUK_PELANGGAN',kode_akun:'4.1.01.01'};
+  var actualContraRevenue={golongan:'4 - Pendapatan Usaha',sub_tipe:'KONTRA_PENDAPATAN',kategori_lak_default:'OP_MASUK_PELANGGAN',kode_akun:'4.2.01.98'};
+  var actualOtherRevenue={golongan:'7 - Pendapatan & Beban Lain-lain',sub_tipe:'PENDAPATAN_LAIN',kategori_lak_default:'OP_MASUK_BUNGA_DIVIDEN',kode_akun:'7.1.01.01'};
+  var actualHpp={golongan:'5 - Harga Pokok Produksi & Penjualan',sub_tipe:'HPP',kategori_lak_default:'NON_KAS',kode_akun:'5.1.01.01'};
+  var actualExpense={golongan:'6 - Beban-Beban Usaha',sub_tipe:'BEBAN_USAHA',kategori_lak_default:'OP_KELUAR_BEBAN_LAIN',kode_akun:'6.1.02.01'};
+  var actualOtherExpense={golongan:'7 - Pendapatan & Beban Lain-lain',sub_tipe:'BEBAN_PAJAK',kategori_lak_default:'OP_KELUAR_PAJAK',kode_akun:'7.3.01.01'};
+  var actualFixedAsset={golongan:'1 - Aset',sub_tipe:'ASET_TETAP',kategori_lak_default:'INV_ASET_TETAP',kode_akun:'1.3.02.01'};
+  var actualLongDeposit={golongan:'1 - Aset',sub_tipe:'UMUM',kategori_lak_default:'INV_INVESTASI',kode_akun:'1.2.01.01'};
+  var actualCash={golongan:'1 - Aset',sub_tipe:'KAS_BANK',kategori_lak_default:'INTERNAL_KAS_BANK',kode_akun:'1.1.01.01'};
+  var actualInventory={golongan:'1 - Aset',sub_tipe:'PERSEDIAAN_DAGANG',kategori_lak_default:'OP_KELUAR_PEMASOK',kode_akun:'1.1.05.01'};
+  var actualPrepaid={golongan:'1 - Aset',sub_tipe:'UMUM',kategori_lak_default:'OP_KELUAR_BEBAN_LAIN',kode_akun:'1.1.07.01'};
+  var actualProvision={golongan:'1 - Aset',sub_tipe:'PENYISIHAN_PIUTANG',kategori_lak_default:'NON_KAS',kode_akun:'1.1.04.01'};
+  var actualCurrentDebt={golongan:'2 - Kewajiban',sub_tipe:'UTANG_JANGKA_PENDEK',kategori_lak_default:'OP_KELUAR_PAJAK',kode_akun:'2.1.02.01'};
+  var actualLongDebt={golongan:'2 - Kewajiban',sub_tipe:'UTANG_JANGKA_PANJANG',kategori_lak_default:'DAN_UTANG_JK_PANJANG',kode_akun:'2.2.01.01'};
+  var actualEquity={golongan:'3 - Ekuitas',sub_tipe:'MODAL_DESA',kategori_lak_default:'DAN_MASUK_MODAL_DESA',kode_akun:'3.1.01.01'};
+  [
+    ['PENDAPATAN',actualRevenue,true,'4-series revenue'],
+    ['PENDAPATAN',actualContraRevenue,true,'contra revenue account'],
+    ['PENDAPATAN',actualOtherRevenue,true,'other income in group 7'],
+    ['BEBAN',actualHpp,true,'HPP group 5'],
+    ['BEBAN',actualExpense,true,'expense group 6'],
+    ['BEBAN',actualOtherExpense,true,'other expense in group 7'],
+    ['INVESTASI',actualFixedAsset,true,'fixed asset investment'],
+    ['INVESTASI',actualLongDeposit,true,'long-term deposit investment'],
+    ['MODAL_KERJA',actualCash,true,'cash current asset'],
+    ['MODAL_KERJA',actualInventory,true,'inventory current asset'],
+    ['MODAL_KERJA',actualPrepaid,true,'prepaid current asset'],
+    ['MODAL_KERJA',actualCurrentDebt,true,'current liability'],
+    ['ARUS_KAS',actualRevenue,true,'operating cash flow OP_'],
+    ['ARUS_KAS',actualFixedAsset,true,'investing cash flow INV_'],
+    ['ARUS_KAS',actualEquity,true,'financing cash flow DAN_'],
+    ['MODAL_KERJA',actualFixedAsset,false,'fixed asset is not working capital'],
+    ['MODAL_KERJA',actualProvision,false,'allowance/provision is not working capital'],
+    ['MODAL_KERJA',actualLongDebt,false,'long-term liability is not working capital'],
+    ['MODAL_KERJA',actualEquity,false,'equity is not working capital'],
+    ['ARUS_KAS',actualCash,false,'internal cash transfer is not classified cash flow'],
+    ['ARUS_KAS',actualHpp,false,'NON_KAS is not classified cash flow']
+  ].forEach(function(testCase) {
+    planningStage2Assert_(planningBudgetCoaCompatible_(testCase[0],testCase[1])===testCase[2],
+      'Actual COA compatibility mismatch: '+testCase[3]);
+  });
   var totals=planningStage2BudgetTotals_([{jenis_anggaran:'PENDAPATAN',nominal:1000},{jenis_anggaran:'BEBAN',nominal:400},{jenis_anggaran:'ARUS_KAS',nominal:700}]);
   planningStage2Assert_(totals.PENDAPATAN===1000 && totals.BEBAN===400 && totals.ARUS_KAS===700, 'Budget category totals mismatch.');
   planningStage2Assert_(Object.keys(totals).length===5 && !Object.prototype.hasOwnProperty.call(totals,'total_anggaran'), 'A non-additive grand total must not be generated.');
-  return {ok:true,permission_cases:count,segregation_cases:5,budget_validation_cases:12,budget_total_cases:2};
+  return {ok:true,permission_cases:count,segregation_cases:5,budget_validation_cases:33,budget_total_cases:2};
 }
