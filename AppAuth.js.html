@@ -369,24 +369,29 @@ function getNavDisplayTitle_(navEl) {
 
 function getTenantUiAccess_() {
   const role = getEffectiveRole_();
-  const readOnly = role === 'PENGAWAS' || role === 'PENASIHAT';
+  const manifest = STATE.bootstrap && STATE.bootstrap.ui_permissions;
   const petugas = role === 'PETUGAS_UNIT';
   let pages;
-  if (readOnly) {
-    pages = ['dashboard', 'riwayat', 'laporan', 'kepatuhan'];
-  } else if (petugas) {
-    pages = ['dashboard', 'transaksi', 'dagang', 'billing', 'manufaktur', 'lkd', 'riwayat', 'laporan'];
-  } else if (role === 'SEKRETARIS') {
-    // Endpoint transaksi, saldo awal, aset, akrual, dan impor tidak memberi hak kepada SEKRETARIS.
-    // Ruang kerja sekretariat dipusatkan pada profil, dokumen tata kelola, dan pelaporan.
-    pages = ['dashboard', 'riwayat', 'laporan', 'kepatuhan', 'profil'];
+  if (manifest && manifest.pages) {
+    pages = Object.keys(manifest.pages).filter(function (pageId) { return manifest.pages[pageId] === true; });
   } else {
-    // Direktur dan Bendahara mengikuti baseline keuangan tenant.
-    // Aksi khusus tetap dibatasi sesuai role pada tiap endpoint.
-    pages = ['dashboard', 'transaksi', 'saldo-awal', 'dagang', 'billing', 'manufaktur',
+    // Fallback kompatibilitas untuk bootstrap cache versi lama.
+    const readOnly = role === 'PENGAWAS' || role === 'PENASIHAT';
+    if (readOnly) pages = ['dashboard', 'riwayat', 'laporan', 'kepatuhan'];
+    else if (petugas) pages = ['dashboard', 'transaksi', 'dagang', 'billing', 'manufaktur', 'lkd', 'riwayat', 'laporan'];
+    else if (role === 'SEKRETARIS') pages = ['dashboard', 'riwayat', 'laporan', 'kepatuhan', 'profil'];
+    else pages = ['dashboard', 'transaksi', 'saldo-awal', 'dagang', 'billing', 'manufaktur',
       'lkd', 'aset', 'riwayat', 'akrual', 'laporan', 'import', 'kepatuhan', 'profil'];
   }
-  return { role: role, readOnly: readOnly, petugas: petugas, pages: pages };
+  const actions = manifest && manifest.actions ? manifest.actions : {};
+  const canWrite = Object.keys(actions).some(function (key) { return actions[key] === true; });
+  return { role: role, readOnly: !canWrite, petugas: petugas, pages: pages, actions: actions, manifest: manifest || null };
+}
+
+function canAccessUiPermission_(permissionKey) {
+  const access = getTenantUiAccess_();
+  if (access.manifest && access.manifest.actions) return access.manifest.actions[permissionKey] === true;
+  return false;
 }
 
 function canAccessTenantPage_(pageId) {
@@ -415,28 +420,31 @@ function applyRoleUi_() {
   if (saldoBanner) saldoBanner.classList.toggle('hidden', !canAccessTenantPage_('saldo-awal'));
   const pendingBanner = document.getElementById('dashPendingDirBanner');
   if (pendingBanner) pendingBanner.classList.toggle('hidden', access.role !== 'DIREKTUR');
-  const userAdminTab = document.getElementById('pfTabUsers');
-  if (userAdminTab) userAdminTab.classList.toggle('hidden', access.role !== 'DIREKTUR');
-  const complianceEditCard = document.getElementById('complianceEditCard');
-  if (complianceEditCard) complianceEditCard.classList.toggle('hidden', access.readOnly);
-  const petugasOnlyTabs = ['txTab-utang', 'txTab-jurnal', 'dgTabRetur', 'blTabKolektor', 'blTabTarif'];
-  petugasOnlyTabs.forEach(function (id) {
-    const el = document.getElementById(id);
-    if (el) el.classList.toggle('hidden', access.petugas);
+  document.querySelectorAll('[data-ui-permission]').forEach(function (el) {
+    const permission = String(el.getAttribute('data-ui-permission') || '');
+    el.classList.toggle('hidden', !canAccessUiPermission_(permission));
   });
-  const petugasOnlyPanels = ['tx-utang', 'tx-jurnal', 'dg-retur', 'bl-kolektor', 'bl-tarif'];
-  if (access.petugas) {
-    petugasOnlyPanels.forEach(function (id) {
-      const el = document.getElementById(id);
-      if (el) el.classList.add('hidden');
-    });
-  }
-  ['rkTransferSection', 'formCairLkd'].forEach(function (id) {
+  const tabPermissions = {
+    'txTab-jurnal': 'transaction.journal.write',
+    'dgTabRetur': 'dagang.retur.write',
+    'blTabKolektor': 'billing.collector.manage',
+    'blTabTarif': 'billing.tariff.write',
+    'pfTabUsers': 'profile.users.manage'
+  };
+  Object.keys(tabPermissions).forEach(function (id) {
     const el = document.getElementById(id);
-    if (el) el.classList.toggle('hidden', access.petugas);
+    if (el) el.classList.toggle('hidden', !canAccessUiPermission_(tabPermissions[id]));
   });
-  const closeBookButton = document.getElementById('btnTutupBuku');
-  if (closeBookButton) closeBookButton.classList.toggle('hidden', access.role !== 'DIREKTUR');
+  const panelPermissions = {
+    'tx-jurnal': 'transaction.journal.write',
+    'dg-retur': 'dagang.retur.write',
+    'bl-kolektor': 'billing.collector.manage',
+    'bl-tarif': 'billing.tariff.write'
+  };
+  Object.keys(panelPermissions).forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el && !canAccessUiPermission_(panelPermissions[id])) el.classList.add('hidden');
+  });
 }
 
 function buildSidebarTenant(data) {
@@ -592,14 +600,18 @@ function navigateTenant(pageId) {
 }
 
 function canAccessTenantSubTab_(prefix, tabKey) {
-  const access = getTenantUiAccess_();
   const pageByPrefix = { tx: 'transaksi', dg: 'dagang', bl: 'billing', pf: 'profil', rp: 'laporan' };
   if (pageByPrefix[prefix] && !canAccessTenantPage_(pageByPrefix[prefix])) return false;
-  const blockedForPetugas = (prefix === 'tx' && ['utang', 'jurnal'].includes(tabKey)) ||
-    (prefix === 'dg' && tabKey === 'retur') ||
-    (prefix === 'bl' && ['kolektor', 'tarif'].includes(tabKey));
-  if (access.petugas && blockedForPetugas) return false;
-  if (prefix === 'pf' && tabKey === 't6' && access.role !== 'DIREKTUR') return false;
+  const actionByTab = {
+    'tx:jurnal': 'transaction.journal.write',
+    'dg:retur': 'dagang.retur.write',
+    'bl:kolektor': 'billing.collector.manage',
+    'bl:tarif': 'billing.tariff.write',
+    'pf:t6': 'profile.users.manage'
+  };
+  const action = actionByTab[prefix + ':' + tabKey];
+  if (action && !canAccessUiPermission_(action)) return false;
+  if (prefix === 'tx' && tabKey === 'utang' && !canAccessUiPermission_('transaction.cash.write')) return false;
   return true;
 }
 
