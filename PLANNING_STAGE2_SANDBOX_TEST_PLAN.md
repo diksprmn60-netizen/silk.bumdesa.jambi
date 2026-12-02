@@ -71,7 +71,7 @@ For each of five accounts, test page visibility AND direct server endpoint invoc
 - Monthly coverage: all months within plan period; no month outside annual plan period.
 - COA: active, detail/postable only; semantic validation is now enforced against `golongan`, `sub_tipe`, and `kategori_lak_default`. PENDAPATAN requires PENDAPATAN COA; BEBAN requires BEBAN/HPP; INVESTASI requires fixed-asset/investment mapping; MODAL_KERJA requires current-asset/current-liability mapping; ARUS_KAS requires cash-flow mapping.
 - Unit: consolidated line may be consolidated or allocated to an active unit; unit plan only its own unit.
-- Totals: category totals equal sum of line amounts; total_anggaran currently blank in source and needs a defined formula/meaning.
+- Totals: category totals equal sum of line amounts; `total_arus_kas` is separate and non-additive. `total_anggaran` remains intentionally blank/deprecated because a single aggregate would combine unlike dimensions.
 - Cash flow: `ARUS_KAS` is a separate non-additive forecast view. It is excluded from every combined budget total; only COAs with a cash-flow mapping (`kategori_lak_default`) can be used. PENDAPATAN/BEBAN remain accrual budget dimensions and are not added again to cash-flow totals.
 - Monthly phasing: budget line sums by month, COA and unit; annual total ties to approved budget header.
 - Versioning: prior draft superseded, approved baseline frozen, revision after approval creates new plan/budget version and requires approval.
@@ -83,7 +83,7 @@ For each of five accounts, test page visibility AND direct server endpoint invoc
 2. Static endpoint role arrays and BPKP_DEV dynamic permission keys must not diverge; test each action after policy changes.
 3. Resolved: BENDAHARA has `create_review` permission, with creator/reviewer segregation enforced by user identity.
 4. Current budget code accepts a `jenis_anggaran` independent of COA account nature; reject semantic mismatch using a maintained COA-category map.
-5. `total_anggaran` is currently stored blank; define whether it means sum of categories, net budget, or leave deprecated.
+5. Resolved: `total_anggaran` remains blank/deprecated; do not collapse unlike budget dimensions into one aggregate.
 6. Resolved: ARUS_KAS is a separate non-additive cash forecast; never sum it with PENDAPATAN/BEBAN/INVESTASI/MODAL_KERJA.
 7. Budget writes/version supersession and submit/review/external-evidence transitions now use ScriptLock and re-read state after acquiring the lock. Google Sheets still does not provide multi-sheet ACID transactions; failure-injection/recovery remains a sandbox release gate.
 8. Workflow transition writes are multi-sheet best-effort, not ACID. Inject failure and verify recovery.
