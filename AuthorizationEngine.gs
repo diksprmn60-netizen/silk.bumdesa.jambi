@@ -96,7 +96,7 @@ function tenantUiPermissionDefinitions_() {
       'profile.policy.write': ['DIREKTUR', 'BENDAHARA'],
       'profile.unit.write': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'],
       'profile.partnership.write': ['DIREKTUR', 'SEKRETARIS'],
-      'profile.mitra.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'profile.mitra.write': ['DIREKTUR', 'BENDAHARA'],
       'profile.publication.write': ['DIREKTUR', 'SEKRETARIS'],
       'profile.users.manage': ['DIREKTUR']
     }
