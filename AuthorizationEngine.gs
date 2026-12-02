@@ -31,6 +31,7 @@ function tenantUiPermissionRoleSets_() {
   return [
     ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
     ['DIREKTUR', 'BENDAHARA'],
+    ['DIREKTUR', 'BENDAHARA', 'PENGAWAS', 'PETUGAS_UNIT'],
     ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT'],
     ['DIREKTUR', 'PENGAWAS', 'BENDAHARA', 'PETUGAS_UNIT'],
     ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA'],
@@ -78,7 +79,7 @@ function tenantUiPermissionDefinitions_() {
       'manufaktur.batch.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
       'lkd.disburse': ['DIREKTUR', 'BENDAHARA'],
       'lkd.installment.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
-      'aset.manage': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'aset.manage': ['DIREKTUR', 'BENDAHARA'],
       'akrual.run': ['DIREKTUR', 'BENDAHARA'],
       'year.close': ['DIREKTUR'],
       'import.snapshot.create': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
