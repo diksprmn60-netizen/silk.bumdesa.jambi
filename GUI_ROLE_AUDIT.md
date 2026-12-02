@@ -2,7 +2,7 @@
 
 Tanggal: 2026-12-02  
 Branch: `feature/ui-redesign-v3`  
-Status: tahap 3 selesai secara statis; audit CRUD endpoint dan uji runtime masih berlanjut.
+Status: tahap 4 (rekonsiliasi aksi sensitif) sebagian selesai secara statis; audit ekspor/unduh dan uji runtime masih berlanjut.
 
 ## Tujuan
 
@@ -21,10 +21,12 @@ Memastikan GUI tenant, portal pengembang, navigasi, tab, formulir, tombol dinami
 | GUI-07 | Subtab Profil terlihat meskipun form di dalamnya memiliki permission berbeda. | Tab Identitas, SDM, Kebijakan, Unit, Publikasi, dan Akun Login masing-masing memeriksa permission. |
 | GUI-08 | PETUGAS_UNIT dapat mengelola master mitra tenant-wide walaupun tidak memiliki halaman Profil; bootstrap juga mengirim data kontak/kredit. | `saveMitra` dibatasi DIREKTUR/BENDAHARA; PETUGAS_UNIT hanya menerima ID, nama, dan peran mitra aktif untuk dropdown transaksi. |
 | GUI-09 | Pembacaan bukti hanya memeriksa folder tenant, belum relasi record/unit. | Petugas yang mengetahui ID file dapat mencoba membaca bukti unit lain dalam folder tenant yang sama. | `getPrivateEvidenceBase64()` kini mensyaratkan file direferensikan jurnal dan seluruh jurnal yang memakai file itu berada dalam unit assignment Petugas. Dokumen legal tenant-wide tanpa unit ditolak untuk Petugas (fail closed). |
+| GUI-10 | Keputusan jurnal memakai role set ganda dan hard-coded effective role, sehingga perubahan kebijakan BPKP_DEV tidak sepenuhnya berlaku. | `decidePendingJournal_()` memeriksa `DIREKTUR` lagi setelah `requireAuth_()`, sedangkan wrapper approval memakai role set berbeda. | Manifest dan endpoint kini memakai `journalDecisionBaseRoles_()` yang sama; wrapper tidak lagi menambahkan guard redundan dan hard-coded role check dihapus. |
+| GUI-11 | Pembuatan versi tarif baru memiliki tingkat risiko lebih tinggi daripada edit tarif biasa, tetapi belum memiliki action key tersendiri. | Endpoint `createVersiTarifBaru()` hanya menerima DIREKTUR, sedangkan UI manifest hanya mendefinisikan `billing.tariff.write` untuk DIREKTUR/BENDAHARA. | Ditambahkan `billing.tariff.version.create` default DIREKTUR. Endpoint sudah server-guarded; belum ditemukan tombol/form versi tarif pada GUI saat ini, sehingga action ini belum dipetakan ke kontrol visual. |
 
 ## Baseline halaman dari manifest
 
-Manifest saat ini mendefinisikan 14 halaman dan 31 aksi. Hak efektif dihitung backend dengan `getConfiguredRolesForGuard_()`, sehingga perubahan kebijakan BPKP_DEV akan tercermin pada bootstrap tenant berikutnya.
+Manifest saat ini mendefinisikan 14 halaman dan 32 aksi. Hak efektif dihitung backend dengan `getConfiguredRolesForGuard_()`, sehingga perubahan kebijakan BPKP_DEV akan tercermin pada bootstrap tenant berikutnya.
 
 | Role efektif | Halaman default |
 |---|---|
@@ -56,7 +58,7 @@ Catatan:
 
 ## Validasi tahap ini
 
-- Regression helper `testTenantUiPermissionRoleSetCoverage_()` berhasil dijalankan dalam harness JavaScript lokal: **14 halaman, 31 aksi**, seluruh role set permission tercakup katalog kebijakan.
+- Regression helper `testTenantUiPermissionRoleSetCoverage_()` sebelumnya berhasil dijalankan dalam harness JavaScript lokal: **14 halaman, 31 aksi**. Setelah tahap 4, ditambahkan satu action key tarif dan assertion keselarasan role set approval; test terbaru belum dijalankan di Apps Script.
 - Semua `data-ui-permission` yang ditemukan di `Index.html` cocok dengan definisi manifest.
 - Semua referensi `canAccessUiPermission_()` yang diperiksa memiliki definisi permission.
 - Pemeriksaan sintaks statis sebelumnya lulus untuk 10 modul frontend/backend yang diubah.
@@ -65,7 +67,7 @@ Catatan:
 
 ## Batasan yang masih terbuka
 
-1. **Audit CRUD endpoint belum selesai.** Semua endpoint, ekspor, hapus, pembatalan, reversal, koreksi, approval, download, dan tombol sekunder harus direkonsiliasi satu per satu dengan manifest.
+1. **Audit CRUD endpoint belum selesai.** Aksi keputusan jurnal, koreksi jurnal, pencabutan dokumen, rollback import, dan tutup buku telah ditelusuri; ekspor, unduh, hapus, pembatalan, serta aksi sekunder masih perlu rekonsiliasi menyeluruh.
 2. **Lampiran tenant-wide untuk PETUGAS_UNIT:** file kepatuhan/legal tanpa relasi `kode_unit` sengaja tidak dapat dibuka oleh Petugas. Jika dibutuhkan, harus dibuat izin baca dokumen tata kelola yang terpisah dan eksplisit; jangan melemahkan pemeriksaan unit bukti transaksi.
 3. **Mitra belum memiliki kode unit.** Petugas hanya menerima identitas minimum, tetapi pilihan mitra masih tenant-wide karena skema master tidak memiliki `kode_unit`. Jika mitra perlu dibatasi per unit, perlu desain relasi dan migrasi data tersendiri.
 4. **Pembacaan unit:** seluruh widget dan endpoint perlu diuji pada skenario assignment ALL, satu unit, beberapa unit, unit nonaktif, dan assignment kosong/tidak valid.
@@ -77,6 +79,8 @@ Catatan:
 ## Checklist penerimaan berikutnya
 
 - [ ] BPKP_DEV: ubah satu role set kebijakan di sandbox; reload tenant dan verifikasi menu, tab, tombol, serta endpoint berubah konsisten.
+- [ ] Verifikasi approval/reject/return jurnal memakai role set `transaction.approve` yang sama pada manifest dan endpoint.
+- [ ] Verifikasi `createVersiTarifBaru` hanya muncul/berhasil untuk role yang diizinkan oleh `billing.tariff.version.create`.
 - [ ] SUPER_ADMIN: hanya administrasi pengguna; tidak ada portal developer atau tenant.
 - [ ] DIREKTUR: approval jurnal, koreksi, administrasi akun, dan tutup buku sesuai hak.
 - [ ] BENDAHARA: tidak ada administrasi akun dan tutup buku; utang/transfer RK sesuai kebijakan.
