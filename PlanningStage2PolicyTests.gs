@@ -134,3 +134,65 @@ function runPlanningStage2PolicyTests() {
   planningStage2Assert_(Object.keys(totals).length===5 && !Object.prototype.hasOwnProperty.call(totals,'total_anggaran'), 'A non-additive grand total must not be generated.');
   return {ok:true,permission_cases:count,segregation_cases:5,budget_validation_cases:33,budget_total_cases:2};
 }
+
+
+function runPlanningSchemaMigrationPolicyTests() {
+  var schema = { tb_alpha:['id','name'], tb_beta:['code','value'] };
+  var fresh = planningSchemaBuildPlan_(schema, {});
+  planningStage2Assert_(fresh.createSheets.length===2 && fresh.changed, 'New tenant schema must plan table creation.');
+
+  var empty = planningSchemaBuildPlan_(schema, {
+    tb_alpha:{exists:true,headers:[],hasData:false},
+    tb_beta:{exists:true,headers:['code','value'],hasData:false}
+  });
+  planningStage2Assert_(empty.initializeSheets.indexOf('tb_alpha')>=0 && !empty.changed===false, 'Empty sheet must be initialized safely.');
+
+  var additive = planningSchemaBuildPlan_({tb_alpha:['id','name','created_at']}, {
+    tb_alpha:{exists:true,headers:['id','legacy_note'],hasData:true}
+  });
+  planningStage2Assert_(additive.appendColumns.tb_alpha.join(',')==='name,created_at', 'Missing columns must be appended in schema order.');
+  planningStage2Assert_(additive.details[0].action==='APPEND_COLUMNS', 'Additive migration action must be explicit.');
+
+  var stable = planningSchemaBuildPlan_({tb_alpha:['id','name']}, {
+    tb_alpha:{exists:true,headers:['id','name','legacy_extra'],hasData:true}
+  });
+  planningStage2Assert_(!stable.changed && Object.keys(stable.appendColumns).length===0, 'Already compatible schema with extra columns must remain unchanged.');
+
+  var duplicateRejected = false;
+  try {
+    planningSchemaBuildPlan_({tb_alpha:['id','name']}, {
+      tb_alpha:{exists:true,headers:['id','ID'],hasData:true}
+    });
+  } catch (e) { duplicateRejected = /duplikat/i.test(String(e.message)); }
+  planningStage2Assert_(duplicateRejected, 'Case-insensitive duplicate headers must be rejected.');
+
+  var blankRejected = false;
+  try {
+    planningSchemaBuildPlan_({tb_alpha:['id','name']}, {
+      tb_alpha:{exists:true,headers:['id','', 'name'],hasData:true}
+    });
+  } catch (e) { blankRejected = /kosong/i.test(String(e.message)); }
+  planningStage2Assert_(blankRejected, 'Blank header gaps must be rejected.');
+
+  var headerlessDataRejected = false;
+  try {
+    planningSchemaBuildPlan_({tb_alpha:['id','name']}, {
+      tb_alpha:{exists:true,headers:[],hasData:true}
+    });
+  } catch (e) { headerlessDataRejected = /Header kosong/i.test(String(e.message)); }
+  planningStage2Assert_(headerlessDataRejected, 'Headerless sheet containing data must be rejected.');
+
+  var duplicateDefinitionRejected = false;
+  try {
+    planningSchemaBuildPlan_({tb_alpha:['id','ID']}, {});
+  } catch (e) { duplicateDefinitionRejected = /definisi header/i.test(String(e.message)); }
+  planningStage2Assert_(duplicateDefinitionRejected, 'Duplicate schema definitions must be rejected.');
+
+  var checksumA = planningSchemaChecksum_({tb_alpha:['id','name'],tb_beta:['code']});
+  var checksumB = planningSchemaChecksum_({tb_beta:['code'],tb_alpha:['id','name']});
+  var checksumC = planningSchemaChecksum_({tb_alpha:['id','name','created_at'],tb_beta:['code']});
+  planningStage2Assert_(checksumA===checksumB, 'Schema checksum must be independent of object key insertion order.');
+  planningStage2Assert_(checksumA!==checksumC, 'Schema checksum must change when schema definition changes.');
+
+  return {ok:true, cases:10};
+}
