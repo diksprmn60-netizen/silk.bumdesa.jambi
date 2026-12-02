@@ -75,6 +75,40 @@ function runPreBetaSmokeTests() {
       assertEqualSmoke_(nikHash2, nikHash1, 'hashSensitiveIdentifier_ harus idempoten terhadap nilai yang sudah ter-hash.');
     });
 
+    runCase_('02i_Asisten_AI_Validasi_COA_dan_Kalkulasi_Aman', function () {
+      assertEqualSmoke_(assistantEvaluateExpression_('10+5*2'), 20, 'Parser harus mematuhi prioritas operasi.');
+      assertEqualSmoke_(assistantEvaluateExpression_('(10+5)*2'), 30, 'Parser harus mendukung tanda kurung.');
+      let rejectedDivisionByZero = false;
+      try { assistantEvaluateExpression_('10/(2-2)'); } catch (e) { rejectedDivisionByZero = true; }
+      assertSmoke_(rejectedDivisionByZero, 'Pembagian dengan nol wajib ditolak.');
+      let rejectedCode = false;
+      try { assistantEvaluateExpression_('10+alert(1)'); } catch (e) { rejectedCode = true; }
+      assertSmoke_(rejectedCode, 'Ekspresi yang mengandung kode/karakter asing wajib ditolak.');
+
+      const coa = [
+        { kode_akun: '6.1.01.01', nama_akun: 'Beban ATK' },
+        { kode_akun: '1.1.01.01', nama_akun: 'Kas Tunai' }
+      ];
+      const validated = assistantValidateResult_({
+        reply: 'Draft contoh.',
+        recommendations: [
+          { kode_akun: '6.1.01.01', nama_akun: 'nama palsu', reason: 'Cocok' },
+          { kode_akun: '9.9.99.99', nama_akun: 'Akun palsu', reason: 'Tidak boleh lolos' }
+        ],
+        journal_draft: { keterangan: 'Pembelian ATK', lines: [
+          { kode_akun: '6.1.01.01', debit: 750000, kredit: 0 },
+          { kode_akun: '1.1.01.01', debit: 0, kredit: 750000 },
+          { kode_akun: '9.9.99.99', debit: 0, kredit: 1 }
+        ] },
+        calculations: [{ label: 'Total', expression: '250000*3', result: 999 }]
+      }, coa);
+      assertEqualSmoke_(validated.recommendations.length, 1, 'Rekomendasi akun yang tidak ada di COA harus dibuang.');
+      assertEqualSmoke_(validated.recommendations[0].nama_akun, 'Beban ATK', 'Nama akun harus diambil dari COA, bukan teks AI.');
+      assertEqualSmoke_(validated.journal_draft.lines.length, 2, 'Baris draft dengan kode akun di luar COA harus dibuang.');
+      assertSmoke_(validated.journal_draft.balanced, 'Status balance draft harus dihitung ulang di server.');
+      assertEqualSmoke_(validated.calculations[0].result, 750000, 'Hasil hitung harus dihitung ulang server, bukan dipercaya dari AI.');
+    });
+
     // Siapkan sandbox Spreadsheet terisolasi untuk uji akuntansi, akrual, LKD, & laporan
     const nowDt = new Date();
     const curYm = Utilities.formatDate(nowDt, 'Asia/Jakarta', 'yyyy-MM');
