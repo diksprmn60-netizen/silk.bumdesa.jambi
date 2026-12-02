@@ -105,8 +105,16 @@ function runPreBetaSmokeTests() {
       assertEqualSmoke_(validated.recommendations.length, 1, 'Rekomendasi akun yang tidak ada di COA harus dibuang.');
       assertEqualSmoke_(validated.recommendations[0].nama_akun, 'Beban ATK', 'Nama akun harus diambil dari COA, bukan teks AI.');
       assertEqualSmoke_(validated.journal_draft.lines.length, 2, 'Baris draft dengan kode akun di luar COA harus dibuang.');
-      assertSmoke_(validated.journal_draft.balanced, 'Status balance draft harus dihitung ulang di server.');
+      assertSmoke_(!validated.journal_draft.balanced && validated.journal_draft.invalid_lines === 1, 'Draft yang memuat baris akun tidak sah wajib ditandai tidak valid meskipun baris tersisa balance.');
       assertEqualSmoke_(validated.calculations[0].result, 750000, 'Hasil hitung harus dihitung ulang server, bukan dipercaya dari AI.');
+      const cleanDraft = assistantValidateResult_({
+        reply: 'Valid.',
+        journal_draft: { keterangan: 'Pembelian ATK', lines: [
+          { kode_akun: '6.1.01.01', debit: 750000, kredit: 0 },
+          { kode_akun: '1.1.01.01', debit: 0, kredit: 750000 }
+        ] }
+      }, coa);
+      assertSmoke_(cleanDraft.journal_draft.balanced, 'Draft dengan seluruh akun sah dan total seimbang harus lolos validasi aritmetika.');
     });
 
     // Siapkan sandbox Spreadsheet terisolasi untuk uji akuntansi, akrual, LKD, & laporan
