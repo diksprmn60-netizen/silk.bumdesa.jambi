@@ -58,6 +58,31 @@ Master memiliki 13 kolom, sedangkan tenant COA memiliki 10 kolom. Kolom cakupan 
 
 **Rekomendasi:** pertahankan keputusan COA=review. Jangan melakukan overwrite nama akun tenant secara massal sebelum dipastikan apakah perbedaan label merupakan koreksi terminologi yang disengaja atau drift data. Kunci relasi dan migrasi berdasarkan `kode_akun`, bukan `nama_akun`.
 
+## 4A. Kompatibilitas COA dengan Budget Engine
+
+Pemeriksaan terhadap nilai aktual `golongan`, `sub_tipe`, dan `kategori_lak_default` menemukan bahwa kelompok COA menggunakan label bernomor, bukan enum pendek. Karena itu, pemeriksaan yang hanya mencari string `PENDAPATAN`, `BEBAN`, atau `ASET` secara persis tidak kompatibel dengan data aktual.
+
+Normalisasi yang diterapkan pada `PlanningEngine.gs`:
+- `1 - Aset` → ASET; `2 - Kewajiban` → KEWAJIBAN; `3 - Ekuitas` → EKUITAS.
+- `4 - Pendapatan Usaha` → PENDAPATAN; `5 - Harga Pokok Produksi & Penjualan` → HPP; `6 - Beban-Beban Usaha` → BEBAN.
+- `7 - Pendapatan & Beban Lain-lain` tidak dipetakan secara tunggal. `PENDAPATAN_LAIN` menjadi pendapatan; `BEBAN_LAIN` dan `BEBAN_PAJAK` menjadi beban.
+- `ARUS_KAS` mengenali prefiks aktual `OP_`, `INV_`, dan `DAN_`; `NON_KAS` serta `INTERNAL_KAS_BANK` tidak dianggap klasifikasi arus kas.
+- `MODAL_KERJA` dibatasi pada aset lancar dan kewajiban jangka pendek; aset tetap, penyisihan piutang, utang jangka panjang, dan ekuitas ditolak.
+
+Hasil evaluasi predicate terhadap workbook yang diunggah (hanya akun aktif, detail, level 4):
+
+| Kategori validasi | Master | Tenant |
+|---|---:|---:|
+| Pendapatan | 42 | 42 |
+| Beban/HPP | 73 | 73 |
+| Investasi | 13 | 13 |
+| Modal kerja | 51 | 51 |
+| Arus kas | 159 | 159 |
+
+Kategori-kategori tersebut dapat tumpang tindih secara semantik. Khusus `ARUS_KAS`, akun yang sama dapat menjadi referensi klasifikasi LAK tanpa membuatnya dijumlahkan ke total pendapatan/beban/investasi/modal kerja. Total arus kas tetap terpisah dan non-additive sesuai keputusan Stage 2.
+
+Validasi silang ini merupakan evaluasi aturan terhadap snapshot XLSX, bukan bukti eksekusi Apps Script terhadap Google Sheets live. Master dan tenant yang diunggah memiliki jumlah akun aktif-detail-level 4 yang sama pada hasil pemeriksaan ini.
+
 ## 5. Integritas jurnal dan relasi
 Workbook tenant menunjukkan:
 - 185 record `tb_jurnal_header` dan 375 record `tb_jurnal_detail`.
