@@ -20,7 +20,7 @@ Memastikan GUI tenant, portal pengembang, navigasi, tab, formulir, tombol dinami
 | GUI-06 | Tab Tagihan & Utang dan panel Transfer RK mewarisi izin transaksi kas umum. | Ditambahkan `transaction.payable.write` dan `transaction.internal_transfer.write`, keduanya default hanya DIREKTUR/BENDAHARA. |
 | GUI-07 | Subtab Profil terlihat meskipun form di dalamnya memiliki permission berbeda. | Tab Identitas, SDM, Kebijakan, Unit, Publikasi, dan Akun Login masing-masing memeriksa permission. |
 | GUI-08 | PETUGAS_UNIT dapat mengelola master mitra tenant-wide walaupun tidak memiliki halaman Profil; bootstrap juga mengirim data kontak/kredit. | `saveMitra` dibatasi DIREKTUR/BENDAHARA; PETUGAS_UNIT hanya menerima ID, nama, dan peran mitra aktif untuk dropdown transaksi. |
-| GUI-09 | Aspek isolasi unit pada pembacaan bukti belum terbukti. | Belum ditutup; `getPrivateEvidenceBase64()` masih perlu menghubungkan file ke record dan unit yang berhak diakses. |
+| GUI-09 | Pembacaan bukti hanya memeriksa folder tenant, belum relasi record/unit. | Petugas yang mengetahui ID file dapat mencoba membaca bukti unit lain dalam folder tenant yang sama. | `getPrivateEvidenceBase64()` kini mensyaratkan file direferensikan jurnal dan seluruh jurnal yang memakai file itu berada dalam unit assignment Petugas. Dokumen legal tenant-wide tanpa unit ditolak untuk Petugas (fail closed). |
 
 ## Baseline halaman dari manifest
 
@@ -50,7 +50,8 @@ Catatan:
 - `AppAuth.js.html`: helper manifest untuk halaman/aksi/subtab; navigasi desktop, dock, bottom navigation, dan tombol tab mengikuti hak efektif.
 - `Index.html`: permission diterapkan pada formulir, tab transaksi, transfer RK, tab Profil, billing, LKD, aset, akrual, import, dan kepatuhan.
 - `AppBillingOps.js.html`, `AppImport.js.html`, `AppCompliance.js.html`, `AppAssistant.js.html`: tombol/handler dinamis memeriksa permission sebelum menjalankan aksi atau mengisi form.
-- `TestSuite.gs`: regression test coverage role set, ditambah batas default untuk utang, transfer RK, master mitra, jurnal, dan aset.
+- `Auth.gs`: pembacaan bukti oleh PETUGAS_UNIT memerlukan referensi pada `tb_jurnal_header` dan validasi `kode_unit` terhadap assignment; file yang tidak terikat record/unit ditolak.
+- `TestSuite.gs`: regression test coverage role set dan isolasi bukti unit, ditambah batas default untuk utang, transfer RK, master mitra, jurnal, dan aset.
 - `UI_PERMISSION_MANIFEST.md`: katalog permission dan gap audit.
 
 ## Validasi tahap ini
@@ -65,7 +66,7 @@ Catatan:
 ## Batasan yang masih terbuka
 
 1. **Audit CRUD endpoint belum selesai.** Semua endpoint, ekspor, hapus, pembatalan, reversal, koreksi, approval, download, dan tombol sekunder harus direkonsiliasi satu per satu dengan manifest.
-2. **Bukti lintas unit:** `getPrivateEvidenceBase64()` memastikan file berada dalam folder tenant, tetapi belum membuktikan bahwa file terkait dengan record/unit yang boleh dibaca PETUGAS_UNIT. Ini prioritas keamanan berikutnya.
+2. **Lampiran tenant-wide untuk PETUGAS_UNIT:** file kepatuhan/legal tanpa relasi `kode_unit` sengaja tidak dapat dibuka oleh Petugas. Jika dibutuhkan, harus dibuat izin baca dokumen tata kelola yang terpisah dan eksplisit; jangan melemahkan pemeriksaan unit bukti transaksi.
 3. **Mitra belum memiliki kode unit.** Petugas hanya menerima identitas minimum, tetapi pilihan mitra masih tenant-wide karena skema master tidak memiliki `kode_unit`. Jika mitra perlu dibatasi per unit, perlu desain relasi dan migrasi data tersendiri.
 4. **Pembacaan unit:** seluruh widget dan endpoint perlu diuji pada skenario assignment ALL, satu unit, beberapa unit, unit nonaktif, dan assignment kosong/tidak valid.
 5. **Perubahan kebijakan:** manifest di browser dapat stale sampai bootstrap/reload berikutnya. Endpoint tetap memeriksa kebijakan aktif pada setiap permintaan; UI perlu mekanisme refresh agar perubahan segera tercermin.
@@ -83,6 +84,6 @@ Catatan:
 - [ ] PENGAWAS/PENASIHAT: data baca tersedia; semua aksi tulis tersembunyi dan endpoint menolak.
 - [ ] PETUGAS_UNIT: Tagihan & Utang dan Transfer RK tidak tampil; Pindah Kas/Bank tetap tersedia.
 - [ ] PETUGAS_UNIT: master mitra tidak dapat diubah dan bootstrap tidak memuat kontak/alamat/batas kredit.
-- [ ] PETUGAS_UNIT: data dan bukti unit lain tidak dapat dibaca melalui UI maupun pemanggilan endpoint langsung.
+- [ ] PETUGAS_UNIT: data dan bukti jurnal unit lain tidak dapat dibaca melalui UI maupun pemanggilan endpoint langsung; lampiran legal tenant-wide tetap ditolak kecuali kebijakan khusus dibuat.
 - [ ] Uji unit scope ALL, satu unit, multi-unit, unit nonaktif, dan scope invalid.
 - [ ] Uji seluruh halaman dan interaksi pada mobile, tablet, desktop, keyboard-only, dan reduced-motion.
