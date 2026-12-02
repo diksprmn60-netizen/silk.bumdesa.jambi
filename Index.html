@@ -541,7 +541,7 @@
               <div class="alert-box alert-INFO" style="margin-bottom:10px;">
                 <strong>Panduan Singkat untuk Pengurus:</strong> Umumnya <strong>Kas / Bank / Piutang / Persediaan / Aset Tetap</strong> diisi pada kolom <strong>Debit</strong>, sedangkan <strong>Utang / Penyertaan Modal / Saldo Laba</strong> diisi pada kolom <strong>Kredit</strong>. Setiap baris menampilkan <em>Saldo Normal</em> akunnya agar tidak keliru sisi. Jika ada selisih awal, centang <em>Tutup selisih otomatis ke Saldo Laba (3.3.01.01)</em>.
               </div>
-              <form id="formSaldoAwal" onsubmit="handleSubmitSaldoAwal(event)">
+              <form id="formSaldoAwal" onsubmit="handleSubmitSaldoAwal(event)" data-ui-permission="saldo_awal.write">
                 <div class="grid-3">
                   <div class="form-group"><label>1. Tanggal Saldo Awal</label><input type="date" id="saTgl" onchange="enforceDateInFiscalYear(this, true)" required></div>
                   <div class="form-group"><label>2. Unit Usaha</label><select id="saUnit" class="unit-select"></select></div>
@@ -579,7 +579,7 @@
             <div id="tx-terima" class="card">
               <div class="card-title">Catat Penerimaan Kas / Bank</div>
               <div style="font-size:12px;color:#64748B;margin:-6px 0 10px;">Gunakan untuk uang masuk ke Kas/Bank (pendapatan usaha, setoran modal, atau pelunasan piutang). Bukan untuk pemindahan antar kas/bank sendiri (gunakan tab <em>Kas↔Bank &amp; RK</em>).</div>
-              <form class="tx-form" id="formTerimaKas" onsubmit="handleTerimaKas(event)">
+              <form class="tx-form" id="formTerimaKas" onsubmit="handleTerimaKas(event)" data-ui-permission="transaction.cash.write">
                 <div class="grid-3">
                   <div class="form-group"><label>Tanggal</label><input type="date" id="trmTgl" required></div>
                   <div class="form-group"><label>Unit Usaha</label><select id="trmUnit" class="unit-select"></select></div>
@@ -623,7 +623,7 @@
             <div id="tx-bayar" class="card hidden">
               <div class="card-title">Catat Pengeluaran Beban Operasional / Umum</div>
               <div style="font-size:12px;color:#64748B;margin:-6px 0 10px;">Gunakan untuk pembayaran biaya operasional/umum langsung dari Kas/Bank. Untuk pembelian barang dagangan/stok, gunakan menu <em>Usaha Dagang &amp; Stok</em>.</div>
-              <form class="tx-form" id="formBayarBeban" onsubmit="handleBayarBeban(event)">
+              <form class="tx-form" id="formBayarBeban" onsubmit="handleBayarBeban(event)" data-ui-permission="transaction.cash.write">
                 <div class="grid-3">
                   <div class="form-group"><label>Tanggal</label><input type="date" id="byrTgl" required></div>
                   <div class="form-group"><label>Unit Usaha</label><select id="byrUnit" class="unit-select"></select></div>
@@ -671,7 +671,7 @@
               <div class="grid-2">
                 <div>
                   <div class="card-title"><span class="lbl-easy">1. Catat Tagihan Belum Dibayar (Utang Baru)</span><span class="lbl-pro">1. Catat Tagihan Belum Dibayar (Beban Akrual / Utang)</span></div>
-                  <form class="tx-form" id="formTagihanUtang" onsubmit="handleTagihanUtang(event)">
+                  <form class="tx-form" id="formTagihanUtang" onsubmit="handleTagihanUtang(event)" data-ui-permission="transaction.cash.write">
                     <div class="form-group"><label>Tanggal Kejadian / Faktur</label><input type="date" id="utgTgl" required></div>
                     <div class="form-group"><label>Unit Usaha</label><select id="utgUnit" class="unit-select"></select></div>
                     <div class="form-group"><label>Akun Beban / Aset</label><select id="utgDebit" class="beban-select"></select></div>
@@ -692,7 +692,7 @@
                 </div>
                 <div>
                   <div class="card-title"><span class="lbl-easy">2. Bayar / Lunasi Utang</span><span class="lbl-pro">2. Pelunasan Utang (Anti Pembebanan Ganda)</span></div>
-                  <form class="tx-form" id="formLunasUtang" onsubmit="handleLunasUtang(event)">
+                  <form class="tx-form" id="formLunasUtang" onsubmit="handleLunasUtang(event)" data-ui-permission="transaction.cash.write">
                     <div class="form-group"><label>Tanggal Pembayaran</label><input type="date" id="lnsTgl" required></div>
                     <div class="form-group"><label>Unit Usaha</label><select id="lnsUnit" class="unit-select"></select></div>
                     <div class="form-group"><label>Jenis Utang yang Dilunasi</label>
@@ -721,7 +721,7 @@
               <div class="grid-2">
                 <div>
                   <div class="card-title">Mutasi Internal Kas ↔ Bank (Otomatis Bebas LAK)</div>
-                  <form class="tx-form" id="formPindahKas" onsubmit="handlePindahKas(event)">
+                  <form class="tx-form" id="formPindahKas" onsubmit="handlePindahKas(event)" data-ui-permission="transaction.cash.write">
                     <div class="form-group"><label>Tanggal</label><input type="date" id="pkTgl" required></div>
                     <div class="form-group"><label>Unit Usaha</label><select id="pkUnit" class="unit-select"></select></div>
                     <div class="form-group"><label>Dari Akun Kas/Bank</label><select id="pkDari" class="kas-select"></select></div>
@@ -818,7 +818,7 @@
                 </div>
                 <div id="juTplNoteBox" style="font-size:11.5px;color:var(--muted);margin-top:4px;">Pilih skenario jurnal standar untuk mengisi pasangan akun Debit/Kredit secara otomatis.</div>
               </div>
-              <form class="tx-form" id="formJurnalUmum" onsubmit="handleJurnalUmum(event)">
+              <form class="tx-form" id="formJurnalUmum" onsubmit="handleJurnalUmum(event)" data-ui-permission="transaction.journal.write">
                 <div class="grid-3">
                   <div class="form-group"><label>Tanggal</label><input type="date" id="juTgl" required></div>
                   <div class="form-group"><label>Unit Usaha</label><select id="juUnit" class="unit-select"></select></div>
@@ -896,7 +896,7 @@
 
             <div id="dg-retur" class="card hidden">
               <div class="card-title">Retur Penjualan Barang</div>
-              <form id="formReturJual" onsubmit="handleReturJual(event)">
+              <form id="formReturJual" onsubmit="handleReturJual(event)" data-ui-permission="dagang.retur.write">
                 <div class="grid-3">
                   <div class="form-group"><label>Tanggal</label><input type="date" id="rtTgl" required></div>
                   <div class="form-group"><label>Item Barang</label><select id="rtItem" class="item-select" required></select></div>
@@ -1011,7 +1011,7 @@
 
             <div id="bl-plg" class="card hidden">
               <div class="card-title">Pendaftaran Pelanggan Baru (Pemasangan &amp; Deposit Terpisah)</div>
-              <form id="formSavePelanggan" onsubmit="handleSavePelanggan(event)">
+              <form id="formSavePelanggan" onsubmit="handleSavePelanggan(event)" data-ui-permission="billing.customer.write">
                 <div class="grid-3">
                   <div class="form-group"><label>No. Sambungan / ID</label><input type="text" id="plgNo" placeholder="PAM-001"></div>
                   <div class="form-group"><label>Nama Pelanggan</label><input type="text" id="plgNama" required></div>
@@ -1034,7 +1034,7 @@
 
             <div id="bl-tarif" class="card hidden">
               <div class="card-title">Konfigurasi Layer Tarif (Flat / Meter Tunggal / Meter Progresif)</div>
-              <form id="formSaveTarif" onsubmit="handleSaveTarif(event)">
+              <form id="formSaveTarif" onsubmit="handleSaveTarif(event)" data-ui-permission="billing.tariff.write">
                 <div class="grid-3">
                   <div class="form-group"><label>Kelompok Pelanggan</label>
                     <select id="trfKelompok">
@@ -1086,7 +1086,7 @@
           <div id="page-manufaktur" class="tenant-page hidden">
             <div class="card">
               <div class="card-title"><span class="lbl-easy">Catat Biaya &amp; Hasil Produksi / Budi Daya</span><span class="lbl-pro">Batch Produksi / Siklus Budi Daya (Bahan Baku → WIP 1.1.05.03 → Barang Jadi 1.1.05.04)</span></div>
-              <form id="formNewBatch" onsubmit="handleCreateBatch(event)" class="grid-4">
+              <form id="formNewBatch" onsubmit="handleCreateBatch(event)" class="grid-4" data-ui-permission="manufaktur.batch.write">
                 <div class="form-group"><label>Unit Usaha</label><select id="bchUnit" class="unit-select"></select></div>
                 <div class="form-group"><label>Nama Batch / Siklus</label><input type="text" id="bchNama" required placeholder="Keripik Pisang Batch #1"></div>
                 <div class="form-group"><label>Target Item Barang Jadi</label><select id="bchItemJadi" class="item-select"></select></div>
@@ -1100,7 +1100,7 @@
           <div id="page-lkd" class="tenant-page hidden">
             <div class="card">
               <div class="card-title">Penyaluran &amp; Angsuran Pinjaman LKD<span class="coa-code-hint"> (SPP 1.1.03.04 / UEP 1.1.03.05)</span></div>
-              <form id="formCairLkd" onsubmit="handleCairLkd(event)">
+              <form id="formCairLkd" onsubmit="handleCairLkd(event)" data-ui-permission="lkd.disburse">
                 <div class="grid-4">
                   <div class="form-group"><label>Tanggal Cair</label><input type="date" id="lkdTgl" required></div>
                   <div class="form-group"><label>Unit LKD</label><select id="lkdUnit" class="unit-select"></select></div>
@@ -1123,7 +1123,7 @@
           <div id="page-aset" class="tenant-page hidden">
             <div class="card">
               <div class="card-title"><span class="lbl-easy">Catat Aset &amp; Inventaris Desa</span><span class="lbl-pro">Perolehan Aset Tetap, KDP, &amp; Inventaris Aset Desa</span></div>
-              <form id="formAset" onsubmit="handleSaveAset(event)">
+              <form id="formAset" onsubmit="handleSaveAset(event)" data-ui-permission="aset.manage">
                 <div class="grid-3">
                   <div class="form-group"><label>Unit Usaha</label><select id="astUnit" class="unit-select"></select></div>
                   <div class="form-group"><label>Nama Aset</label><input type="text" id="astNama" required placeholder="Pompa Air / Gedung Gerai / Motor"></div>
@@ -1241,7 +1241,7 @@
               <div class="grid-2" style="margin-top:12px;">
                 <div class="kpi-box">
                   <div class="kpi-label">3. Penyisihan Piutang Tak Tertagih (0.5% / 10% / 50% / 100%)</div>
-                  <form id="formPenyisihan" onsubmit="handleRunPenyisihan(event)" style="margin-top:8px;">
+                  <form id="formPenyisihan" onsubmit="handleRunPenyisihan(event)" style="margin-top:8px;" data-ui-permission="akrual.run">
                     <div class="grid-2">
                       <div class="form-group"><label>Tgl Penilaian</label><input type="date" id="pnyTgl" required></div>
                       <div class="form-group"><label>Jenis Piutang yang Dinilai</label>
@@ -1270,7 +1270,7 @@
                 </div>
                 <div class="kpi-box">
                   <div class="kpi-label">4. Stok Opname Sisa Fisik ATK Akhir Periode (Opsional)</div>
-                  <form id="formAtkOpname" onsubmit="handleStokOpnameAtk(event)" style="margin-top:8px;">
+                  <form id="formAtkOpname" onsubmit="handleStokOpnameAtk(event)" style="margin-top:8px;" data-ui-permission="akrual.run">
                     <div class="form-group"><label>Tanggal Penyesuaian</label><input type="date" id="atkTgl" required></div>
                     <div class="form-group"><label>Unit</label><select id="atkUnit" class="unit-select"></select></div>
                     <div class="form-group"><label>Nilai Sisa Fisik ATK (Rp)</label><input type="text" id="atkSisa" class="rp-input" required></div>
@@ -1280,7 +1280,7 @@
                   <hr style="margin:14px 0;border:0;border-top:1px solid #CBD5E1;">
                   <div class="kpi-label" style="color:#B91C1C;">5. Tutup Buku Tahunan &amp; Kunci Periode (Khusus Direktur)</div>
                   <p style="font-size:11.5px;color:#64748B;">Membuka checklist audit pra-tutup buku, memverifikasi 0 jurnal pending, Neraca balance, eliminasi RK = 0, serta konfirmasi ketik ganda.</p>
-                  <button id="btnTutupBuku" class="btn btn-danger btn-sm" onclick="handleTutupBuku()">Periksa Checklist &amp; Tutup Buku Tahunan</button>
+                  <button id="btnTutupBuku" class="btn btn-danger btn-sm" onclick="handleTutupBuku()" data-ui-permission="year.close">Periksa Checklist &amp; Tutup Buku Tahunan</button>
                 </div>
               </div>
             </div>
@@ -1452,7 +1452,7 @@
 
             <div class="card" id="complianceEditCard">
               <div class="card-title">Unggah / Perbarui / Catat Status Dokumen Legal &amp; BA Musdes (Berversi)</div>
-              <form id="formComplianceDoc" onsubmit="handleSaveComplianceDoc(event)">
+              <form id="formComplianceDoc" onsubmit="handleSaveComplianceDoc(event)" data-ui-permission="compliance.document.write">
                 <div class="grid-3">
                   <div class="form-group">
                     <label>Jenis Dokumen Wajib</label>
@@ -1538,7 +1538,7 @@
             <div id="pf-t1" class="card">
               <div class="card-title">Identitas Dasar &amp; Legalitas Badan Hukum</div>
               <div id="pfAutoSummary" class="grid-4" style="margin-bottom:14px;"></div>
-              <form id="formProfilT1" onsubmit="handleSaveProfilT1(event)">
+              <form id="formProfilT1" onsubmit="handleSaveProfilT1(event)" data-ui-permission="profile.identity.write">
                 <div class="grid-3">
                   <div class="form-group"><label>Nama Resmi BUMDesa</label><input type="text" id="pfNama" required></div>
                   <div class="form-group"><label>Nomor Sertifikat AHU Kemenkumham</label><input type="text" id="pfAhu"></div>
@@ -1570,7 +1570,7 @@
 
             <div id="pf-t2" class="card hidden">
               <div class="card-title">Struktur Organisasi, Pengurus, &amp; SDM (Periodisasi PP 11/2021 &amp; UU 3/2024)</div>
-              <form id="formSdm" onsubmit="handleSaveSdm(event)">
+              <form id="formSdm" onsubmit="handleSaveSdm(event)" data-ui-permission="profile.sdm.write">
                 <div class="grid-4">
                   <div class="form-group"><label>Nama Lengkap</label><input type="text" id="sdmNama" required></div>
                   <div class="form-group"><label>Jabatan</label>
@@ -1602,7 +1602,7 @@
 
             <div id="pf-t3" class="card hidden">
               <div class="card-title">Kebijakan Akuntansi (SK Direksi), Pembagian Laba AD/ART, &amp; Soft-Close</div>
-              <form id="formKebijakan" onsubmit="handleSaveKebijakan(event)">
+              <form id="formKebijakan" onsubmit="handleSaveKebijakan(event)" data-ui-permission="profile.policy.write">
                 <!-- BAGIAN A: PEMBAGIAN LABA AD/ART + ALOKASI MANUAL -->
                 <div class="card" style="background:#F8FAFC;padding:12px;margin-bottom:12px;">
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
@@ -1705,7 +1705,7 @@
 
             <div id="pf-t4" class="card hidden">
               <div class="card-title">Unit Usaha (KBLI &amp; Dynamic Feature Toggle) &amp; Daftar Mitra</div>
-              <form id="formUnit" onsubmit="handleSaveUnit(event)">
+              <form id="formUnit" onsubmit="handleSaveUnit(event)" data-ui-permission="profile.unit.write">
                 <div class="grid-4">
                   <div class="form-group"><label>Kode Unit (2–6 huruf, mis. PAM/WIFI/LPG)</label><input type="text" id="unKode" required maxlength="6"></div>
                   <div class="form-group"><label>Nama Unit Usaha</label><input type="text" id="unNama" required></div>
@@ -1738,7 +1738,7 @@
 
               <hr style="margin:16px 0;border:0;border-top:1px solid #D8E1EB;">
               <div class="card-title">Tambah Mitra Bisnis (Debitur / Kreditur Non-Pelanggan)</div>
-              <form id="formMitra" onsubmit="handleSaveMitra(event)" class="grid-4">
+              <form id="formMitra" onsubmit="handleSaveMitra(event)" class="grid-4" data-ui-permission="profile.mitra.write">
                 <div class="form-group"><label>Nama Mitra</label><input type="text" id="mtrNama" required></div>
                 <div class="form-group"><label>Peran</label><select id="mtrPeran"><option value="KEDUANYA">Debitur &amp; Kreditur</option><option value="DEBITUR">Debitur</option><option value="KREDITUR">Kreditur</option></select></div>
                 <div class="form-group"><label>Kontak WA</label><input type="text" id="mtrWa"></div>
@@ -1748,7 +1748,7 @@
 
             <div id="pf-t5" class="card hidden">
               <div class="card-title">Identitas Publikasi, Logo BUMDesa, &amp; Kalkulator 14 Indikator (Kepmendesa PDT 578/2026)</div>
-              <form id="formPublikasi" onsubmit="handleSavePublikasi(event)">
+              <form id="formPublikasi" onsubmit="handleSavePublikasi(event)" data-ui-permission="profile.publication.write">
                 <div class="grid-2" style="margin-bottom:8px;">
                   <div class="form-group">
                     <label>Logo Resmi BUMDesa (PNG/JPG — Otomatis Tampil di Kop Laporan Keuangan)</label>
