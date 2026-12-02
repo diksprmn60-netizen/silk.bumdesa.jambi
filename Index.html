@@ -970,15 +970,15 @@
             <div id="bl-meter" class="card">
               <div class="card-title">
                 <span>Penerbitan Tagihan Bulanan (Akrual Batch)</span>
-                <button class="btn btn-success btn-sm" onclick="handleRunBillingFlat()">Generate Tagihan Flat Serentak</button>
+                <button class="btn btn-success btn-sm" onclick="handleRunBillingFlat()" data-ui-permission="billing.payment.write">Generate Tagihan Flat Serentak</button>
               </div>
               <p style="font-size:12px;color:#64748B;margin-top:0;">
                 Daftar di bawah otomatis hanya menampilkan pelanggan <strong>bermeter</strong> (pelanggan PAM Flat / WiFi ditagih lewat tombol hijau di atas).
               </p>
               <div class="table-wrap"><table id="tblCatatMeter"></table></div>
               <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
-                <button class="btn btn-primary" onclick="handleSubmitMeterBatch(false)">Terbitkan Tagihan Meter Sekarang</button>
-                <button class="btn btn-outline" onclick="handleSubmitMeterBatch(true)">Simpan ke Antrean Offline HP</button>
+                <button class="btn btn-primary" onclick="handleSubmitMeterBatch(false)" data-ui-permission="billing.payment.write">Terbitkan Tagihan Meter Sekarang</button>
+                <button class="btn btn-outline" onclick="handleSubmitMeterBatch(true)" data-ui-permission="billing.payment.write">Simpan ke Antrean Offline HP</button>
               </div>
             </div>
 
@@ -1003,7 +1003,7 @@
               <div class="grid-2" style="margin-bottom:10px;">
                 <div class="form-group"><label>Setor ke Akun Kas / Bank</label><select id="kolTujuan" class="kas-select"></select></div>
                 <div class="form-group" style="display:flex;align-items:flex-end;">
-                  <button class="btn btn-success" onclick="handleSetorKolektor()">Terima Setoran Terpilih</button>
+                  <button class="btn btn-success" onclick="handleSetorKolektor()" data-ui-permission="billing.collector.manage">Terima Setoran Terpilih</button>
                 </div>
               </div>
               <div class="table-wrap"><table id="tblKolektorPending"></table></div>
@@ -1423,15 +1423,15 @@
                   <input type="file" id="importTemplateFile" accept=".xlsx,.xls,.csv,.tsv,.txt">
                 </div>
                 <div>
-                  <button type="button" class="btn btn-primary btn-sm" onclick="handleImportTemplateFile()">Upload &amp; Import Data</button>
+                  <button type="button" class="btn btn-primary btn-sm" onclick="handleImportTemplateFile()" data-ui-permission="import.data.write">Upload &amp; Import Data</button>
                 </div>
               </div>
 
               <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                <button type="button" class="btn btn-outline btn-sm" onclick="handleManualSnapshotBackup()">Buat Backup Snapshot Sekarang</button>
-                <button type="button" class="btn btn-outline btn-sm" onclick="refreshImportSnapshots()">Muat Daftar Snapshot</button>
-                <select id="importSnapshotSelect" style="width:auto;min-width:250px;padding:5px 8px;font-size:12px;"></select>
-                <button type="button" class="btn btn-danger btn-sm" onclick="handleRollbackSnapshot()">Rollback ke Snapshot Terpilih</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="handleManualSnapshotBackup()" data-ui-permission="import.snapshot.create">Buat Backup Snapshot Sekarang</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="refreshImportSnapshots()" data-ui-permission="import.snapshot.read">Muat Daftar Snapshot</button>
+                <select id="importSnapshotSelect" style="width:auto;min-width:250px;padding:5px 8px;font-size:12px;" data-ui-permission="import.snapshot.read"></select>
+                <button type="button" class="btn btn-danger btn-sm" onclick="handleRollbackSnapshot()" data-ui-permission="import.snapshot.rollback">Rollback ke Snapshot Terpilih</button>
               </div>
 
               <div id="importResultBox" style="margin-top:8px;"></div>
