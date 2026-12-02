@@ -1813,6 +1813,31 @@
         </section>
       </main>
     </div>
+  <!-- SILK AI Assistant: recommendation only; no direct posting capability -->
+  <div id="silkAssistantLauncher" style="position:fixed;right:22px;bottom:24px;z-index:9000;">
+    <button type="button" class="btn btn-primary" onclick="silkAssistantToggle()" style="border-radius:999px;padding:12px 18px;box-shadow:0 8px 24px rgba(15,23,42,.22);">✦ Asisten SILK</button>
+  </div>
+  <section id="silkAssistantPanel" class="card hidden" aria-label="Asisten Akuntansi SILK" style="position:fixed;right:20px;bottom:82px;width:min(440px,calc(100vw - 24px));height:min(680px,calc(100vh - 110px));z-index:9001;display:flex;flex-direction:column;padding:0;overflow:hidden;box-shadow:0 18px 55px rgba(15,23,42,.24);">
+    <header style="padding:13px 15px;background:#1B365D;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div><strong>Asisten Akuntansi SILK</strong><div style="font-size:11px;opacity:.8;">Pemahaman transaksi &amp; konsultasi akuntansi</div></div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="silkAssistantToggle()" style="color:#fff;border-color:rgba(255,255,255,.5);">Tutup</button>
+    </header>
+    <div style="padding:10px 12px;border-bottom:1px solid #E2E8F0;">
+      <div style="display:flex;gap:6px;">
+        <button id="silkAssistantModeTx" type="button" class="btn btn-primary btn-sm" onclick="silkAssistantSetMode('TRANSAKSI')">Asisten Transaksi</button>
+        <button id="silkAssistantModeConsult" type="button" class="btn btn-outline btn-sm" onclick="silkAssistantSetMode('KONSULTASI')">Konsultasi Akuntansi</button>
+      </div>
+      <div id="silkAssistantStatus" style="font-size:11px;color:#64748B;margin-top:7px;">Memeriksa konfigurasi...</div>
+    </div>
+    <div id="silkAssistantMessages" aria-live="polite" style="flex:1;overflow:auto;padding:12px;background:#F8FAFC;"></div>
+    <form id="silkAssistantForm" onsubmit="silkAssistantSend(event)" style="padding:10px;border-top:1px solid #E2E8F0;background:#fff;">
+      <textarea id="silkAssistantInput" rows="3" maxlength="2000" placeholder="Ceritakan transaksi atau ajukan pertanyaan akuntansi..." style="width:100%;resize:vertical;margin-bottom:7px;"></textarea>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <span style="font-size:10px;color:#64748B;">Draft dan rekomendasi saja — tidak melakukan posting.</span>
+        <button id="silkAssistantSend" type="submit" class="btn btn-primary btn-sm">Kirim</button>
+      </div>
+    </form>
+  </section>
     <nav id="mobileBottomNav" class="mobile-bottom-nav no-print hidden" aria-label="Navigasi Cepat HP"></nav>
   </div>
 
@@ -1829,5 +1854,6 @@
   <?!= includeHtml_('AppImport.js'); ?>
   <?!= includeHtml_('AppCompliance.js'); ?>
   <?!= includeHtml_('Help.js'); ?>
+  <?!= includeHtml_('AppAssistant.js'); ?>
 </body>
 </html>
