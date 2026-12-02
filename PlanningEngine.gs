@@ -229,7 +229,7 @@ function evaluatePlanningEarlyWarnings(token, fiscalYear) {
   const monthNow = new Date().getFullYear() === year ? new Date().getMonth()+1 : (new Date().getFullYear() > year ? 12 : 0);
   const alerts = [];
   plans.forEach(function (plan) {
-    kpis.filter(function (k) { return k.id_plan === plan.id_plan && String(k.status_aktif).toUpperCase() === 'AKTIF'; }).forEach(function (kpi) {
+    kpis.filter(function (k) { return k.id_plan === plan.id_plan && String(k.status_aktif).toUpperCase() === 'AKTIF' && String(k.frekuensi).toUpperCase() === 'BULANAN'; }).forEach(function (kpi) {
       if (ctx.role === 'PETUGAS_UNIT' && String(ctx.session.kode_unit_akses).toUpperCase().split(',').indexOf(String(kpi.kode_unit).toUpperCase()) < 0 && String(ctx.session.kode_unit_akses).toUpperCase() !== 'ALL') return;
       const elapsed = Math.max(0, Math.min(12, monthNow));
       if (!elapsed) return;
