@@ -3,7 +3,7 @@
  * Tenant-local schema is additive and lazily initialized. No Master DB mutation.
  */
 const PLANNING_DB_SCHEMA_ = {
-  tb_plan_header: ['id_plan','nama_rencana','jenis_rencana','periode_mulai','periode_selesai','tahun_anggaran','scope_type','kode_unit','status','versi','baseline_json','dasar_penetapan','created_by','created_at','submitted_by','submitted_at','approved_by','approved_at'],
+  tb_plan_header: ['id_plan','nama_rencana','jenis_rencana','periode_mulai','periode_selesai','tahun_anggaran','scope_type','kode_unit','status','versi','baseline_json','dasar_penetapan','created_by','created_at','submitted_by','submitted_at','approved_by','approved_at','reviewed_by','reviewed_at','review_note','ratification_body','ratification_reference','ratification_date'],
   tb_plan_objective: ['id_objective','id_plan','kode_unit','sasaran','uraian','perspektif','prioritas','status_aktif'],
   tb_plan_kpi: ['id_kpi','id_plan','id_objective','kode_unit','nama_indikator','definisi','satuan','arah_kinerja','baseline_value','target_value','frekuensi','sumber_data','status_aktif'],
   tb_plan_budget: ['id_budget','id_plan','kode_unit','tahun_anggaran','nama_anggaran','status','versi','total_anggaran','created_by','created_at','submitted_at','approved_at'],
@@ -239,4 +239,120 @@ function evaluatePlanningEarlyWarnings(token, fiscalYear) {
     });
   });
   return { ok:true, evaluated_year:year, created_count:alerts.length, alerts:alerts, note:'Peringatan KPI berbasis aturan kumulatif V1; bukan penilaian otomatis atas fraud atau penyimpangan.' };
+}
+
+
+function savePlanningBudget(token, payload) {
+  const ctx = planningSession_(token, ['DIREKTUR','BENDAHARA']);
+  const p = payload || {};
+  const plans = readTableAsObjects_(ctx.ss, 'tb_plan_header');
+  const plan = plans.find(function (x) { return String(x.id_plan) === String(p.id_plan); });
+  if (!plan || ['DRAFT','RETURNED'].indexOf(String(plan.status).toUpperCase()) < 0) throw new Error('Anggaran hanya dapat dibuat untuk rencana DRAFT/RETURNED.');
+  const year = Number(p.tahun_anggaran || plan.tahun_anggaran);
+  if (year < Number(plan.periode_mulai.substring(0,4)) || year > Number(plan.periode_selesai.substring(0,4))) throw new Error('Tahun anggaran di luar periode rencana.');
+  const unit = planningCheckUnit_(ctx.session, ctx.role, plan.kode_unit, plan.scope_type === 'KONSOLIDASI');
+  const lines = Array.isArray(p.lines) ? p.lines : [];
+  if (!lines.length || lines.length > 300) throw new Error('Anggaran harus memiliki 1–300 baris.');
+  const coaMap = getCoaMap_(ctx.ss);
+  const clean = lines.map(function (line) {
+    const code = String(line.kode_akun || '').trim();
+    const coa = coaMap[code];
+    if (!coa || String(coa.status_aktif).toUpperCase() !== 'AKTIF') throw new Error('COA tidak aktif/tidak ditemukan: ' + code);
+    if (coa.tipe_baris && /HEADER|GROUP|INDUK/i.test(String(coa.tipe_baris))) throw new Error('COA induk tidak dapat dipakai pada anggaran: ' + code);
+    if (coa.level !== '' && coa.level !== null && coa.level !== undefined && Number(coa.level) < 4) throw new Error('Pilih akun COA detail: ' + code);
+    const month = String(line.periode_bulan || '');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || Number(month.substring(0,4)) !== year) throw new Error('Periode anggaran harus bulan dalam tahun anggaran.');
+    const amount = Number(line.nominal);
+    if (!isFinite(amount) || amount < 0) throw new Error('Nominal anggaran harus angka non-negatif.');
+    const kind = String(line.jenis_anggaran || '').toUpperCase();
+    if (['PENDAPATAN','BEBAN','INVESTASI','MODAL_KERJA','ARUS_KAS'].indexOf(kind) < 0) throw new Error('Jenis anggaran tidak valid.');
+    return { id_line:generateId_('PBL'), kode_unit:unit, periode_bulan:month, kode_akun:code, jenis_anggaran:kind,
+      uraian:String(line.uraian || '').trim(), nominal:amount, created_at:nowWibIso_() };
+  });
+  const existing = readTableAsObjects_(ctx.ss, 'tb_plan_budget').filter(function (b) { return b.id_plan === plan.id_plan && String(b.status).toUpperCase() === 'DRAFT'; });
+  const version = existing.reduce(function (n,b) { return Math.max(n, Number(b.versi || 0)); }, 0) + 1;
+  const budgetId = generateId_('BDG'), now = nowWibIso_();
+  const total = clean.reduce(function (n,l) { return n + l.nominal; }, 0);
+  const header = { id_budget:budgetId, id_plan:plan.id_plan, kode_unit:unit, tahun_anggaran:year,
+    nama_anggaran:String(p.nama_anggaran || ('Anggaran ' + year)).trim(), status:'DRAFT', versi:version,
+    total_anggaran:total, created_by:ctx.session.user_id, created_at:now };
+  appendObjectRow_(ctx.ss, 'tb_plan_budget', header);
+  try {
+    existing.forEach(function (b) {
+      const sh = ctx.ss.getSheetByName('tb_plan_budget'), vals = sh.getDataRange().getValues(), heads = vals[0].map(String);
+      const ix = heads.indexOf('id_budget'), st = heads.indexOf('status');
+      for (let i=1;i<vals.length;i++) if (String(vals[i][ix])===String(b.id_budget)) sh.getRange(i+1,st+1).setValue('SUPERSEDED');
+    });
+    appendObjectsBatch_(ctx.ss, 'tb_plan_budget_line', clean.map(function (l) { l.id_budget=budgetId; return l; }));
+    planningAudit_(ctx.ss, ctx.session, 'SAVE_PLANNING_BUDGET', budgetId, 'Membuat versi anggaran ' + version + ' untuk ' + plan.nama_rencana);
+  } catch (e) {
+    throw new Error('Anggaran gagal diselesaikan. Periksa audit dan data tenant; tidak ada jaminan transaksi atomik: ' + e.message);
+  }
+  return { ok:true, id_budget:budgetId, versi:version, total_anggaran:total, line_count:clean.length };
+}
+
+function submitPlanningPlan(token, planId) {
+  const ctx = planningSession_(token, ['DIREKTUR','SEKRETARIS','BENDAHARA']);
+  const plans = readTableAsObjects_(ctx.ss, 'tb_plan_header');
+  const plan = plans.find(function (p) { return String(p.id_plan) === String(planId); });
+  if (!plan || ['DRAFT','RETURNED'].indexOf(String(plan.status).toUpperCase()) < 0) throw new Error('Rencana tidak berada pada status yang dapat diajukan.');
+  const objectives = readTableAsObjects_(ctx.ss, 'tb_plan_objective').filter(function (x) { return x.id_plan === plan.id_plan; });
+  const kpis = readTableAsObjects_(ctx.ss, 'tb_plan_kpi').filter(function (x) { return x.id_plan === plan.id_plan; });
+  const budgets = readTableAsObjects_(ctx.ss, 'tb_plan_budget').filter(function (x) { return x.id_plan === plan.id_plan && String(x.status).toUpperCase() === 'DRAFT'; });
+  if (!objectives.length || !kpis.length || !budgets.length) throw new Error('Sebelum diajukan, rencana wajib memiliki sasaran, KPI, dan anggaran.');
+  const budgetIds = {}; budgets.forEach(function (b) { budgetIds[b.id_budget] = true; });
+  const lines = readTableAsObjects_(ctx.ss, 'tb_plan_budget_line').filter(function (l) { return budgetIds[l.id_budget]; });
+  if (!lines.length) throw new Error('Anggaran belum memiliki rincian.');
+  const now=nowWibIso_(), before=plan.status;
+  planningUpdatePlanFields_(ctx.ss, plan.id_plan, {status:'SUBMITTED',submitted_by:ctx.session.user_id,submitted_at:now});
+  planningWorkflow_(ctx.ss, ctx.session, plan.id_plan, 'SUBMIT', before, 'SUBMITTED', 'Diajukan untuk review');
+  planningAudit_(ctx.ss, ctx.session, 'SUBMIT_PLANNING_PLAN', plan.id_plan, 'Mengajukan rencana ' + plan.nama_rencana);
+  return {ok:true,status:'SUBMITTED'};
+}
+
+function reviewPlanningPlan(token, payload) {
+  const ctx = planningSession_(token, ['DIREKTUR','BENDAHARA','PENGAWAS','PENASIHAT']);
+  const p=payload||{}, plan=readTableAsObjects_(ctx.ss,'tb_plan_header').find(function(x){return x.id_plan===String(p.id_plan);});
+  if(!plan || String(plan.status).toUpperCase()!=='SUBMITTED') throw new Error('Rencana tidak sedang menunggu review.');
+  if(String(plan.created_by)===String(ctx.session.user_id)) throw new Error('Pemisahan tugas: penyusun tidak dapat mereview rencananya sendiri.');
+  const note=String(p.catatan||'').trim(), decision=String(p.keputusan||'').toUpperCase();
+  if(!note) throw new Error('Catatan review wajib diisi.');
+  if(['RETURNED','READY_FOR_RATIFICATION'].indexOf(decision)<0) throw new Error('Keputusan review tidak valid.');
+  const before=plan.status, now=nowWibIso_();
+  planningUpdatePlanFields_(ctx.ss,plan.id_plan,{status:decision,reviewed_by:ctx.session.user_id,reviewed_at:now,review_note:note});
+  planningWorkflow_(ctx.ss,ctx.session,plan.id_plan,'REVIEW',before,decision,note);
+  planningAudit_(ctx.ss,ctx.session,'REVIEW_PLANNING_PLAN',plan.id_plan,'Review '+decision+': '+note);
+  return {ok:true,status:decision};
+}
+
+function recordPlanningRatification(token, payload) {
+  const ctx = planningSession_(token, ['DIREKTUR']);
+  const p=payload||{}, plan=readTableAsObjects_(ctx.ss,'tb_plan_header').find(function(x){return x.id_plan===String(p.id_plan);});
+  if(!plan || String(plan.status).toUpperCase()!=='READY_FOR_RATIFICATION') throw new Error('Rencana belum siap dicatat pengesahannya.');
+  if(String(plan.created_by)===String(ctx.session.user_id)) throw new Error('Penyusun rencana tidak dapat mencatat pengesahan sendiri.');
+  const body=String(p.ratification_body||'').trim(), ref=String(p.ratification_reference||'').trim(), date=String(p.ratification_date||'');
+  if(!body || !ref || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Badan/Forum pengesah, nomor keputusan/notulen, dan tanggal wajib diisi.');
+  const before=plan.status, now=nowWibIso_();
+  planningUpdatePlanFields_(ctx.ss,plan.id_plan,{status:'APPROVED',approved_by:ctx.session.user_id,approved_at:now,ratification_body:body,ratification_reference:ref,ratification_date:date});
+  const budgets=readTableAsObjects_(ctx.ss,'tb_plan_budget').filter(function(b){return b.id_plan===plan.id_plan && String(b.status).toUpperCase()==='DRAFT';});
+  const sh=ctx.ss.getSheetByName('tb_plan_budget');
+  if(sh && sh.getLastRow()>1){const vals=sh.getDataRange().getValues(),h=vals[0].map(String),ix=h.indexOf('id_budget'),st=h.indexOf('status');for(let i=1;i<vals.length;i++)if(budgets.some(function(b){return b.id_budget===String(vals[i][ix]);}))sh.getRange(i+1,st+1).setValue('APPROVED');}
+  const snapshot={header:plan,budgets:budgets,budget_lines:readTableAsObjects_(ctx.ss,'tb_plan_budget_line').filter(function(l){return budgets.some(function(b){return b.id_budget===l.id_budget;});}),objectives:readTableAsObjects_(ctx.ss,'tb_plan_objective').filter(function(x){return x.id_plan===plan.id_plan;}),kpis:readTableAsObjects_(ctx.ss,'tb_plan_kpi').filter(function(x){return x.id_plan===plan.id_plan;})};
+  appendObjectRow_(ctx.ss,'tb_plan_version',{id_version:generateId_('PLV'),id_plan:plan.id_plan,versi:Number(plan.versi||1),snapshot_json:JSON.stringify(snapshot),alasan_perubahan:'Baseline disahkan: '+ref,created_by:ctx.session.user_id,created_at:now});
+  planningWorkflow_(ctx.ss,ctx.session,plan.id_plan,'RATIFY',before,'APPROVED','Pengesahan '+body+' nomor '+ref+' tanggal '+date);
+  planningAudit_(ctx.ss,ctx.session,'RATIFY_PLANNING_PLAN',plan.id_plan,'Mencatat pengesahan '+body+' nomor '+ref);
+  return {ok:true,status:'APPROVED'};
+}
+
+function planningUpdatePlanFields_(ss, planId, fields) {
+  const sh=ss.getSheetByName('tb_plan_header'), values=sh.getDataRange().getValues(), headers=values[0].map(String), idCol=headers.indexOf('id_plan');
+  Object.keys(fields).forEach(function(key){const col=headers.indexOf(key);if(col<0)throw new Error('Kolom rencana tidak tersedia: '+key);});
+  for(let i=1;i<values.length;i++) if(String(values[i][idCol])===String(planId)){
+    Object.keys(fields).forEach(function(key){sh.getRange(i+1,headers.indexOf(key)+1).setValue(fields[key]);});return;
+  }
+  throw new Error('Rencana tidak ditemukan saat perubahan status.');
+}
+
+function planningWorkflow_(ss,session,planId,action,before,after,note) {
+  appendObjectRow_(ss,'tb_plan_workflow_log',{id_log:generateId_('PWL'),id_plan:planId,aksi:action,status_sebelum:before,status_sesudah:after,aktor_user_id:session.user_id,aktor_username:session.username,aktor_role:getEffectiveRoleForSession_(session),catatan:note,waktu_wib:nowWibIso_()});
 }
