@@ -6,7 +6,7 @@ Source of truth: active server-side guard policy in Master DB (`tb_authority_pol
 
 ## 1. Purpose
 
-The manifest currently maps 14 pages and 32 actions and is returned as `ui_permissions` in `getInitialDashboardData()`. It exposes effective page visibility and selected action permissions to the authenticated tenant frontend.
+The manifest currently maps 14 pages and 33 actions and is returned as `ui_permissions` in `getInitialDashboardData()`. It exposes effective page visibility and selected action permissions to the authenticated tenant frontend.
 
 The manifest is a presentation contract only. It does not authorize an operation. Every server endpoint must continue to call `requireAuth_()` and enforce tenant/unit scope independently.
 
@@ -67,6 +67,7 @@ Page visibility means the role has a relevant read/workspace guard. It does not 
 | `aset.manage` | DIREKTUR, BENDAHARA | Asset acquisition and KDP capitalization |
 | `akrual.run` | DIREKTUR, BENDAHARA | Monthly adjustment, receivable allowance, ATK adjustment |
 | `year.close` | DIREKTUR | `runTutupBukuTahunan` |
+| `audit.trail.read` | BPKP_DEV, DIREKTUR, PENGAWAS, PENASIHAT | Read/filter/export tenant audit trail (`getBukuPembantu('AUDIT_TRAIL')`); shares `auditTrailBaseRoles_()` with endpoint |
 | `import.snapshot.create` | DIREKTUR, BENDAHARA, PETUGAS_UNIT, BPKP_DEV | Create import snapshot |
 | `import.snapshot.read` | DIREKTUR, BENDAHARA, BPKP_DEV | List snapshots |
 | `import.data.write` | DIREKTUR, BENDAHARA, PETUGAS_UNIT, BPKP_DEV | Import data template |
@@ -92,6 +93,7 @@ BPKP_DEV is not a normal tenant account. These rules apply to BPKP_DEV only whil
 - `canAccessTenantSubTab_()` controls selected sensitive sub-tabs.
 - Elements with `data-ui-permission="<action-key>"` are hidden when the manifest says false.
 - Dynamic table actions (journal decisions/corrections, meter billing, payment, production batch, LKD installment, asset capitalization, compliance revise/revoke, import snapshot) use the same permission keys and handler-level UX checks.
+- Audit Trail read/filter and CSV export buttons plus handlers use `audit.trail.read`; server endpoint uses the same `auditTrailBaseRoles_()` source.
 - The frontend falls back to the prior baseline page list only when loading an old cached bootstrap without a manifest. Action controls fail closed when a manifest is absent.
 - Sensitive sub-tabs and panels are driven by action permissions, not a second hardcoded PETUGAS_UNIT restriction; panel visibility is reversible when BPKP_DEV changes simulated role or policy.
 
@@ -106,7 +108,7 @@ BPKP_DEV is not a normal tenant account. These rules apply to BPKP_DEV only whil
 
 ## 7. Known gaps and review items
 
-1. This is not yet a complete CRUD matrix for every endpoint. Journal decision, journal correction, compliance revocation, import rollback, and annual close were traced in this stage. Export/download, delete, cancel, and remaining secondary actions still need endpoint-by-endpoint mapping.
+1. This is not yet a complete CRUD matrix for every endpoint. Journal decision, journal correction, compliance revocation, import rollback, annual close, and Audit Trail read/export were traced in this stage. Export/download, delete, cancel, and remaining secondary actions still need endpoint-by-endpoint mapping.
 2. `profile.partnership.write` is represented in the manifest, but a dedicated visible form was not found in the current `Index.html` scan.
 3. PETUGAS_UNIT still receives tenant-wide active partner identifiers (ID, name, role) for transaction selectors because the current counterparty schema has no `kode_unit`. Contact, address and credit-limit fields are excluded. If partner visibility must be unit-specific, add an explicit unit relationship and migration.
 4. A role policy change requires a new bootstrap/reload for the GUI to redraw. Server endpoints enforce the active policy immediately regardless of cached UI.
