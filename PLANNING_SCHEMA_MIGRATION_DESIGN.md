@@ -108,6 +108,8 @@ The policy tests are included in `runPreBetaSmokeTests()`.
 
 These are deterministic helper tests only. They do not prove Apps Script runtime behavior, Google Sheets write behavior, concurrent requests, quota/failure recovery, or tenant isolation. Those require the restricted sandbox and direct Apps Script execution.
 
+A separate local mock-spreadsheet harness also exercised the migration function: initial version-2 migration succeeded, a second run was a no-op with no extra log row, a legacy column and existing data row remained intact, and a duplicate-header preflight was rejected before any sheet mutation. This harness is not the Google Apps Script runtime and is not a substitute for sandbox execution.
+
 ## 7. Sandbox acceptance checklist
 
 - [ ] Provision a blank restricted tenant spreadsheet; verify its ID differs from production Master DB and every production tenant.
