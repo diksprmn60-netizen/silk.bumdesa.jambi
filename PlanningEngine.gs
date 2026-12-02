@@ -190,6 +190,7 @@ function recordPlanningKpiActual(token, payload) {
   const kpis = readTableAsObjects_(ctx.ss, 'tb_plan_kpi');
   const kpi = kpis.find(function (x) { return String(x.id_kpi) === String(p.id_kpi); });
   if (!kpi) throw new Error('Indikator tidak ditemukan.');
+  if (String(kpi.sumber_data).toUpperCase() === 'SILK') throw new Error('KPI bersumber SILK belum menerima input manual; integrasi data otomatis belum diaktifkan.');
   const plans = readTableAsObjects_(ctx.ss, 'tb_plan_header');
   const plan = plans.find(function (x) { return x.id_plan === kpi.id_plan; });
   if (!plan || String(plan.status).toUpperCase() !== 'APPROVED') throw new Error('Realisasi hanya dapat dicatat pada rencana yang telah disahkan.');
