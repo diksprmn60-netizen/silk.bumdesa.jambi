@@ -100,6 +100,7 @@ Stage 2 is accepted only when:
 - all five role tests pass for UI + server endpoints under the approved sandbox policy;
 - workflow happy path, return loop, segregation and immutable baseline pass;
 - all budget validation and reconciliation tests pass, including COA nature/category consistency and separate cash-flow totals;
+- Planning schema migration policy tests pass: additive-only headers, no-op/idempotency planner, duplicate/blank header rejection, headerless-data rejection, version checksum drift detection; direct Apps Script sandbox verification is still required.
 - no unresolved critical/high severity security, authorization, concurrency, audit or data-integrity defects;
 - evidence package is saved and reviewed;
 - owner explicitly approves the test report.
@@ -113,4 +114,4 @@ No merge, production deployment, production migration, or live user onboarding i
 - Budget lines reject COA/category mismatches using COA nature and cash-flow classification. This is a conservative first-pass mapping; tenant-specific COA extensions must be checked against sandbox fixtures before acceptance.
 - `total_anggaran` remains blank/deprecated; do not infer a grand total by adding unlike categories. `total_arus_kas` is displayed separately and is non-additive.
 - Submit, review, and external-ratification-evidence recording are serialized with ScriptLock and re-check workflow state while locked; plan creation and manual KPI actual insertion are also serialized to close duplicate/write races.
-- Deterministic tests cover 35 role/action combinations, 5 segregation assertions, 33 budget-line validation cases (including 21 actual Master/tenant COA taxonomy cases), and 2 non-additive budget-total assertions. They are not a substitute for direct Apps Script endpoint tests or five-account browser E2E.
+- Deterministic tests cover 35 role/action combinations, 5 segregation assertions, 33 budget-line validation cases (including 21 actual Master/tenant COA taxonomy cases), 2 non-additive budget-total assertions, and 10 schema migration policy cases. They are not a substitute for direct Apps Script endpoint tests or five-account browser E2E.
