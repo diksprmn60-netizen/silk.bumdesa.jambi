@@ -6,7 +6,7 @@ const PLANNING_DB_SCHEMA_ = {
   tb_plan_header: ['id_plan','nama_rencana','jenis_rencana','periode_mulai','periode_selesai','tahun_anggaran','scope_type','kode_unit','status','versi','baseline_json','dasar_penetapan','created_by','created_at','submitted_by','submitted_at','approved_by','approved_at','reviewed_by','reviewed_at','review_note','ratification_body','ratification_reference','ratification_date'],
   tb_plan_objective: ['id_objective','id_plan','kode_unit','sasaran','uraian','perspektif','prioritas','status_aktif'],
   tb_plan_kpi: ['id_kpi','id_plan','id_objective','kode_unit','nama_indikator','definisi','satuan','arah_kinerja','baseline_value','target_value','frekuensi','sumber_data','status_aktif'],
-  tb_plan_budget: ['id_budget','id_plan','kode_unit','tahun_anggaran','nama_anggaran','status','versi','total_anggaran','created_by','created_at','submitted_at','approved_at'],
+  tb_plan_budget: ['id_budget','id_plan','kode_unit','tahun_anggaran','nama_anggaran','status','versi','total_anggaran','total_pendapatan','total_beban','total_investasi','total_modal_kerja','total_arus_kas','created_by','created_at','submitted_at','approved_at'],
   tb_plan_budget_line: ['id_line','id_budget','kode_unit','periode_bulan','kode_akun','jenis_anggaran','uraian','nominal','created_at'],
   tb_plan_kpi_actual: ['id_actual','id_plan','id_kpi','kode_unit','periode','nilai_realisasi','catatan','sumber_realisasi','evidence_ref','created_by','created_at'],
   tb_plan_ews_rule: ['id_rule','kode_indikator','kode_unit','operator','threshold_value','severity','aktif','created_by','created_at'],
@@ -283,10 +283,13 @@ function savePlanningBudget(token, payload) {
   const existing = allPlanBudgets.filter(function (b) { return String(b.status).toUpperCase() === 'DRAFT'; });
   const version = allPlanBudgets.reduce(function (n,b) { return Math.max(n, Number(b.versi || 0)); }, 0) + 1;
   const budgetId = generateId_('BDG'), now = nowWibIso_();
-  const total = clean.reduce(function (n,l) { return n + l.nominal; }, 0);
+  const totals = { PENDAPATAN:0, BEBAN:0, INVESTASI:0, MODAL_KERJA:0, ARUS_KAS:0 };
+  clean.forEach(function(l){totals[l.jenis_anggaran]+=l.nominal;});
   const header = { id_budget:budgetId, id_plan:plan.id_plan, kode_unit:unit, tahun_anggaran:year,
     nama_anggaran:String(p.nama_anggaran || ('Anggaran ' + year)).trim(), status:'DRAFT', versi:version,
-    total_anggaran:total, created_by:ctx.session.user_id, created_at:now };
+    total_anggaran:'', total_pendapatan:totals.PENDAPATAN, total_beban:totals.BEBAN,
+    total_investasi:totals.INVESTASI, total_modal_kerja:totals.MODAL_KERJA, total_arus_kas:totals.ARUS_KAS,
+    created_by:ctx.session.user_id, created_at:now };
   appendObjectRow_(ctx.ss, 'tb_plan_budget', header);
   try {
     existing.forEach(function (b) {
@@ -302,7 +305,7 @@ function savePlanningBudget(token, payload) {
     existing.forEach(function (b) { planningUpdateRowField_(ctx.ss, 'tb_plan_budget', 'id_budget', b.id_budget, 'status', 'DRAFT'); });
     throw new Error('Anggaran dibatalkan karena proses audit/penyimpanan gagal. Pemulihan otomatis bersifat best-effort: ' + e.message);
   }
-  return { ok:true, id_budget:budgetId, versi:version, total_anggaran:total, line_count:clean.length };
+  return { ok:true, id_budget:budgetId, versi:version, totals:totals, line_count:clean.length };
 }
 
 function submitPlanningPlan(token, planId) {
