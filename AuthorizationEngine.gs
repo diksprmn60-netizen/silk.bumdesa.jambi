@@ -101,11 +101,21 @@ function tenantUiPermissionDefinitions_() {
 function buildTenantUiPermissionManifest_(session) {
   const role = getEffectiveRoleForSession_(session);
   const definitions = tenantUiPermissionDefinitions_();
+  let policyRows;
+  try {
+    const master = getMasterDb_();
+    const policySheet = master.getSheetByName('tb_authority_policy');
+    policyRows = policySheet && policySheet.getLastRow() > 1
+      ? readTableAsObjects_(master, 'tb_authority_policy')
+      : [];
+  } catch (e) {
+    throw new Error('AUTH_POLICY_UNAVAILABLE: Manifest izin tidak dapat dibentuk karena kebijakan gagal dibaca.');
+  }
   const resolved = {};
   const can = function (baseRoles) {
     const key = authorizationPolicyKey_(baseRoles);
     if (!Object.prototype.hasOwnProperty.call(resolved, key)) {
-      resolved[key] = getConfiguredRolesForGuard_(baseRoles).indexOf(role) !== -1;
+      resolved[key] = getConfiguredRolesForGuard_(baseRoles, policyRows).indexOf(role) !== -1;
     }
     return resolved[key];
   };
@@ -134,17 +144,21 @@ function buildTenantUiPermissionManifest_(session) {
  * Dipanggil requireAuth_ untuk menerapkan konfigurasi role yang aktif.
  * Bila belum ada kebijakan, daftar role bawaan pada endpoint tetap berlaku.
  */
-function getConfiguredRolesForGuard_(defaultRoles) {
+function getConfiguredRolesForGuard_(defaultRoles, policyRowsOpt) {
   const fallback = (defaultRoles || []).map(function (r) { return String(r).toUpperCase(); });
   if (!fallback.length || (fallback.length === 1 && fallback[0] === 'BPKP_DEV')) return fallback;
   try {
-    const master = getMasterDb_();
-    const sh = master.getSheetByName('tb_authority_policy');
-    if (!sh || sh.getLastRow() < 2) return fallback;
+    let sourceRows = policyRowsOpt;
+    if (sourceRows === undefined) {
+      const master = getMasterDb_();
+      const sh = master.getSheetByName('tb_authority_policy');
+      if (!sh || sh.getLastRow() < 2) return fallback;
+      sourceRows = readTableAsObjects_(master, 'tb_authority_policy');
+    }
+    if (!Array.isArray(sourceRows) || sourceRows.length === 0) return fallback;
     const key = authorizationPolicyKey_(fallback);
     const now = nowWibIso_();
-    const rows = readTableAsObjects_(master, 'tb_authority_policy')
-      .filter(function (p) {
+    const rows = sourceRows.filter(function (p) {
         return String(p.policy_key) === key &&
           (!p.effective_from || String(p.effective_from) <= now.substring(0, 10)) &&
           (!p.effective_to || String(p.effective_to) >= now.substring(0, 10));
