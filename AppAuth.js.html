@@ -593,6 +593,8 @@ function navigateTenant(pageId) {
 
 function canAccessTenantSubTab_(prefix, tabKey) {
   const access = getTenantUiAccess_();
+  const pageByPrefix = { tx: 'transaksi', dg: 'dagang', bl: 'billing', pf: 'profil', rp: 'laporan' };
+  if (pageByPrefix[prefix] && !canAccessTenantPage_(pageByPrefix[prefix])) return false;
   const blockedForPetugas = (prefix === 'tx' && ['utang', 'jurnal'].includes(tabKey)) ||
     (prefix === 'dg' && tabKey === 'retur') ||
     (prefix === 'bl' && ['kolektor', 'tarif'].includes(tabKey));
