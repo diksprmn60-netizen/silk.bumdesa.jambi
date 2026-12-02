@@ -267,6 +267,7 @@ function renderTagihanBelumLunas() {
 }
 
 async function handlePayTagihan(idTagihan, sisaPiutang, saveOffline) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('billing.payment.write')) return showToast('Tidak memiliki izin untuk pembayaran pelanggan.', 'error');
   const metode = document.getElementById('payMetode').value;
   const payload = {
     client_uuid: genClientUuid(),
@@ -334,6 +335,7 @@ function renderKolektorTable(list) {
 }
 
 async function handleSetorKolektor() {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('billing.collector.manage')) return showToast('Tidak memiliki izin untuk setoran kolektor.', 'error');
   const ids = [];
   document.querySelectorAll('.kol-chk:checked').forEach(function (c) { ids.push(c.value); });
   if (ids.length === 0) return showToast('Pilih minimal 1 kuitansi kolektor.', 'warn');
@@ -517,6 +519,7 @@ async function handleCreateBatch(ev) {
 }
 
 function promptAddBiayaBatch(idBatch) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('manufaktur.batch.write')) return showToast('Tidak memiliki izin untuk biaya batch produksi.', 'error');
   const items = (STATE.bootstrap && STATE.bootstrap.items) || [];
   const bahanList = items.filter(function (i) { return String(i.jenis_item).toUpperCase() === 'BAHAN_BAKU'; });
   const optItems = (bahanList.length > 0 ? bahanList : items).map(function (i) {
@@ -594,6 +597,7 @@ async function submitModalBiayaBatch_(ev, idBatch) {
 }
 
 function promptFinishBatch(idBatch) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('manufaktur.batch.write')) return showToast('Tidak memiliki izin untuk penyelesaian batch produksi.', 'error');
   const html =
     '<form id="formModalFinishBatch" onsubmit="submitModalFinishBatch_(event, \'' + esc(idBatch) + '\')">' +
       '<div class="grid-2">' +
@@ -663,6 +667,7 @@ async function handleCairLkd(ev) {
 }
 
 function promptAngsuranLkd(idPinj) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('lkd.installment.write')) return showToast('Tidak memiliki izin untuk angsuran LKD.', 'error');
   const loan = (STATE._lkdItems || []).find(function (x) { return String(x.id_pinjaman) === String(idPinj); });
   const infoBox = loan
     ? ('<div class="alert-box alert-INFO" style="margin-bottom:10px;"><strong>' + esc(loan.nama_mitra_kelompok) +
@@ -791,6 +796,7 @@ async function handleSaveAset(ev) {
 }
 
 function promptKapitalisasiKdp(idAset) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('aset.manage')) return showToast('Tidak memiliki izin untuk kapitalisasi aset KDP.', 'error');
   const html =
     '<form id="formModalKdpSelesai" onsubmit="submitModalKapitalisasiKdp_(event, \'' + esc(idAset) + '\')">' +
       '<div class="form-group"><label for="mKdpBast">Nomor Berita Acara Selesai Pekerjaan (BAST)</label><input type="text" id="mKdpBast" placeholder="Contoh: BAST/01/2026" required></div>' +
@@ -936,6 +942,7 @@ async function submitJournalDecision_(ev, idJurnal, serverFn, loadingText) {
 }
 
 function handleKoreksiJournal(idJurnal, noBukti) {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('transaction.journal.write')) return showToast('Tidak memiliki izin untuk koreksi jurnal.', 'error');
   const html =
     '<div class="alert-box alert-INFO" style="margin-bottom:10px;">Data yang sudah dicatat tidak dihapus. Sistem akan membuat <strong>catatan pembalik resmi</strong> agar nilai kesalahan kembali menjadi nol dan tetap tercatat untuk audit.</div>' +
     '<form id="formModalKoreksiJurnal" onsubmit="submitModalKoreksiJournal_(event, \'' + esc(idJurnal) + '\')">' +
