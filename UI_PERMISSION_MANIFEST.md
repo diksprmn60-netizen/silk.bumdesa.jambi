@@ -56,7 +56,7 @@ Page visibility means the role has a relevant read/workspace guard. It does not 
 | `transaction.approve` | DIREKTUR (default; configurable by BPKP_DEV) | Approve, reject, return pending journal; manifest and endpoint share `journalDecisionBaseRoles_()` |
 | `saldo_awal.write` | DIREKTUR, BENDAHARA | Initial balance wizard |
 | `billing.tariff.write` | DIREKTUR, BENDAHARA | `saveGolonganTarif` |
-| `billing.tariff.version.create` | DIREKTUR | Create a new immutable tariff version (`createVersiTarifBaru`); separate high-risk action from ordinary tariff maintenance |
+| `billing.tariff.version.create` | DIREKTUR | Create a new tariff version (`createVersiTarifBaru`); separate high-risk action from ordinary tariff maintenance, sharing `tariffVersionBaseRoles_()` with the endpoint |
 | `billing.customer.write` | DIREKTUR, BENDAHARA, PETUGAS_UNIT | `savePelanggan` |
 | `billing.payment.write` | DIREKTUR, BENDAHARA, PETUGAS_UNIT | Billing generation, meter input, customer payment |
 | `billing.collector.manage` | DIREKTUR, BENDAHARA | `submitSetoranKolektor` |
