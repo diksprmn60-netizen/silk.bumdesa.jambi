@@ -35,9 +35,9 @@ Baseline berikut adalah kebijakan presentasi GUI, bukan pengganti matriks kewena
 | DIREKTUR | Baseline portal tenant lengkap; banner persetujuan dan tab administrasi akun tenant ditampilkan. |
 | BENDAHARA | Baseline portal tenant saat ini; tindakan individual tetap mengikuti guard server. Perlu matriks kewenangan substantif yang disahkan sebelum mempersempit/menambah hak GUI. |
 | SEKRETARIS | Dashboard, riwayat, laporan, kepatuhan, dan profil; halaman transaksi/operasional yang endpoint-nya tidak mengizinkan Sekretaris disembunyikan. |
-| PENGAWAS | Dashboard, riwayat, laporan, dan repositori kepatuhan (read-only). |
-| PENASIHAT | Dashboard, riwayat, laporan, dan repositori kepatuhan (read-only). |
-| PETUGAS_UNIT | Dashboard, transaksi, dan modul operasional yang relevan; saldo awal, aset, akrual/tutup buku, impor, kepatuhan, dan profil/administrasi disembunyikan. Pembatasan unit tetap diperiksa server. |
+| PENGAWAS | Dashboard, riwayat, laporan, billing, manufaktur, LKD, aset, dan repositori kepatuhan (read-only). |
+| PENASIHAT | Dashboard, riwayat, laporan, billing, LKD, dan repositori kepatuhan (read-only). |
+| PETUGAS_UNIT | Dashboard, transaksi, dagang, billing, manufaktur, LKD, aset (read-only), riwayat, laporan, kepatuhan (read-only), dan import sesuai hak endpoint. Unit dan item dibatasi pada unit yang ditugaskan. |
 
 Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective role untuk tampilan tenant. Identitas asli tetap BPKP_DEV di server.
 
@@ -75,10 +75,21 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 - Bootstrap untuk PETUGAS_UNIT membatasi daftar unit aktif dan item persediaan pada unit yang ditugaskan serta tidak mengirim daftar pengurus. Endpoint `getFullBumdesProfile()` menolak pembacaan profil penuh oleh PETUGAS_UNIT.
 - Ditambahkan regression test `00_Tenant_UI_Permission_Manifest_Coverage` untuk memastikan seluruh role set permission tersedia dalam katalog dan beberapa batas akses utama tidak melebar.
 
+## Implementasi tahap 2 — manifest izin efektif
+
+- Manifest backend `ui_permissions` memetakan 14 halaman dan 29 aksi ke role set guard endpoint, dengan kebijakan aktif diselesaikan melalui `getConfiguredRolesForGuard_()`.
+- Manifest disertakan dalam bootstrap `getInitialDashboardData()`; policy rows dibaca sekali saat manifest dibentuk.
+- Katalog kebijakan BPKP_DEV memuat seluruh role set yang digunakan manifest.
+- Navigasi, tab, form, tombol dinamis, dan beberapa handler menggunakan permission manifest; backend tetap memvalidasi setiap endpoint.
+- Kontrol billing meter/pembayaran, batch produksi, angsuran LKD, kapitalisasi aset, approval/koreksi jurnal, dan operasi snapshot import diselaraskan dengan permission.
+- PETUGAS_UNIT menerima bootstrap unit/item sesuai unit assignment dan tidak menerima daftar pengurus. Pembacaan profil penuh ditolak untuk role ini.
+- Regression test `00_Tenant_UI_Permission_Manifest_Coverage` memastikan seluruh role set manifest tersedia dalam katalog. Tes helper berhasil dijalankan dalam harness statis lokal; belum dijalankan di Apps Script.
+- Detail kunci permission, default role set, dan gap tercatat dalam `UI_PERMISSION_MANIFEST.md`.
+
 ## Batasan yang masih terbuka — jangan dianggap selesai
 
 1. **Manifest tahap 2 baru mencakup halaman dan subset aksi utama, belum seluruh operasi di setiap halaman.** Seluruh tombol dinamis, ekspor, pembatalan, koreksi, persetujuan, dan operasi sekunder masih perlu dipetakan satu per satu ke guard endpoint.
-2. **BENDAHARA masih menggunakan baseline portal tenant yang luas.** Untuk SEKRETARIS, halaman transaksi/operasional telah disembunyikan berdasarkan role guard endpoint; tab profil 1–5 masih memerlukan verifikasi terhadap guard backend yang mengelola profil.
+2. **Mitra memiliki mismatch kewenangan.** Endpoint `saveMitra` mengizinkan PETUGAS_UNIT, tetapi form Mitra berada di halaman Profil yang tidak dapat diakses PETUGAS_UNIT. Perlu keputusan apakah hak endpoint dipersempit atau disediakan workflow khusus yang dibatasi unit; jangan membuka seluruh Profil.
 3. **Tab internal selain Akun Login belum diaudit satu per satu.** Perlu inventarisasi setiap tab, tombol, form, aksi ekspor, approval, pembatalan, dan koreksi di semua halaman.
 4. **Isolasi unit untuk PETUGAS_UNIT belum terbukti penuh.** Bootstrap unit/item dan beberapa endpoint baca sudah dibatasi, tetapi seluruh widget/tabel/aksi dan endpoint tambahan masih harus diperiksa untuk kebocoran lintas unit.
 5. **Aksesibilitas ikon dan konsistensi ikon visual belum direfaktor.** GUI masih memakai campuran emoji dan simbol teks. Belum dibuat aset ikon raster; langkah yang lebih tepat adalah sistem ikon SVG monokrom yang dapat diakses (label/tooltip, ukuran konsisten, dan source SVG di repo) setelah matriks fitur per role disepakati.
@@ -92,8 +103,9 @@ Catatan: BPKP_DEV yang sedang melakukan simulasi role tenant mengikuti effective
 - [ ] DIREKTUR: dapat melihat banner persetujuan dan tab Akun Login.
 - [ ] BENDAHARA: tab Akun Login dan tombol Tutup Buku Tahunan tidak tampil.
 - [ ] SEKRETARIS: menu transaksi/operasional tidak tampil; area profil dan kepatuhan diuji terhadap guard backend.
-- [ ] PENGAWAS dan PENASIHAT: dashboard, riwayat, laporan, dan repositori kepatuhan read-only; tidak ada shortcut transaksi atau antrean offline.
-- [ ] PETUGAS_UNIT: halaman operasional sesuai feature flag; data dan aksi hanya pada unit yang ditugaskan.
+- [ ] PENGAWAS: dashboard, riwayat, laporan, billing, manufaktur, LKD, aset, dan kepatuhan read-only; semua tombol tulis tidak tampil.
+- [ ] PENASIHAT: dashboard, riwayat, laporan, billing, LKD, dan kepatuhan read-only; semua tombol tulis tidak tampil.
+- [ ] PETUGAS_UNIT: halaman operasional sesuai feature flag; data dan aksi hanya pada unit yang ditugaskan; aset read-only; tidak ada pencairan LKD, jurnal umum, retur, tarif, setoran kolektor, atau rollback snapshot.
 - [ ] Semua role: coba panggil `navigateTenant()` ke halaman yang tidak diizinkan; harus ditolak oleh frontend.
 - [ ] BPKP_DEV: ubah satu kebijakan role set di sandbox, login ulang, dan pastikan manifest serta menu berubah sesuai konfigurasi baru.
 - [ ] PETUGAS_UNIT: pastikan unit dan item bootstrap hanya berisi unit yang ditugaskan; coba akses data unit lain melalui endpoint.
