@@ -85,7 +85,7 @@ For each of five accounts, test page visibility AND direct server endpoint invoc
 4. Current budget code accepts a `jenis_anggaran` independent of COA account nature; reject semantic mismatch using a maintained COA-category map.
 5. Resolved: `total_anggaran` remains blank/deprecated; do not collapse unlike budget dimensions into one aggregate.
 6. Resolved: ARUS_KAS is a separate non-additive cash forecast; never sum it with PENDAPATAN/BEBAN/INVESTASI/MODAL_KERJA.
-7. Budget writes/version supersession and submit/review/external-evidence transitions now use ScriptLock and re-read state after acquiring the lock. Google Sheets still does not provide multi-sheet ACID transactions; failure-injection/recovery remains a sandbox release gate.
+7. Plan creation, budget writes/version supersession, submit/review/external-evidence transitions, and manual KPI actual writes now use ScriptLock. Workflow transitions re-read state after acquiring the lock. Google Sheets still does not provide multi-sheet ACID transactions; failure-injection/recovery remains a sandbox release gate.
 8. Workflow transition writes are multi-sheet best-effort, not ACID. Inject failure and verify recovery.
 9. GUI supports one objective/KPI only; test and document limitation or complete repeatable editor before acceptance.
 10. Post-approval revision, KPI actual correction/versioning, and formal multi-stage approval matrix remain outside current Stage 2.
@@ -107,8 +107,8 @@ No merge, deployment, production migration, or live user onboarding is included 
 
 ## Hardening implemented on branch (not yet sandbox-accepted)
 
-- Budget writes are serialized with `LockService.getScriptLock()`; current draft/returned versions are superseded only inside the locked write path, and prior status is restored on caught failure.
+- Plan creation, budget writes, workflow transitions, and manual KPI actual writes are serialized with `LockService.getScriptLock()`. Current draft/returned budget versions are superseded only inside the locked write path, and prior status is restored on caught failure.
 - Budget lines reject COA/category mismatches using COA nature and cash-flow classification. This is a conservative first-pass mapping; tenant-specific COA extensions must be checked against sandbox fixtures before acceptance.
 - `total_anggaran` remains blank/deprecated; do not infer a grand total by adding unlike categories. `total_arus_kas` is displayed separately and is non-additive.
-- Submit, review, and external-ratification-evidence recording are serialized with ScriptLock and re-check workflow state while locked.
+- Submit, review, and external-ratification-evidence recording are serialized with ScriptLock and re-check workflow state while locked; plan creation and manual KPI actual insertion are also serialized to close duplicate/write races.
 - Deterministic tests cover 35 role/action combinations, 5 segregation assertions, 12 budget-line validation cases, and 2 non-additive budget-total assertions. They are not a substitute for direct Apps Script endpoint tests or five-account browser E2E.
