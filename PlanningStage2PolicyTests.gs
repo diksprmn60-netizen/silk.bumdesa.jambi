@@ -145,7 +145,7 @@ function runPlanningSchemaMigrationPolicyTests() {
     tb_alpha:{exists:true,headers:[],hasData:false},
     tb_beta:{exists:true,headers:['code','value'],hasData:false}
   });
-  planningStage2Assert_(empty.initializeSheets.indexOf('tb_alpha')>=0 && !empty.changed===false, 'Empty sheet must be initialized safely.');
+  planningStage2Assert_(empty.initializeSheets.indexOf('tb_alpha')>=0 && empty.changed, 'Empty sheet must be initialized safely.');
 
   var additive = planningSchemaBuildPlan_({tb_alpha:['id','name','created_at']}, {
     tb_alpha:{exists:true,headers:['id','legacy_note'],hasData:true}
