@@ -24,6 +24,18 @@ function planningStage2CanRatify_(creatorUserId, reviewerUserId, ratifierUserId)
   return !!ratifierUserId && String(creatorUserId) !== String(ratifierUserId) &&
     String(reviewerUserId) !== String(ratifierUserId);
 }
+function planningStage2CoaCompatible_(kind, coa) {
+  var group=String(coa && coa.golongan || '').toUpperCase();
+  var subtype=String(coa && coa.sub_tipe || '').toUpperCase();
+  var lak=String(coa && coa.kategori_lak_default || '').toUpperCase();
+  kind=String(kind || '').toUpperCase();
+  if(kind==='PENDAPATAN') return group==='PENDAPATAN';
+  if(kind==='BEBAN') return group==='BEBAN' || group==='HPP';
+  if(kind==='INVESTASI') return group==='ASET' && (/ASET_TETAP|INVESTASI/.test(subtype) || /INVESTASI_/.test(lak));
+  if(kind==='MODAL_KERJA') return ['ASET','KEWAJIBAN'].indexOf(group)>=0 && /KAS_BANK|PIUTANG|PERSEDIAAN|DIMUKA|UTANG|HUTANG|KEWAJIBAN|MODAL_KERJA|^RK_/.test(subtype) && !/ASET_TETAP|AKUM|PENYISIHAN/.test(subtype);
+  if(kind==='ARUS_KAS') return /^(OPERASI_|INVESTASI_|PENDANAAN_|KAS_IN_OUT)/.test(lak);
+  return false;
+}
 function planningStage2ValidateBudgetLine_(line, plan, coa) {
   var amount = Number(line.nominal), month = String(line.periode_bulan || '');
   var kinds = ['PENDAPATAN','BEBAN','INVESTASI','MODAL_KERJA','ARUS_KAS'];
@@ -34,6 +46,7 @@ function planningStage2ValidateBudgetLine_(line, plan, coa) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return false;
   if (month < String(plan.periode_mulai).substring(0,7) || month > String(plan.periode_selesai).substring(0,7)) return false;
   if (kinds.indexOf(String(line.jenis_anggaran).toUpperCase()) < 0) return false;
+  if (!planningStage2CoaCompatible_(line.jenis_anggaran, coa)) return false;
   if (String(plan.scope_type).toUpperCase() === 'UNIT' && String(line.kode_unit) !== String(plan.kode_unit)) return false;
   return true;
 }
@@ -62,12 +75,15 @@ function runPlanningStage2PolicyTests() {
   planningStage2Assert_(!planningStage2CanRatify_('U1','U2','U2'), 'Reviewer cannot ratify.');
   planningStage2Assert_(planningStage2CanRatify_('U1','U2','U3'), 'Independent ratifier can record ratification.');
   var plan={scope_type:'UNIT',kode_unit:'UNIT_A',periode_mulai:'2026-01-01',periode_selesai:'2026-12-31'};
-  var coa={status_aktif:'AKTIF',tipe_baris:'DETAIL',level:4};
+  var coa={status_aktif:'AKTIF',tipe_baris:'DETAIL',level:4,golongan:'BEBAN',sub_tipe:'OPS',kategori_lak_default:'OPERASI_KELUAR'};
   planningStage2Assert_(planningStage2ValidateBudgetLine_({nominal:100,periode_bulan:'2026-01',jenis_anggaran:'BEBAN',kode_unit:'UNIT_A'},plan,coa), 'Valid budget line rejected.');
   planningStage2Assert_(!planningStage2ValidateBudgetLine_({nominal:100,periode_bulan:'2026-13',jenis_anggaran:'BEBAN',kode_unit:'UNIT_A'},plan,coa), 'Invalid month accepted.');
   planningStage2Assert_(!planningStage2ValidateBudgetLine_({nominal:100,periode_bulan:'2026-01',jenis_anggaran:'BEBAN',kode_unit:'UNIT_B'},plan,coa), 'Cross-unit budget line accepted.');
   planningStage2Assert_(!planningStage2ValidateBudgetLine_({nominal:-1,periode_bulan:'2026-01',jenis_anggaran:'BEBAN',kode_unit:'UNIT_A'},plan,coa), 'Negative amount accepted.');
   planningStage2Assert_(!planningStage2ValidateBudgetLine_({nominal:100,periode_bulan:'2026-01',jenis_anggaran:'BEBAN',kode_unit:'UNIT_A'},plan,{status_aktif:'NONAKTIF',level:4}), 'Inactive COA accepted.');
-  planningStage2Assert_(!planningStage2ValidateBudgetLine_({nominal:100,periode_bulan:'2026-01',jenis_anggaran:'BEBAN',kode_unit:'UNIT_A'},plan,{status_aktif:'AKTIF',tipe_baris:'HEADER',level:2}), 'Header COA accepted.');
-  return {ok:true,permission_cases:count,segregation_cases:5,budget_validation_cases:6};
+  planningStage2Assert_(!planningStage2ValidateBudgetLine_({nominal:100,periode_bulan:'2026-01',jenis_anggaran:'BEBAN',kode_unit:'UNIT_A'},plan,{status_aktif:'AKTIF',tipe_baris:'HEADER',level:2,golongan:'BEBAN'}), 'Header COA accepted.');
+  planningStage2Assert_(!planningStage2ValidateBudgetLine_({nominal:100,periode_bulan:'2026-01',jenis_anggaran:'BEBAN',kode_unit:'UNIT_A'},plan,{status_aktif:'AKTIF',tipe_baris:'DETAIL',level:4,golongan:'ASET',sub_tipe:'ASET_TETAP'}), 'Expense budget accepted against fixed-asset COA.');
+  planningStage2Assert_(planningStage2ValidateBudgetLine_({nominal:100,periode_bulan:'2026-01',jenis_anggaran:'ARUS_KAS',kode_unit:'UNIT_A'},plan,{status_aktif:'AKTIF',tipe_baris:'DETAIL',level:4,golongan:'ASET',sub_tipe:'KAS_BANK',kategori_lak_default:'OPERASI_TERIMA'}), 'Cash-flow forecast line rejected.');
+  planningStage2Assert_(!planningStage2ValidateBudgetLine_({nominal:100,periode_bulan:'2026-01',jenis_anggaran:'ARUS_KAS',kode_unit:'UNIT_A'},plan,{status_aktif:'AKTIF',tipe_baris:'DETAIL',level:4,golongan:'BEBAN',sub_tipe:'OPS',kategori_lak_default:''}), 'Cash-flow line without cash-flow mapping accepted.');
+  return {ok:true,permission_cases:count,segregation_cases:5,budget_validation_cases:9};
 }
