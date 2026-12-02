@@ -416,7 +416,7 @@ function planningDeleteWorkflow_(ss,planId,action) {
 
 function planningIsIsoDate_(value) {
   const text=String(value||'');
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(text))return false;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(text))return false;
   const parts=text.split('-').map(Number),date=new Date(Date.UTC(parts[0],parts[1]-1,parts[2]));
   return date.getUTCFullYear()===parts[0]&&date.getUTCMonth()===parts[1]-1&&date.getUTCDate()===parts[2];
 }
