@@ -52,6 +52,10 @@ function journalDecisionBaseRoles_() {
   return ['DIREKTUR'];
 }
 
+function tariffVersionBaseRoles_() {
+  return ['DIREKTUR'];
+}
+
 function tenantUiPermissionDefinitions_() {
   const tenantReaders = ['DIREKTUR', 'BENDAHARA', 'SEKRETARIS', 'PENGAWAS', 'PENASIHAT', 'PETUGAS_UNIT'];
   return {
@@ -79,7 +83,7 @@ function tenantUiPermissionDefinitions_() {
       'transaction.approve': journalDecisionBaseRoles_(),
       'saldo_awal.write': ['DIREKTUR', 'BENDAHARA'],
       'billing.tariff.write': ['DIREKTUR', 'BENDAHARA'],
-      'billing.tariff.version.create': ['DIREKTUR'],
+      'billing.tariff.version.create': tariffVersionBaseRoles_(),
       'billing.customer.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
       'billing.payment.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
       'billing.collector.manage': ['DIREKTUR', 'BENDAHARA'],
