@@ -373,7 +373,7 @@ function getTenantUiAccess_() {
   const petugas = role === 'PETUGAS_UNIT';
   let pages;
   if (readOnly) {
-    pages = ['dashboard', 'riwayat', 'laporan'];
+    pages = ['dashboard', 'riwayat', 'laporan', 'kepatuhan'];
   } else if (petugas) {
     pages = ['dashboard', 'transaksi', 'dagang', 'billing', 'manufaktur', 'lkd', 'riwayat', 'laporan'];
   } else {
@@ -413,6 +413,8 @@ function applyRoleUi_() {
   if (pendingBanner) pendingBanner.classList.toggle('hidden', access.role !== 'DIREKTUR');
   const userAdminTab = document.getElementById('pfTabUsers');
   if (userAdminTab) userAdminTab.classList.toggle('hidden', access.role !== 'DIREKTUR');
+  const complianceEditCard = document.getElementById('complianceEditCard');
+  if (complianceEditCard) complianceEditCard.classList.toggle('hidden', access.readOnly);
   const petugasOnlyBlocks = ['txTab-utang', 'txTab-jurnal', 'tx-utang', 'tx-jurnal',
     'dgTabRetur', 'dg-retur', 'blTabKolektor', 'bl-kolektor', 'blTabTarif', 'bl-tarif',
     'rkTransferSection', 'formCairLkd'];
