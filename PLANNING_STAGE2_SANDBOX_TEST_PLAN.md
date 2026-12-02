@@ -19,7 +19,7 @@ Provisioning steps and the restricted environment register are defined in [PLANN
 - Create a disposable tenant spreadsheet using the existing tenant schema initializer. Record spreadsheet ID in a restricted test log, not source control.
 - Create five synthetic tenant users with unique user IDs and exactly one effective role each. Create two active units (UNIT_A and UNIT_B).
 - Create synthetic plan PLAN_A (annual, consolidated) and PLAN_B (annual, UNIT_A) plus a separate creator user so segregation tests are meaningful.
-- Seed only synthetic active/inactive/detail/header COAs. Never mutate the real COA master or Master Database.
+- Seed synthetic COAs using exact canonical values from the uploaded workbook: e.g. `4 - Pendapatan Usaha`/`PENDAPATAN_USAHA`, `5 - Harga Pokok Produksi & Penjualan`/`HPP`, `6 - Beban-Beban Usaha`/`BEBAN_USAHA`, `7 - Pendapatan & Beban Lain-lain` with both `PENDAPATAN_LAIN` and `BEBAN_LAIN`, `1 - Aset` with `KAS_BANK`, `PERSEDIAAN_DAGANG`, `ASET_TETAP`, and `2 - Kewajiban` with `UTANG_JANGKA_PENDEK`/`UTANG_JANGKA_PANJANG`. Include LAK values `OP_*`, `INV_*`, `DAN_*`, `NON_KAS`, and `INTERNAL_KAS_BANK`. Never mutate the real COA master or Master Database.
 - Enable a test-only audit sink / test tenant audit sheet. Verify audit failure injection is possible without changing production code paths.
 - Capture build commit SHA, schema version, test timestamp (Asia/Jakarta), role-policy snapshot, and result evidence.
 
@@ -71,7 +71,7 @@ For each of five accounts, test page visibility AND direct server endpoint invoc
 
 - Categories: PENDAPATAN, BEBAN, INVESTASI, MODAL_KERJA, ARUS_KAS.
 - Monthly coverage: all months within plan period; no month outside annual plan period.
-- COA: active, detail/postable only; semantic validation is now enforced against `golongan`, `sub_tipe`, and `kategori_lak_default`. PENDAPATAN requires PENDAPATAN COA; BEBAN requires BEBAN/HPP; INVESTASI requires fixed-asset/investment mapping; MODAL_KERJA requires current-asset/current-liability mapping; ARUS_KAS requires cash-flow mapping.
+- COA: active, detail/postable only. The production predicate normalizes the actual numbered Master/tenant groups (`1 - Aset` through `7 - Pendapatan & Beban Lain-lain`) and uses `sub_tipe`, `kode_akun`, and `kategori_lak_default`. Revenue includes group 4 plus group 7 `PENDAPATAN_LAIN` (including group 4 `KONTRA_PENDAPATAN`); expense includes group 5 HPP, group 6 expenses, and group 7 `BEBAN_LAIN`/`BEBAN_PAJAK`; investment requires group 1 plus fixed/intangible asset subtype or `INV_` LAK; working capital is restricted to current asset branches (`1.1.*` where subtype is `UMUM`, plus approved current-asset subtypes) and current-liability subtypes; cash flow accepts actual `OP_`, `INV_`, `DAN_` LAK prefixes and legacy `OPERASI_`, `INVESTASI_`, `PENDANAAN_`, `KAS_IN_OUT`, while excluding `NON_KAS` and `INTERNAL_KAS_BANK`.
 - Unit: consolidated line may be consolidated or allocated to an active unit; unit plan only its own unit.
 - Totals: category totals equal sum of line amounts; `total_arus_kas` is separate and non-additive. `total_anggaran` remains intentionally blank/deprecated because a single aggregate would combine unlike dimensions.
 - Cash flow: `ARUS_KAS` is a separate non-additive forecast view. It is excluded from every combined budget total; only COAs with a cash-flow mapping (`kategori_lak_default`) can be used. PENDAPATAN/BEBAN remain accrual budget dimensions and are not added again to cash-flow totals.
