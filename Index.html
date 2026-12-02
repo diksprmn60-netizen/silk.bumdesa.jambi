@@ -1532,7 +1532,7 @@
               <button class="tab-btn" onclick="switchSubTab('pf', 't3', this)">3. <span class="lbl-easy">Bagi Hasil &amp; Aturan</span><span class="lbl-pro">Kebijakan &amp; AD/ART</span></button>
               <button class="tab-btn" onclick="switchSubTab('pf', 't4', this)">4. Unit Usaha &amp; Mitra</button>
               <button class="tab-btn" onclick="switchSubTab('pf', 't5', this); ensurePubIndicatorsRendered();">5. <span class="lbl-easy">Logo &amp; Publikasi</span><span class="lbl-pro">Publikasi (578/2026)</span></button>
-              <button class="tab-btn" onclick="switchSubTab('pf', 't6', this); loadTenantUsers(); if (typeof renderTenantUnitCheckboxes === 'function' && STATE.bootstrap) renderTenantUnitCheckboxes(STATE.bootstrap.units);">6. <span class="lbl-easy">Akun Login</span><span class="lbl-pro">Akun Pengguna</span></button>
+              <button class="tab-btn" id="pfTabUsers" onclick="switchSubTab('pf', 't6', this); loadTenantUsers(); if (typeof renderTenantUnitCheckboxes === 'function' && STATE.bootstrap) renderTenantUnitCheckboxes(STATE.bootstrap.units);">6. <span class="lbl-easy">Akun Login</span><span class="lbl-pro">Akun Pengguna</span></button>
             </div>
 
             <div id="pf-t1" class="card">
