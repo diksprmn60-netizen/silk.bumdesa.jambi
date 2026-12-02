@@ -75,7 +75,7 @@ function assistantChat(token, payload) {
   const status = response.getResponseCode();
   const raw = response.getContentText();
   if (status < 200 || status >= 300) {
-    console.error('SILK AI provider error HTTP ' + status + ': ' + raw.substring(0, 1200));
+    console.error('SILK AI provider error HTTP ' + status + '. Response body intentionally omitted.');
     throw new Error('Layanan AI tidak dapat memproses permintaan (HTTP ' + status + '). Periksa konfigurasi provider atau coba kembali.');
   }
   const envelope = JSON.parse(raw);
