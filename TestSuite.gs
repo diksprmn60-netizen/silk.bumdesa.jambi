@@ -59,6 +59,8 @@ function testTenantUiPermissionRoleSetCoverage_() {
   assertSmoke_(definitions.actions['transaction.payable.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh membuat/melunasi utang usaha.');
   assertSmoke_(definitions.actions['transaction.internal_transfer.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh melakukan transfer RK internal.');
   assertSmoke_(definitions.actions['profile.mitra.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengelola master mitra tenant-wide.');
+  assertSmoke_(JSON.stringify(definitions.actions['transaction.approve']) === JSON.stringify(journalDecisionBaseRoles_()), 'Manifest approval jurnal harus memakai role set yang sama dengan guard endpoint.');
+  assertSmoke_(definitions.actions['billing.tariff.version.create'].length === 1 && definitions.actions['billing.tariff.version.create'][0] === 'DIREKTUR', 'Pembuatan versi tarif baru harus memiliki izin terpisah khusus Direktur secara default.');
   return { ok: true, page_count: Object.keys(definitions.pages).length, action_count: Object.keys(definitions.actions).length };
 }
 
