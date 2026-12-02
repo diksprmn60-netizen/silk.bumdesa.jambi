@@ -731,7 +731,7 @@
                     <button type="submit" class="btn btn-primary">Proses Mutasi Kas</button>
                   </form>
                 </div>
-                <div>
+                <div id="rkTransferSection">
                   <div class="card-title">Transfer Internal Pusat ↔ Unit (Pasangan RK Otomatis)</div>
                   <form class="tx-form" id="formTransferRk" onsubmit="handleTransferRk(event)">
                     <div class="form-group"><label>Tanggal</label><input type="date" id="rkTgl" required></div>
@@ -843,7 +843,7 @@
             <div class="tab-bar">
               <button class="tab-btn active" onclick="switchSubTab('dg', 'jual', this)">🛒 <span class="lbl-easy">Jual Barang</span><span class="lbl-pro">Jual Barang (HPP Otomatis)</span></button>
               <button class="tab-btn" onclick="switchSubTab('dg', 'beli', this)">📦 <span class="lbl-easy">Beli Barang / Stok</span><span class="lbl-pro">Beli Stok (+ Ongkir)</span></button>
-              <button class="tab-btn" onclick="switchSubTab('dg', 'retur', this)">↩️ <span class="lbl-easy">Barang Kembali (Retur)</span><span class="lbl-pro">Retur Penjualan</span></button>
+              <button class="tab-btn" id="dgTabRetur" onclick="switchSubTab('dg', 'retur', this)">↩️ <span class="lbl-easy">Barang Kembali (Retur)</span><span class="lbl-pro">Retur Penjualan</span></button>
               <button class="tab-btn" onclick="switchSubTab('dg', 'master', this)">📋 <span class="lbl-easy">Daftar Barang &amp; Stok</span><span class="lbl-pro">Master Item &amp; Stok</span></button>
             </div>
 
@@ -961,9 +961,9 @@
             <div class="tab-bar">
               <button class="tab-btn active" onclick="switchSubTab('bl', 'meter', this)">⏱️ <span class="lbl-easy">Catat Meter / Buat Tagihan</span><span class="lbl-pro">Catat Meter / Billing</span></button>
               <button class="tab-btn" onclick="switchSubTab('bl', 'bayar', this)">💵 <span class="lbl-easy">Bayar &amp; Kirim WA</span><span class="lbl-pro">Bayar &amp; Kuitansi WA</span></button>
-              <button class="tab-btn" onclick="switchSubTab('bl', 'kolektor', this)">🧾 <span class="lbl-easy">Setoran Petugas</span><span class="lbl-pro">Setoran Kolektor</span></button>
+              <button class="tab-btn" id="blTabKolektor" onclick="switchSubTab('bl', 'kolektor', this)">🧾 <span class="lbl-easy">Setoran Petugas</span><span class="lbl-pro">Setoran Kolektor</span></button>
               <button class="tab-btn" onclick="switchSubTab('bl', 'plg', this)">👥 <span class="lbl-easy">Daftar Pelanggan</span><span class="lbl-pro">Pelanggan</span></button>
-              <button class="tab-btn" onclick="switchSubTab('bl', 'tarif', this)">🏷️ <span class="lbl-easy">Atur Harga / Tarif</span><span class="lbl-pro">Layer Tarif</span></button>
+              <button class="tab-btn" id="blTabTarif" onclick="switchSubTab('bl', 'tarif', this)">🏷️ <span class="lbl-easy">Atur Harga / Tarif</span><span class="lbl-pro">Layer Tarif</span></button>
               <button class="tab-btn" onclick="switchSubTab('bl', 'kpi', this)">📊 <span class="lbl-easy">Tunggakan &amp; Air Hilang</span><span class="lbl-pro">Rekonsiliasi &amp; NRW</span></button>
             </div>
 
@@ -1280,7 +1280,7 @@
                   <hr style="margin:14px 0;border:0;border-top:1px solid #CBD5E1;">
                   <div class="kpi-label" style="color:#B91C1C;">5. Tutup Buku Tahunan &amp; Kunci Periode (Khusus Direktur)</div>
                   <p style="font-size:11.5px;color:#64748B;">Membuka checklist audit pra-tutup buku, memverifikasi 0 jurnal pending, Neraca balance, eliminasi RK = 0, serta konfirmasi ketik ganda.</p>
-                  <button class="btn btn-danger btn-sm" onclick="handleTutupBuku()">Periksa Checklist &amp; Tutup Buku Tahunan</button>
+                  <button id="btnTutupBuku" class="btn btn-danger btn-sm" onclick="handleTutupBuku()">Periksa Checklist &amp; Tutup Buku Tahunan</button>
                 </div>
               </div>
             </div>
