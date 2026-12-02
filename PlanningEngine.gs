@@ -25,7 +25,7 @@ function planningSchemaBuildPlan_(schema, snapshots) {
   const plan = { createSheets: [], initializeSheets: [], appendColumns: {}, changed: false, details: [] };
   Object.keys(schema).forEach(function (name) {
     const expected = schema[name];
-    const expectedSeen = {};
+    const expectedSeen = Object.create(null);
     expected.forEach(function (header) {
       const key = String(header || '').trim().toLowerCase();
       if (!key || expectedSeen[key]) throw new Error('PLANNING_SCHEMA_INVALID: Definisi header kosong/duplikat pada ' + name);
@@ -46,7 +46,7 @@ function planningSchemaBuildPlan_(schema, snapshots) {
       plan.changed = true;
       return;
     }
-    const seen = {};
+    const seen = Object.create(null);
     actual.forEach(function (header) {
       const key = header.toLowerCase();
       if (!key) throw new Error('PLANNING_SCHEMA_INVALID: Header kosong di tengah/awal baris header pada ' + name);
