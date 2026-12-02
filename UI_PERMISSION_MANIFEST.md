@@ -92,6 +92,7 @@ BPKP_DEV is not a normal tenant account. These rules apply to BPKP_DEV only whil
 - Elements with `data-ui-permission="<action-key>"` are hidden when the manifest says false.
 - Dynamic table actions (journal decisions/corrections, meter billing, payment, production batch, LKD installment, asset capitalization, compliance revise/revoke, import snapshot) use the same permission keys and handler-level UX checks.
 - The frontend falls back to the prior baseline page list only when loading an old cached bootstrap without a manifest. Action controls fail closed when a manifest is absent.
+- Sensitive sub-tabs and panels are driven by action permissions, not a second hardcoded PETUGAS_UNIT restriction; panel visibility is reversible when BPKP_DEV changes simulated role or policy.
 
 ## 6. PETUGAS_UNIT data scope
 
@@ -99,19 +100,17 @@ BPKP_DEV is not a normal tenant account. These rules apply to BPKP_DEV only whil
 - Bootstrap `items` is filtered by `kode_unit` using the same scope.
 - Bootstrap does not send the tenant management/HR list to PETUGAS_UNIT.
 - `getFullBumdesProfile()` explicitly denies PETUGAS_UNIT.
+- `getPrivateEvidenceBase64()` requires PETUGAS_UNIT evidence to be referenced by `tb_jurnal_header` and all matching journal rows to be within assigned unit scope. Tenant-wide legal/compliance attachments without unit mapping fail closed for Petugas.
 - Read endpoints for billing, production, LKD, journals, subledgers and assets must continue to enforce unit scope server-side.
 
 ## 7. Known gaps and review items
 
-1. This is not yet a complete CRUD matrix for every endpoint. All remaining export, delete, cancel, reversal, correction, approval and secondary buttons still need endpoint-by-endpoint mapping.
-2. Supplier payable and internal RK actions now have distinct permission keys, rather than inheriting general cash transaction access.
-2. Resolved in this stage: `saveMitra` is now limited to DIREKTUR/BENDAHARA. PETUGAS_UNIT receives only active partner identifiers (ID, name, role) needed by transaction selectors; contact, address, and credit-limit fields are not sent in bootstrap.
-3. `profile.partnership.write` is represented in the manifest, but a dedicated visible form was not found in the current Index.html scan.
+1. This is not yet a complete CRUD matrix for every endpoint. Remaining export, delete, cancel, reversal, correction, approval, download and secondary actions still need endpoint-by-endpoint mapping.
+2. `profile.partnership.write` is represented in the manifest, but a dedicated visible form was not found in the current `Index.html` scan.
+3. PETUGAS_UNIT still receives tenant-wide active partner identifiers (ID, name, role) for transaction selectors because the current counterparty schema has no `kode_unit`. Contact, address and credit-limit fields are excluded. If partner visibility must be unit-specific, add an explicit unit relationship and migration.
 4. A role policy change requires a new bootstrap/reload for the GUI to redraw. Server endpoints enforce the active policy immediately regardless of cached UI.
-5. Resolved for transactional evidence: `getPrivateEvidenceBase64()` now requires PETUGAS_UNIT file IDs to match `url_bukti_dukung` on `tb_jurnal_header`, and every matching journal must have a `kode_unit` within the user's assignment. Files not linked to a journal (including tenant-wide legal/compliance attachments without unit mapping) are denied to PETUGAS_UNIT by default.
-6. Bootstrap still includes the tenant-wide `mitra` list because the current counterparty schema has no `kode_unit` field. This may expose counterparty contact details to PETUGAS_UNIT beyond its assigned unit. Define a scoped counterparty model or restrict the payload before claiming complete data minimization.
-7. Unit-scoped widgets and selectors still require live tests for each assigned-unit combination, including `ALL`, one unit, multiple units and an empty/invalid scope.
-8. Browser/runtime tests and Apps Script execution have not yet been performed in the sandbox.
+5. Unit-scoped widgets and selectors still require live tests for `ALL`, one unit, multiple units, inactive units, and empty/invalid scope.
+6. Browser/runtime tests and Apps Script execution have not yet been performed in the sandbox.
 
 ## 8. Acceptance tests
 
