@@ -324,7 +324,7 @@ function planningBudgetCoaCompatible_(kind, coa) {
   if (k === 'MODAL_KERJA') {
     if (group === 'ASET') {
       const currentAssetSubtype = [
-        'KAS_BANK','SETARA_KAS','PIUTANG','PERSEDIAAN_DAGANG','BAHAN_BAKU',
+        'KAS_BANK','SETARA_KAS','PIUTANG','PERSEDIAAN','PERSEDIAAN_DAGANG','BAHAN_BAKU',
         'PERSEDIAAN_PRODUKSI','DEPOSIT_AGEN','RK_UNIT'
       ];
       // UMUM is used by several current-asset detail accounts (ATK,
