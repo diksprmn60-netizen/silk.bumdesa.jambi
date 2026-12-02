@@ -463,7 +463,7 @@ function buildSidebarTenant(data) {
     { id: 'lkd', icon: '🤝', easy: 'Pinjaman Kelompok (LKD)', pro: 'Pinjaman LKD (SPP/UEP)' },
     { group: 'Aset & Pengendalian' },
     { id: 'aset', icon: '🏢', easy: 'Aset & Inventaris', pro: 'Aset Tetap & KDP' },
-    { id: 'riwayat', icon: '🧾', easy: 'Persetujuan & Riwayat', pro: 'Riwayat Jurnal', badge: pendingCount > 0 && access.role === 'DIREKTUR' ? String(pendingCount) : '' },
+    { id: 'riwayat', icon: '🧾', easy: 'Persetujuan & Riwayat', pro: 'Riwayat Jurnal', badge: pendingCount > 0 && canAccessUiPermission_('transaction.approve') ? String(pendingCount) : '' },
     { id: 'akrual', icon: '📅', easy: 'Penyesuaian & Tutup Buku', pro: 'Akrual & Tutup Buku' },
     { group: 'Pelaporan & Administrasi' },
     { id: 'laporan', icon: '📊', easy: 'Laporan Keuangan', pro: '5 Laporan & Poster 578' },
@@ -969,9 +969,9 @@ function renderOnboardingStepper_() {
   const prog = document.getElementById('dashOnbProgressText');
   if (!card || !grid) return;
 
-  const effRole = getEffectiveRole_();
-  const isReadOnly = (effRole === 'PENGAWAS' || effRole === 'PENASIHAT' || effRole === 'PETUGAS_UNIT');
-  if (isReadOnly || localStorage.getItem(getOnboardingDismissKey_()) === 'TRUE' || !STATE.bootstrap) {
+  const canCompleteOnboarding = canAccessTenantPage_('profil') &&
+    canAccessTenantPage_('saldo-awal') && canAccessTenantPage_('transaksi');
+  if (!canCompleteOnboarding || localStorage.getItem(getOnboardingDismissKey_()) === 'TRUE' || !STATE.bootstrap) {
     card.classList.add('hidden');
     return;
   }
