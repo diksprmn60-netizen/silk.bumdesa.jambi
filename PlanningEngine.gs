@@ -267,70 +267,108 @@ function evaluatePlanningEarlyWarnings(token, fiscalYear) {
 }
 
 
-function savePlanningBudget(token, payload) {
-  const ctx = planningSession_(token, ['DIREKTUR','BENDAHARA']);
-  const p = payload || {};
-  const plans = readTableAsObjects_(ctx.ss, 'tb_plan_header');
-  const plan = plans.find(function (x) { return String(x.id_plan) === String(p.id_plan); });
-  if (!plan || ['DRAFT','RETURNED'].indexOf(String(plan.status).toUpperCase()) < 0) throw new Error('Anggaran hanya dapat dibuat untuk rencana DRAFT/RETURNED.');
-  const year = Number(p.tahun_anggaran || plan.tahun_anggaran);
-  if (!Number.isInteger(year) || year < Number(plan.periode_mulai.substring(0,4)) || year > Number(plan.periode_selesai.substring(0,4))) throw new Error('Tahun anggaran di luar periode rencana.');
-  const budgetName=String(p.nama_anggaran||('Anggaran '+year)).trim();
-  if(!budgetName||budgetName.length>160)throw new Error('Nama anggaran wajib diisi dan maksimal 160 karakter.');
-  const unit = planningCheckUnit_(ctx.session, ctx.role, plan.kode_unit, plan.scope_type === 'KONSOLIDASI');
-  const lines = Array.isArray(p.lines) ? p.lines : [];
-  if (!lines.length || lines.length > 300) throw new Error('Anggaran harus memiliki 1–300 baris.');
-  const coaMap = getCoaMap_(ctx.ss);
-  const clean = lines.map(function (line) {
-    const code = String(line.kode_akun || '').trim();
-    const coa = coaMap[code];
-    if (!coa || String(coa.status_aktif).toUpperCase() !== 'AKTIF') throw new Error('COA tidak aktif/tidak ditemukan: ' + code);
-    if (coa.tipe_baris && /HEADER|GROUP|INDUK/i.test(String(coa.tipe_baris))) throw new Error('COA induk tidak dapat dipakai pada anggaran: ' + code);
-    if (coa.level !== '' && coa.level !== null && coa.level !== undefined && Number(coa.level) < 4) throw new Error('Pilih akun COA detail: ' + code);
-    const month = String(line.periode_bulan || '');
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || Number(month.substring(0,4)) !== year || month < plan.periode_mulai.substring(0,7) || month > plan.periode_selesai.substring(0,7)) throw new Error('Periode anggaran harus bulan dalam rentang rencana.');
-    const amount = Number(line.nominal);
-    if (!isFinite(amount) || amount < 0 || amount > 1000000000000000) throw new Error('Nominal anggaran harus angka non-negatif dan tidak melebihi batas sistem.');
-    if(String(line.uraian||'').length>200)throw new Error('Uraian anggaran maksimal 200 karakter.');
-    const kind = String(line.jenis_anggaran || '').toUpperCase();
-    if (['PENDAPATAN','BEBAN','INVESTASI','MODAL_KERJA','ARUS_KAS'].indexOf(kind) < 0) throw new Error('Jenis anggaran tidak valid.');
-    const lineUnit = String(line.kode_unit || unit || '').trim().toUpperCase();
-    if (plan.scope_type === 'UNIT' && lineUnit !== unit) throw new Error('Unit pada rincian harus sama dengan unit rencana.');
-    if (lineUnit) planningCheckUnit_(ctx.session, ctx.role, lineUnit, false);
-    return { id_line:generateId_('PBL'), kode_unit:lineUnit, periode_bulan:month, kode_akun:code, jenis_anggaran:kind,
-      uraian:String(line.uraian || '').trim(), nominal:amount, created_at:nowWibIso_() };
-  });
-  const allPlanBudgets = readTableAsObjects_(ctx.ss, 'tb_plan_budget').filter(function (b) { return b.id_plan === plan.id_plan; });
-  const existing = allPlanBudgets.filter(function (b) { return ['DRAFT','RETURNED'].indexOf(String(b.status).toUpperCase()) >= 0; });
-  const version = allPlanBudgets.reduce(function (n,b) { return Math.max(n, Number(b.versi || 0)); }, 0) + 1;
-  const budgetId = generateId_('BDG'), now = nowWibIso_();
-  const totals = { PENDAPATAN:0, BEBAN:0, INVESTASI:0, MODAL_KERJA:0, ARUS_KAS:0 };
-  clean.forEach(function(l){totals[l.jenis_anggaran]+=l.nominal;});
-  const header = { id_budget:budgetId, id_plan:plan.id_plan, kode_unit:unit, tahun_anggaran:year,
-    nama_anggaran:budgetName, status:'DRAFT', versi:version,
-    total_anggaran:'', total_pendapatan:totals.PENDAPATAN, total_beban:totals.BEBAN,
-    total_investasi:totals.INVESTASI, total_modal_kerja:totals.MODAL_KERJA, total_arus_kas:totals.ARUS_KAS,
-    created_by:ctx.session.user_id, created_at:now };
-  appendObjectRow_(ctx.ss, 'tb_plan_budget', header);
-  try {
-    existing.forEach(function (b) {
-      const sh = ctx.ss.getSheetByName('tb_plan_budget'), vals = sh.getDataRange().getValues(), heads = vals[0].map(String);
-      const ix = heads.indexOf('id_budget'), st = heads.indexOf('status');
-      for (let i=1;i<vals.length;i++) if (String(vals[i][ix])===String(b.id_budget)) sh.getRange(i+1,st+1).setValue('SUPERSEDED');
-    });
-    appendObjectsBatch_(ctx.ss, 'tb_plan_budget_line', clean.map(function (l) { l.id_budget=budgetId; return l; }));
-    planningAudit_(ctx.ss, ctx.session, 'SAVE_PLANNING_BUDGET', budgetId, 'Membuat versi anggaran ' + version + ' untuk ' + plan.nama_rencana);
-  } catch (e) {
-    planningDeleteRowsByField_(ctx.ss, 'tb_plan_budget_line', 'id_budget', budgetId);
-    planningDeleteRowsByField_(ctx.ss, 'tb_plan_budget', 'id_budget', budgetId);
-    existing.forEach(function (b) { planningUpdateRowField_(ctx.ss, 'tb_plan_budget', 'id_budget', b.id_budget, 'status', b.status); });
-    throw new Error('Anggaran dibatalkan karena proses audit/penyimpanan gagal. Pemulihan otomatis bersifat best-effort: ' + e.message);
+/**
+ * Strict COA nature validation for budget categories.
+ * ARUS_KAS is a separate cash forecast view and is never folded into P&L/budget totals.
+ */
+function planningBudgetCoaCompatible_(kind, coa) {
+  const k = String(kind || '').toUpperCase();
+  const group = String(coa && coa.golongan || '').trim().toUpperCase();
+  const subtype = String(coa && coa.sub_tipe || '').trim().toUpperCase();
+  const lak = String(coa && coa.kategori_lak_default || '').trim().toUpperCase();
+  if (k === 'PENDAPATAN') return group === 'PENDAPATAN';
+  if (k === 'BEBAN') return group === 'BEBAN' || group === 'HPP';
+  if (k === 'INVESTASI') {
+    return group === 'ASET' && (/ASET_TETAP|INVESTASI/.test(subtype) || /INVESTASI_/.test(lak));
   }
-  return { ok:true, id_budget:budgetId, versi:version, totals:totals, line_count:clean.length };
+  if (k === 'MODAL_KERJA') {
+    return ['ASET','KEWAJIBAN'].indexOf(group) >= 0 &&
+      /KAS_BANK|PIUTANG|PERSEDIAAN|DIMUKA|UTANG|HUTANG|KEWAJIBAN|MODAL_KERJA|^RK_/.test(subtype) &&
+      !/ASET_TETAP|AKUM|PENYISIHAN/.test(subtype);
+  }
+  if (k === 'ARUS_KAS') {
+    return /^(OPERASI_|INVESTASI_|PENDANAAN_|KAS_IN_OUT)/.test(lak);
+  }
+  return false;
 }
 
+
+function savePlanningBudget(token, payload) {
+  // Resolve auth/schema before taking the mutation lock (schema initialization also uses ScriptLock).
+  const ctx = planningSession_(token, ['DIREKTUR','BENDAHARA']);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const p = payload || {};
+    const plans = readTableAsObjects_(ctx.ss, 'tb_plan_header');
+    const plan = plans.find(function (x) { return String(x.id_plan) === String(p.id_plan); });
+    if (!plan || ['DRAFT','RETURNED'].indexOf(String(plan.status).toUpperCase()) < 0) throw new Error('Anggaran hanya dapat dibuat untuk rencana DRAFT/RETURNED.');
+    const year = Number(p.tahun_anggaran || plan.tahun_anggaran);
+    if (!Number.isInteger(year) || year < Number(plan.periode_mulai.substring(0,4)) || year > Number(plan.periode_selesai.substring(0,4))) throw new Error('Tahun anggaran di luar periode rencana.');
+    const budgetName = String(p.nama_anggaran || ('Anggaran ' + year)).trim();
+    if (!budgetName || budgetName.length > 160) throw new Error('Nama anggaran wajib diisi dan maksimal 160 karakter.');
+    const unit = planningCheckUnit_(ctx.session, ctx.role, plan.kode_unit, String(plan.scope_type).toUpperCase() === 'KONSOLIDASI');
+    const lines = Array.isArray(p.lines) ? p.lines : [];
+    if (!lines.length || lines.length > 300) throw new Error('Anggaran harus memiliki 1–300 baris.');
+    const coaMap = getCoaMap_(ctx.ss);
+    const clean = lines.map(function (line) {
+      const code = String(line.kode_akun || '').trim();
+      const coa = coaMap[code];
+      if (!coa || String(coa.status_aktif).toUpperCase() !== 'AKTIF') throw new Error('COA tidak aktif/tidak ditemukan: ' + code);
+      if (coa.tipe_baris && /HEADER|GROUP|INDUK/i.test(String(coa.tipe_baris))) throw new Error('COA induk tidak dapat dipakai pada anggaran: ' + code);
+      if (coa.level !== '' && coa.level !== null && coa.level !== undefined && Number(coa.level) < 4) throw new Error('Pilih akun COA detail: ' + code);
+      const month = String(line.periode_bulan || '');
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || Number(month.substring(0,4)) !== year || month < String(plan.periode_mulai).substring(0,7) || month > String(plan.periode_selesai).substring(0,7)) throw new Error('Periode anggaran harus bulan dalam rentang rencana.');
+      const amount = Number(line.nominal);
+      if (!isFinite(amount) || amount < 0 || amount > 1000000000000000) throw new Error('Nominal anggaran harus angka non-negatif dan tidak melebihi batas sistem.');
+      if (String(line.uraian || '').length > 200) throw new Error('Uraian anggaran maksimal 200 karakter.');
+      const kind = String(line.jenis_anggaran || '').toUpperCase();
+      if (['PENDAPATAN','BEBAN','INVESTASI','MODAL_KERJA','ARUS_KAS'].indexOf(kind) < 0) throw new Error('Jenis anggaran tidak valid.');
+      if (!planningBudgetCoaCompatible_(kind, coa)) throw new Error('Jenis anggaran ' + kind + ' tidak sesuai dengan sifat COA ' + code + ' (' + String(coa.golongan || '-') + '/' + String(coa.sub_tipe || '-') + ').');
+      const lineUnit = String(line.kode_unit || unit || '').trim().toUpperCase();
+      if (String(plan.scope_type).toUpperCase() === 'UNIT' && lineUnit !== unit) throw new Error('Unit pada rincian harus sama dengan unit rencana.');
+      if (lineUnit) planningCheckUnit_(ctx.session, ctx.role, lineUnit, false);
+      return { id_line:generateId_('PBL'), kode_unit:lineUnit, periode_bulan:month, kode_akun:code, jenis_anggaran:kind,
+        uraian:String(line.uraian || '').trim(), nominal:amount, created_at:nowWibIso_() };
+    });
+    const allPlanBudgets = readTableAsObjects_(ctx.ss, 'tb_plan_budget').filter(function (b) { return b.id_plan === plan.id_plan; });
+    const existing = allPlanBudgets.filter(function (b) { return ['DRAFT','RETURNED'].indexOf(String(b.status).toUpperCase()) >= 0; });
+    const version = allPlanBudgets.reduce(function (n,b) { return Math.max(n, Number(b.versi || 0)); }, 0) + 1;
+    const budgetId = generateId_('BDG'), now = nowWibIso_();
+    const totals = { PENDAPATAN:0, BEBAN:0, INVESTASI:0, MODAL_KERJA:0, ARUS_KAS:0 };
+    clean.forEach(function (line) { totals[line.jenis_anggaran] += line.nominal; });
+    const header = { id_budget:budgetId, id_plan:plan.id_plan, kode_unit:unit, tahun_anggaran:year,
+      nama_anggaran:budgetName, status:'DRAFT', versi:version,
+      // Deprecated/undefined composite total: never sum unlike budget dimensions.
+      total_anggaran:'',
+      total_pendapatan:totals.PENDAPATAN, total_beban:totals.BEBAN,
+      total_investasi:totals.INVESTASI, total_modal_kerja:totals.MODAL_KERJA,
+      // Separate non-additive cash-flow forecast total.
+      total_arus_kas:totals.ARUS_KAS,
+      created_by:ctx.session.user_id, created_at:now };
+    appendObjectRow_(ctx.ss, 'tb_plan_budget', header);
+    try {
+      existing.forEach(function (b) {
+        planningUpdateRowField_(ctx.ss, 'tb_plan_budget', 'id_budget', b.id_budget, 'status', 'SUPERSEDED');
+      });
+      appendObjectsBatch_(ctx.ss, 'tb_plan_budget_line', clean.map(function (line) { line.id_budget=budgetId; return line; }));
+      planningAudit_(ctx.ss, ctx.session, 'SAVE_PLANNING_BUDGET', budgetId, 'Membuat versi anggaran ' + version + ' untuk ' + plan.nama_rencana);
+    } catch (e) {
+      planningDeleteRowsByField_(ctx.ss, 'tb_plan_budget_line', 'id_budget', budgetId);
+      planningDeleteRowsByField_(ctx.ss, 'tb_plan_budget', 'id_budget', budgetId);
+      existing.forEach(function (b) { planningUpdateRowField_(ctx.ss, 'tb_plan_budget', 'id_budget', b.id_budget, 'status', b.status); });
+      throw new Error('Anggaran dibatalkan karena proses audit/penyimpanan gagal. Pemulihan otomatis bersifat best-effort: ' + e.message);
+    }
+    return { ok:true, id_budget:budgetId, versi:version, totals:totals, line_count:clean.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
 function submitPlanningPlan(token, planId) {
   const ctx = planningSession_(token, ['DIREKTUR','SEKRETARIS','BENDAHARA']);
+  const workflowLock = LockService.getScriptLock();
+  workflowLock.waitLock(30000);
+  try {
   const plan = readTableAsObjects_(ctx.ss, 'tb_plan_header').find(function (p) { return String(p.id_plan) === String(planId); });
   if (!plan || ['DRAFT','RETURNED'].indexOf(String(plan.status).toUpperCase()) < 0) throw new Error('Rencana tidak berada pada status yang dapat diajukan.');
   const objectives = readTableAsObjects_(ctx.ss, 'tb_plan_objective').filter(function (x) { return x.id_plan === plan.id_plan; });
@@ -354,9 +392,15 @@ function submitPlanningPlan(token, planId) {
     throw new Error('Pengajuan dibatalkan karena audit gagal dicatat: ' + e.message);
   }
   return {ok:true,status:'SUBMITTED'};
+  } finally {
+    workflowLock.releaseLock();
+  }
 }
 function reviewPlanningPlan(token, payload) {
   const ctx = planningSession_(token, ['DIREKTUR','BENDAHARA','PENGAWAS','PENASIHAT']);
+  const workflowLock = LockService.getScriptLock();
+  workflowLock.waitLock(30000);
+  try {
   const p=payload||{}, plan=readTableAsObjects_(ctx.ss,'tb_plan_header').find(function(x){return x.id_plan===String(p.id_plan);});
   if(!plan || String(plan.status).toUpperCase()!=='SUBMITTED') throw new Error('Rencana tidak sedang menunggu review.');
   if(String(plan.created_by)===String(ctx.session.user_id)) throw new Error('Pemisahan tugas: penyusun tidak dapat mereview rencananya sendiri.');
@@ -377,9 +421,15 @@ function reviewPlanningPlan(token, payload) {
     throw new Error('Review dibatalkan karena audit gagal dicatat: '+e.message);
   }
   return {ok:true,status:decision};
+  } finally {
+    workflowLock.releaseLock();
+  }
 }
 function recordPlanningRatification(token, payload) {
   const ctx = planningSession_(token, ['DIREKTUR']);
+  const workflowLock = LockService.getScriptLock();
+  workflowLock.waitLock(30000);
+  try {
   const p=payload||{}, plan=readTableAsObjects_(ctx.ss,'tb_plan_header').find(function(x){return x.id_plan===String(p.id_plan);});
   if(!plan || String(plan.status).toUpperCase()!=='READY_FOR_RATIFICATION') throw new Error('Rencana belum siap dicatat pengesahannya.');
   if(String(plan.created_by)===String(ctx.session.user_id)) throw new Error('Penyusun rencana tidak dapat mencatat pengesahan sendiri.');
@@ -408,6 +458,9 @@ function recordPlanningRatification(token, payload) {
     throw new Error('Pengesahan tidak dicatat karena proses penyimpanan/audit gagal. Pemulihan otomatis bersifat best-effort: '+e.message);
   }
   return {ok:true,status:'APPROVED'};
+  } finally {
+    workflowLock.releaseLock();
+  }
 }
 function planningUpdatePlanFields_(ss, planId, fields) {
   const sh=ss.getSheetByName('tb_plan_header'), values=sh.getDataRange().getValues(), headers=values[0].map(String), idCol=headers.indexOf('id_plan');
