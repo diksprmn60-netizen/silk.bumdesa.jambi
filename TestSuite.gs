@@ -61,6 +61,8 @@ function testTenantUiPermissionRoleSetCoverage_() {
   assertSmoke_(definitions.actions['profile.mitra.write'].indexOf('PETUGAS_UNIT') === -1, 'Petugas Unit tidak boleh mengelola master mitra tenant-wide.');
   assertSmoke_(JSON.stringify(definitions.actions['transaction.approve']) === JSON.stringify(journalDecisionBaseRoles_()), 'Manifest approval jurnal harus memakai role set yang sama dengan guard endpoint.');
   assertSmoke_(JSON.stringify(definitions.actions['billing.tariff.version.create']) === JSON.stringify(tariffVersionBaseRoles_()), 'Manifest dan endpoint pembuatan versi tarif harus memakai role set yang sama.');
+  assertSmoke_(JSON.stringify(definitions.actions['audit.trail.read']) === JSON.stringify(auditTrailBaseRoles_()), 'Manifest dan endpoint Audit Trail harus memakai role set yang sama.');
+  assertSmoke_(definitions.actions['audit.trail.read'].indexOf('BENDAHARA') === -1 && definitions.actions['audit.trail.read'].indexOf('SEKRETARIS') === -1 && definitions.actions['audit.trail.read'].indexOf('PETUGAS_UNIT') === -1, 'Audit Trail tidak boleh diberikan ke role yang tidak termasuk default guard.');
   return { ok: true, page_count: Object.keys(definitions.pages).length, action_count: Object.keys(definitions.actions).length };
 }
 
