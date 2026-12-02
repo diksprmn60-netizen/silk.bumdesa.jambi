@@ -182,6 +182,10 @@ function getAuditTrailFilterFromUi_() {
 }
 
 async function loadBukuPembantu(jenis) {
+  if (String(jenis || '').toUpperCase() === 'AUDIT_TRAIL' &&
+      (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('audit.trail.read'))) {
+    return showToast('Tidak memiliki izin untuk membaca Audit Trail.', 'error');
+  }
   toggleEl('bpAuditFilterBar', jenis === 'AUDIT_TRAIL');
   showLoader('Memuat Buku Pembantu ' + jenis + '...');
   try {
@@ -206,6 +210,9 @@ async function loadBukuPembantu(jenis) {
 }
 
 async function exportFullAuditTrailCsv() {
+  if (typeof canAccessUiPermission_ !== 'function' || !canAccessUiPermission_('audit.trail.read')) {
+    return showToast('Tidak memiliki izin untuk mengekspor Audit Trail.', 'error');
+  }
   showLoader('Mengekspor seluruh jejak audit (tanpa batas 300 baris)...');
   try {
     const filterOpt = Object.assign(getAuditTrailFilterFromUi_(), { export_all: true });
