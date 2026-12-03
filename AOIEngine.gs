@@ -24,7 +24,7 @@ const AOI_DB_SCHEMA_ = {
   ],
   tb_policy_assessment: [
     'assessment_id','assessment_date','assessment_status','nama_bumdes','tahun_buku',
-    'decision_reference','decision_date','notes','created_by','created_role','created_at','version'
+    'decision_reference','decision_date','notes','questionnaire_json','created_by','created_role','created_at','version'
   ],
   tb_policy_assessment_detail: [
     'detail_id','assessment_id','section_key','policy_key','assessment_status','current_condition',
@@ -357,6 +357,10 @@ function saveInitialPolicyAssessment(token,payload) {
     const gap=aoiCleanText_(x.gap_description,2000,'Uraian gap',false);
     if(['PARTIALLY_IMPLEMENTED','NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW'].indexOf(status)>=0&&!gap&&!condition)
       throw new Error('Uraian kondisi/gap wajib untuk '+key);
+    if(status==='IMPLEMENTED'&&!aoiCleanText_(x.evidence_ref,500,'Bukti kebijakan yang diterapkan',false))
+      throw new Error('Referensi bukti wajib untuk status IMPLEMENTED pada '+key);
+    if(status==='NOT_APPLICABLE'&&!condition)
+      throw new Error('Alasan tidak berlaku wajib untuk '+key);
     return {policy_key:key,section_key:known[key].section_key,assessment_status:status,current_condition:condition,gap_description:gap,
       evidence_ref:aoiCleanText_(x.evidence_ref,500,'Referensi bukti',false),risk_rating:String(x.risk_rating||known[key].item.risk||'MEDIUM').toUpperCase(),
       recommendation:known[key].item.recommendation};
@@ -365,8 +369,9 @@ function saveInitialPolicyAssessment(token,payload) {
   const header={
     assessment_id:id,assessment_date:planningIsIsoDate_(String(p.assessment_date||''))?String(p.assessment_date):now.substring(0,10),
     assessment_status:'SUBMITTED',nama_bumdes:aoiCleanText_(p.nama_bumdes,180,'Nama BUM Desa',false),
-    tahun_buku:String(p.tahun_buku||''),decision_reference:aoiCleanText_(p.decision_reference,180,'Referensi keputusan',false),
+    tahun_buku:String(p.tahun_buku||''),decision_reference:aoiCleanText_(p.decision_reference||p.nomor_keputusan,180,'Referensi keputusan',false),
     decision_date:aoiCleanText_(p.decision_date,20,'Tanggal keputusan',false),notes:aoiCleanText_(p.notes,2000,'Catatan asesmen',false),
+    questionnaire_json:JSON.stringify(p.questionnaire_payload||{}),
     created_by:ctx.session.user_id,created_role:ctx.role,created_at:now,version:1
   };
   appendObjectRow_(ctx.ss,'tb_policy_assessment',header);
