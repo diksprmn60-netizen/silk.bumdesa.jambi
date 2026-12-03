@@ -85,7 +85,7 @@ function testPlanningIsoDateValidation_() {
 function testAOIStateMachine_() {
   const result=runAOIStateMachineUnitTests_();
   assertSmoke_(result.ok,'State machine AOI harus lulus seluruh assertion.');
-  assertEqualSmoke_(result.passed,6,'Jumlah assertion state machine AOI.');
+  assertEqualSmoke_(result.passed,7,'Jumlah assertion state machine AOI.');
   assertSmoke_(Object.keys(AOI_DB_SCHEMA_).length===3,'AOI harus memakai tiga tabel tenant terpisah.');
   assertSmoke_(AOI_DB_SCHEMA_.tb_aoi.indexOf('policy_key')>=0,'AOI harus dapat ditautkan ke katalog kebijakan.');
   assertSmoke_(AOI_DB_SCHEMA_.tb_aoi.indexOf('id_plan')>=0&&AOI_DB_SCHEMA_.tb_aoi.indexOf('id_alert')>=0,'AOI harus dapat ditautkan ke perencanaan dan EWS.');
