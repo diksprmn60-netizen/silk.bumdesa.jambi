@@ -211,6 +211,8 @@ window.handleInitialSetupQuestionnaireSubmit = function(payload) {
     const status=document.getElementById('isValidationMessage');
     if(status)status.textContent='Asesmen tersimpan. ID: '+res.assessment_id+'. AOI dibuat: '+res.aoi_created_count+'.';
     const next=document.getElementById('isNext');if(next)next.disabled=true;
+    const newAssessment=document.getElementById('isNewAssessment');if(newAssessment)newAssessment.hidden=false;
+    callServer('getPolicyAssessmentHistory',STATE.token).then(renderPolicyAssessmentHistory_).catch(function(){});
   }).catch(function(err){
     showToast('Asesmen belum tersimpan: '+(err.message||err),'error');
     const status=document.getElementById('isValidationMessage');if(status)status.textContent=err.message||String(err);
