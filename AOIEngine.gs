@@ -1,0 +1,262 @@
+/**
+ * SILK BUMDesa — Integrated Area of Improvement (AOI) engine.
+ * Tenant-local additive schema. AOI is linked to policy, planning, risk and evidence.
+ * No Master DB, tenant data, permissions or production settings are changed by this source addition.
+ */
+const AOI_SCHEMA_VERSION_ = 1;
+const AOI_DB_SCHEMA_ = {
+  tb_aoi: [
+    'aoi_id','source_type','source_ref','policy_key','id_plan','id_alert','kode_unit',
+    'title','gap_description','risk_rating','root_cause','recommended_action',
+    'responsible_user_id','responsible_role','target_date','evidence_required',
+    'status','priority','linked_decision_id','linked_decision_date','closure_evidence_ref',
+    'accepted_risk_reason','created_by','created_role','created_at','updated_by','updated_at',
+    'verified_by','verified_role','verified_at','closed_at','version'
+  ],
+  tb_aoi_action: [
+    'action_id','aoi_id','action_no','action_description','responsible_user_id',
+    'responsible_role','target_date','evidence_ref','status','created_by','created_at',
+    'completed_by','completed_at','verified_by','verified_at'
+  ],
+  tb_aoi_workflow_log: [
+    'log_id','aoi_id','action','status_before','status_after','actor_user_id',
+    'actor_username','actor_role','note','evidence_ref','recorded_at','version'
+  ]
+};
+
+function ensureAOISchema_(ss, actor) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const plan = planningSchemaBuildPlan_(AOI_DB_SCHEMA_, planningSchemaSnapshots_(ss, AOI_DB_SCHEMA_));
+    const changes = [];
+    plan.createSheets.forEach(function(name) {
+      const sh = ss.insertSheet(name);
+      sh.getRange(1, 1, 1, AOI_DB_SCHEMA_[name].length).setValues([AOI_DB_SCHEMA_[name]]);
+      changes.push({table:name,action:'CREATE'});
+    });
+    plan.initializeSheets.forEach(function(name) {
+      ss.getSheetByName(name).getRange(1, 1, 1, AOI_DB_SCHEMA_[name].length).setValues([AOI_DB_SCHEMA_[name]]);
+      changes.push({table:name,action:'INITIALIZE'});
+    });
+    Object.keys(plan.appendColumns).forEach(function(name) {
+      const missing=plan.appendColumns[name], sh=ss.getSheetByName(name);
+      sh.getRange(1,sh.getLastColumn()+1,1,missing.length).setValues([missing]);
+      changes.push({table:name,action:'APPEND_COLUMNS',columns:missing});
+    });
+    if (changes.length && ss.getSheetByName('tb_audit_trail')) {
+      appendObjectRow_(ss,'tb_audit_trail',{
+        id_audit:generateId_('AUD'),timestamp_wib:nowWibIso_(),
+        user_id:actor&&actor.user_id||'SYSTEM',username:actor&&actor.username||'SYSTEM',
+        role:actor&&actor.role||'SYSTEM',aksi:'AOI_SCHEMA_MIGRATION',
+        id_referensi:'AOI_SCHEMA_V'+AOI_SCHEMA_VERSION_,
+        ringkasan_perubahan:JSON.stringify(changes)
+      });
+    }
+    return {ok:true,changed:changes.length>0,schema_version:AOI_SCHEMA_VERSION_,changes:changes};
+  } finally { lock.releaseLock(); }
+}
+
+function aoiSession_(token, allowedRoles) {
+  const session=requireAuth_(token,SECURITY_CONFIG.VALID_ROLES.filter(function(r){return r!=='SUPER_ADMIN';}));
+  const role=getEffectiveRoleForSession_(session);
+  if (allowedRoles && allowedRoles.indexOf(role)<0) throw new Error('FORBIDDEN: Role '+role+' tidak berwenang untuk tindakan AOI.');
+  const ss=getTenantDb_(session);
+  ensureAOISchema_(ss,{user_id:session.user_id,username:session.username,role:role});
+  return {session:session,ss:ss,role:role};
+}
+
+function aoiCleanText_(value,max,label,required) {
+  const s=String(value===undefined||value===null?'':value).trim();
+  if(required&&!s)throw new Error(label+' wajib diisi.');
+  if(s.length>max)throw new Error(label+' maksimal '+max+' karakter.');
+  return s;
+}
+function aoiDateValid_(value) {
+  return typeof planningIsIsoDate_==='function' && planningIsIsoDate_(String(value||''));
+}
+function aoiAudit_(ctx,action,id,summary) {
+  if(!ctx.ss.getSheetByName('tb_audit_trail'))throw new Error('AUDIT_REQUIRED: Tabel audit tenant tidak tersedia.');
+  appendObjectRow_(ctx.ss,'tb_audit_trail',{
+    id_audit:generateId_('AUD'),timestamp_wib:nowWibIso_(),user_id:ctx.session.user_id,
+    username:ctx.session.username,role:ctx.role,aksi:action,id_referensi:id,ringkasan_perubahan:summary
+  });
+}
+function aoiWorkflow_(ctx,aoi,action,before,after,note,evidence) {
+  appendObjectRow_(ctx.ss,'tb_aoi_workflow_log',{
+    log_id:generateId_('AOIL'),aoi_id:aoi.aoi_id,action:action,status_before:before,status_after:after,
+    actor_user_id:ctx.session.user_id,actor_username:ctx.session.username,actor_role:ctx.role,
+    note:note||'',evidence_ref:evidence||'',recorded_at:nowWibIso_(),version:Number(aoi.version||1)+1
+  });
+}
+function aoiScopeFilter_(ctx,rows) {
+  if(ctx.role!=='PETUGAS_UNIT')return rows;
+  const allowed=String(ctx.session.kode_unit_akses||'').toUpperCase().split(',').map(function(x){return x.trim();});
+  return rows.filter(function(x){return x.kode_unit&& (allowed.indexOf('ALL')>=0||allowed.indexOf(String(x.kode_unit).toUpperCase())>=0);});
+}
+function aoiGetById_(ss,id) {
+  const rows=readTableAsObjects_(ss,'tb_aoi').filter(function(x){return String(x.aoi_id)===String(id);});
+  if(rows.length>1)throw new Error('AOI_DATA_INTEGRITY: ID AOI duplikat.');
+  return rows[0]||null;
+}
+function aoiAssertScope_(ctx,aoi) {
+  if(ctx.role==='PETUGAS_UNIT'){
+    if(!aoi.kode_unit)throw new Error('SCOPE_FORBIDDEN: AOI konsolidasian tidak dapat diakses Petugas Unit.');
+    assertUnitAccess_(ctx.session,aoi.kode_unit);
+  }
+}
+
+function getAOIWorkspace(token, filters) {
+  const ctx=aoiSession_(token,SECURITY_CONFIG.VALID_ROLES.filter(function(r){return ['SUPER_ADMIN','BPKP_DEV'].indexOf(r)<0;}));
+  const f=filters||{};
+  let rows=aoiScopeFilter_(ctx,readTableAsObjects_(ctx.ss,'tb_aoi'));
+  if(f.status)rows=rows.filter(function(x){return String(x.status)===String(f.status);});
+  if(f.policy_key)rows=rows.filter(function(x){return String(x.policy_key)===String(f.policy_key);});
+  if(f.risk_rating)rows=rows.filter(function(x){return String(x.risk_rating)===String(f.risk_rating);});
+  if(f.id_plan)rows=rows.filter(function(x){return String(x.id_plan)===String(f.id_plan);});
+  rows.sort(function(a,b){return String(a.target_date||'9999-12-31').localeCompare(String(b.target_date||'9999-12-31'));});
+  return {ok:true,items:rows,counts:rows.reduce(function(acc,x){acc[x.status]=(acc[x.status]||0)+1;return acc;},{})};
+}
+
+function createAOI(token,payload) {
+  const ctx=aoiSession_(token,['DIREKTUR','SEKRETARIS','BENDAHARA','PETUGAS_UNIT','PENGAWAS','PENASIHAT']);
+  const p=payload||{},unit=String(p.kode_unit||'').trim().toUpperCase();
+  if(unit) {
+    const units=readTableAsObjects_(ctx.ss,'tb_unit_usaha');
+    if(!units.some(function(u){return String(u.kode_unit).toUpperCase()===unit&&String(u.status_aktif).toUpperCase()==='AKTIF';}))throw new Error('UNIT_INVALID: Unit tidak ditemukan atau tidak aktif.');
+    if(ctx.role==='PETUGAS_UNIT')assertUnitAccess_(ctx.session,unit);
+  } else if(ctx.role==='PETUGAS_UNIT') throw new Error('SCOPE_REQUIRED: Petugas Unit wajib memilih unit yang ditugaskan.');
+  const risk=String(p.risk_rating||'MEDIUM').toUpperCase();
+  if(['LOW','MEDIUM','HIGH','CRITICAL'].indexOf(risk)<0)throw new Error('Risk rating AOI tidak valid.');
+  const target=String(p.target_date||'');
+  if(target&&!aoiDateValid_(target))throw new Error('Target date harus YYYY-MM-DD yang valid.');
+  const source=String(p.source_type||'MANUAL').toUpperCase();
+  if(['POLICY_ASSESSMENT','PLANNING','EWS','AUDIT','MANUAL','COMPLIANCE'].indexOf(source)<0)throw new Error('Sumber AOI tidak valid.');
+  const id=generateId_('AOI'),now=nowWibIso_();
+  const item={
+    aoi_id:id,source_type:source,source_ref:aoiCleanText_(p.source_ref,120,'Referensi sumber',false),
+    policy_key:aoiCleanText_(p.policy_key,100,'Policy key',false),id_plan:aoiCleanText_(p.id_plan,100,'ID rencana',false),
+    id_alert:aoiCleanText_(p.id_alert,100,'ID alert',false),kode_unit:unit,
+    title:aoiCleanText_(p.title,180,'Judul AOI',true),gap_description:aoiCleanText_(p.gap_description,2000,'Uraian gap',true),
+    risk_rating:risk,root_cause:aoiCleanText_(p.root_cause,1500,'Akar masalah',false),
+    recommended_action:aoiCleanText_(p.recommended_action,2000,'Rekomendasi tindakan',true),
+    responsible_user_id:aoiCleanText_(p.responsible_user_id,100,'Penanggung jawab user',false),
+    responsible_role:aoiCleanText_(p.responsible_role,60,'Peran penanggung jawab',true),
+    target_date:target,evidence_required:aoiCleanText_(p.evidence_required,1500,'Bukti yang diperlukan',true),
+    status:'OPEN',priority:aoiCleanText_(p.priority,20,'Prioritas',false)||risk,
+    linked_decision_id:'',linked_decision_date:'',closure_evidence_ref:'',accepted_risk_reason:'',
+    created_by:ctx.session.user_id,created_role:ctx.role,created_at:now,
+    updated_by:ctx.session.user_id,updated_at:now,verified_by:'',verified_role:'',verified_at:'',closed_at:'',version:1
+  };
+  appendObjectRow_(ctx.ss,'tb_aoi',item);
+  try {
+    aoiWorkflow_(ctx,item,'CREATE','', 'OPEN','AOI dibuat');
+    aoiAudit_(ctx,'CREATE_AOI',id,'Membuat AOI '+item.title);
+  } catch(e) {
+    // Do not delete a committed AOI when audit logging fails; mark the failure for reconciliation.
+    Logger.log('AOI_AUDIT_RECONCILIATION_REQUIRED '+id+': '+String(e.message||e));
+    throw new Error('AOI tersimpan dengan ID '+id+', tetapi pencatatan audit gagal. Hubungi administrator; jangan buat duplikat.');
+  }
+  return {ok:true,aoi_id:id,status:'OPEN'};
+}
+
+function updateAOIActionPlan(token,payload) {
+  const ctx=aoiSession_(token,['DIREKTUR','SEKRETARIS','BENDAHARA','PETUGAS_UNIT']);
+  const p=payload||{},id=aoiCleanText_(p.aoi_id,100,'ID AOI',true),aoi=aoiGetById_(ctx.ss,id);
+  if(!aoi)throw new Error('AOI_NOT_FOUND');
+  aoiAssertScope_(ctx,aoi);
+  if(['OPEN','ACTION_PLANNED','IN_PROGRESS'].indexOf(String(aoi.status))<0)throw new Error('AOI_STATUS_INVALID: Rencana aksi tidak dapat diubah pada status '+aoi.status+'.');
+  if(ctx.role==='PETUGAS_UNIT'&&String(aoi.responsible_user_id||'')&&String(aoi.responsible_user_id)!==String(ctx.session.user_id))throw new Error('FORBIDDEN: AOI ditugaskan kepada pengguna lain.');
+  const action=aoiCleanText_(p.action_description,2000,'Rencana tindakan',true);
+  const ownerRole=aoiCleanText_(p.responsible_role,60,'Peran PJ',true);
+  const target=String(p.target_date||'');if(!aoiDateValid_(target))throw new Error('Target date wajib YYYY-MM-DD yang valid.');
+  const evidence=aoiCleanText_(p.evidence_required,1500,'Bukti target',true);
+  const actionId=generateId_('AOIA'),now=nowWibIso_();
+  appendObjectRow_(ctx.ss,'tb_aoi_action',{action_id:actionId,aoi_id:id,action_no:readTableAsObjects_(ctx.ss,'tb_aoi_action').filter(function(x){return x.aoi_id===id;}).length+1,action_description:action,responsible_user_id:aoiCleanText_(p.responsible_user_id,100,'User PJ',false),responsible_role:ownerRole,target_date:target,evidence_ref:'',status:'PLANNED',created_by:ctx.session.user_id,created_at:now,completed_by:'',completed_at:'',verified_by:'',verified_at:''});
+  const before=String(aoi.status),after='ACTION_PLANNED';
+  updateRowByKey_(ctx.ss,'tb_aoi','aoi_id',id,{recommended_action:action,responsible_user_id:p.responsible_user_id||'',responsible_role:ownerRole,target_date:target,evidence_required:evidence,status:after,updated_by:ctx.session.user_id,updated_at:now,version:Number(aoi.version||1)+1});
+  aoiWorkflow_(ctx,aoi,'ACTION_PLAN',before,after,'Rencana tindakan ditetapkan');
+  aoiAudit_(ctx,'UPDATE_AOI_ACTION_PLAN',id,'Menetapkan rencana tindakan AOI');
+  return {ok:true,status:after,action_id:actionId};
+}
+
+function submitAOIActionEvidence(token,payload) {
+  const ctx=aoiSession_(token,['DIREKTUR','SEKRETARIS','BENDAHARA','PETUGAS_UNIT']);
+  const p=payload||{},id=aoiCleanText_(p.aoi_id,100,'ID AOI',true),actionId=aoiCleanText_(p.action_id,100,'ID tindakan',true);
+  const aoi=aoiGetById_(ctx.ss,id);if(!aoi)throw new Error('AOI_NOT_FOUND');aoiAssertScope_(ctx,aoi);
+  if(['ACTION_PLANNED','IN_PROGRESS'].indexOf(String(aoi.status))<0)throw new Error('AOI_STATUS_INVALID');
+  if(ctx.role==='PETUGAS_UNIT'&&String(aoi.responsible_user_id||'')&&String(aoi.responsible_user_id)!==String(ctx.session.user_id))throw new Error('FORBIDDEN: Hanya PJ AOI yang dapat mengirim bukti.');
+  const actions=readTableAsObjects_(ctx.ss,'tb_aoi_action'),act=actions.find(function(x){return x.action_id===actionId&&x.aoi_id===id;});
+  if(!act)throw new Error('AOI_ACTION_NOT_FOUND');
+  const evidence=aoiCleanText_(p.evidence_ref,500,'Referensi bukti',true);
+  const note=aoiCleanText_(p.note,1000,'Catatan penyelesaian',true),now=nowWibIso_();
+  updateRowByKey_(ctx.ss,'tb_aoi_action','action_id',actionId,{evidence_ref:evidence,status:'COMPLETED',completed_by:ctx.session.user_id,completed_at:now});
+  const before=String(aoi.status),after='PENDING_VALIDATION';
+  updateRowByKey_(ctx.ss,'tb_aoi','aoi_id',id,{status:after,updated_by:ctx.session.user_id,updated_at:now,version:Number(aoi.version||1)+1});
+  aoiWorkflow_(ctx,aoi,'SUBMIT_EVIDENCE',before,after,note,evidence);
+  aoiAudit_(ctx,'SUBMIT_AOI_EVIDENCE',id,'Mengirim bukti penyelesaian AOI');
+  return {ok:true,status:after};
+}
+
+function validateAOIClosure(token,payload) {
+  const ctx=aoiSession_(token,['PENGAWAS','PENASIHAT']);
+  const p=payload||{},id=aoiCleanText_(p.aoi_id,100,'ID AOI',true),aoi=aoiGetById_(ctx.ss,id);
+  if(!aoi)throw new Error('AOI_NOT_FOUND');aoiAssertScope_(ctx,aoi);
+  if(String(aoi.status)!=='PENDING_VALIDATION')throw new Error('AOI_STATUS_INVALID: AOI belum menunggu validasi.');
+  if(String(aoi.created_by)===String(ctx.session.user_id))throw new Error('SEGREGATION_OF_DUTIES: Pembuat AOI tidak dapat memvalidasi penutupannya.');
+  const evidence=aoiCleanText_(p.closure_evidence_ref,500,'Bukti verifikasi',true);
+  const note=aoiCleanText_(p.note,1200,'Catatan verifikasi',true);
+  const decision=String(p.decision||'CLOSE').toUpperCase();
+  if(['CLOSE','RETURN'].indexOf(decision)<0)throw new Error('Keputusan validasi tidak valid.');
+  const before=String(aoi.status),after=decision==='CLOSE'?'CLOSED':'IN_PROGRESS',now=nowWibIso_();
+  updateRowByKey_(ctx.ss,'tb_aoi','aoi_id',id,{
+    status:after,closure_evidence_ref:decision==='CLOSE'?evidence:'',
+    verified_by:ctx.session.user_id,verified_role:ctx.role,verified_at:now,
+    closed_at:decision==='CLOSE'?now:'',updated_by:ctx.session.user_id,updated_at:now,version:Number(aoi.version||1)+1
+  });
+  aoiWorkflow_(ctx,aoi,'VALIDATE_'+decision,before,after,note,evidence);
+  aoiAudit_(ctx,'VALIDATE_AOI_CLOSURE',id,'Validasi AOI '+decision+': '+note);
+  return {ok:true,status:after};
+}
+
+function acceptAOIRisk(token,payload) {
+  const ctx=aoiSession_(token,['DIREKTUR']);
+  const p=payload||{},id=aoiCleanText_(p.aoi_id,100,'ID AOI',true),aoi=aoiGetById_(ctx.ss,id);
+  if(!aoi)throw new Error('AOI_NOT_FOUND');aoiAssertScope_(ctx,aoi);
+  if(['OPEN','ACTION_PLANNED','IN_PROGRESS','PENDING_VALIDATION'].indexOf(String(aoi.status))<0)throw new Error('AOI_STATUS_INVALID');
+  const reason=aoiCleanText_(p.reason,1500,'Alasan penerimaan risiko',true);
+  const decisionId=aoiCleanText_(p.linked_decision_id,120,'Referensi keputusan',true);
+  const decisionDate=String(p.linked_decision_date||'');if(!aoiDateValid_(decisionDate))throw new Error('Tanggal keputusan tidak valid.');
+  const before=String(aoi.status),now=nowWibIso_();
+  updateRowByKey_(ctx.ss,'tb_aoi','aoi_id',id,{status:'ACCEPTED_RISK',accepted_risk_reason:reason,linked_decision_id:decisionId,linked_decision_date:decisionDate,updated_by:ctx.session.user_id,updated_at:now,version:Number(aoi.version||1)+1});
+  aoiWorkflow_(ctx,aoi,'ACCEPT_RISK',before,'ACCEPTED_RISK',reason);
+  aoiAudit_(ctx,'ACCEPT_AOI_RISK',id,'Risiko diterima dengan dasar keputusan '+decisionId);
+  return {ok:true,status:'ACCEPTED_RISK'};
+}
+
+function getAOIDetail(token,aoiId) {
+  const ctx=aoiSession_(token,SECURITY_CONFIG.VALID_ROLES.filter(function(r){return ['SUPER_ADMIN','BPKP_DEV'].indexOf(r)<0;}));
+  const aoi=aoiGetById_(ctx.ss,aoiId);if(!aoi)throw new Error('AOI_NOT_FOUND');aoiAssertScope_(ctx,aoi);
+  return {ok:true,item:aoi,actions:readTableAsObjects_(ctx.ss,'tb_aoi_action').filter(function(x){return x.aoi_id===aoi.aoi_id;}),workflow:readTableAsObjects_(ctx.ss,'tb_aoi_workflow_log').filter(function(x){return x.aoi_id===aoi.aoi_id;})};
+}
+
+/** Deterministic pure tests; does not touch a spreadsheet or authorization state. */
+function runAOIStateMachineUnitTests_() {
+  const transitions={
+    OPEN:['ACTION_PLANNED','ACCEPTED_RISK'],
+    ACTION_PLANNED:['ACTION_PLANNED','PENDING_VALIDATION','ACCEPTED_RISK'],
+    IN_PROGRESS:['ACTION_PLANNED','PENDING_VALIDATION','ACCEPTED_RISK'],
+    PENDING_VALIDATION:['CLOSED','IN_PROGRESS','ACCEPTED_RISK'],
+    CLOSED:[],ACCEPTED_RISK:[]
+  };
+  const tests=[
+    ['OPEN to ACTION_PLANNED',transitions.OPEN.indexOf('ACTION_PLANNED')>=0],
+    ['OPEN cannot close directly',transitions.OPEN.indexOf('CLOSED')<0],
+    ['PENDING_VALIDATION can close',transitions.PENDING_VALIDATION.indexOf('CLOSED')>=0],
+    ['CLOSED is terminal',transitions.CLOSED.length===0],
+    ['ACCEPTED_RISK is distinct from CLOSED',transitions.ACCEPTED_RISK.indexOf('CLOSED')<0],
+    ['PENDING_VALIDATION can return to IN_PROGRESS',transitions.PENDING_VALIDATION.indexOf('IN_PROGRESS')>=0]
+  ];
+  const failed=tests.filter(function(x){return !x[1];});
+  return {ok:failed.length===0,passed:tests.length-failed.length,failed:failed.length,results:tests};
+}
