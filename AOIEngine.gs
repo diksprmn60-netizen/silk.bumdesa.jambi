@@ -430,7 +430,7 @@ function saveInitialPolicyAssessment(token,payload) {
 
 /** Link an EWS alert to the same AOI register, idempotently. */
 function createAOIFromPlanningAlert(token,alertId) {
-  const ctx=aoiSession_(token,['DIREKTUR','SEKRETARIS','BENDAHARA','PETUGAS_UNIT']);
+  const ctx=aoiSession_(token,['DIREKTUR','SEKRETARIS','BENDAHARA','PETUGAS_UNIT','PENGAWAS','PENASIHAT']);
   const id=aoiCleanText_(alertId,100,'ID alert',true);
   const alert=readTableAsObjects_(ctx.ss,'tb_plan_ews_alert').find(function(x){return String(x.id_alert)===id;});
   if(!alert)throw new Error('EWS_ALERT_NOT_FOUND');
