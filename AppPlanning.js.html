@@ -235,9 +235,9 @@ function renderPlanningEwsAlerts_(alerts) {
   const canCreate=canAccessUiPermission_('aoi.create');
   host.innerHTML='<div class="table-wrap"><table><thead><tr><th>Alert / KPI</th><th>Periode</th><th>Target</th><th>Realisasi</th><th>Capaian</th><th>Risiko</th><th>Status / AOI</th></tr></thead><tbody>'+
     rows.map(function(a){
-      const button=canCreate&&String(a.status).toUpperCase()!=='CLOSED'
-        ?'<button class="btn btn-outline btn-sm" data-alert-id="'+esc(a.id_alert)+'" onclick="createAOIFromEwsAlertUi(this.dataset.alertId)">Buat / buka AOI</button>'
-        :'<span class="field-help">'+(String(a.status).toUpperCase()==='CLOSED'?'Alert ditutup':'Hanya baca')+'</span>';
+      const button=canCreate
+        ?'<button class="btn btn-outline btn-sm" data-alert-id="'+esc(a.id_alert)+'" onclick="createAOIFromEwsAlertUi(this.dataset.alertId)">'+(String(a.status).toUpperCase()==='CLOSED'?'Buka AOI terkait':'Buat / buka AOI')+'</button>'
+        :'<span class="field-help">Hanya baca</span>';
       return '<tr><td><strong>'+esc(a.id_alert)+'</strong><div class="field-help">KPI '+esc(a.id_kpi)+' • Rencana '+esc(a.id_plan)+'</div></td><td>'+esc(a.periode_evaluasi)+'</td><td>'+esc(a.target_kumulatif)+'</td><td>'+esc(a.realisasi_kumulatif)+'</td><td>'+esc(a.capaian_persen)+'%</td><td>'+esc(a.severity)+'</td><td>'+esc(a.status)+'<div style="margin-top:5px">'+button+'</div></td></tr>';
     }).join('')+'</tbody></table></div>';
 }
