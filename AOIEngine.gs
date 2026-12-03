@@ -351,7 +351,7 @@ function saveInitialPolicyAssessment(token,payload) {
     if(!known[key])throw new Error('POLICY_KEY_INVALID: '+key);
     if(seen[key])throw new Error('POLICY_KEY_DUPLICATE: '+key);seen[key]=true;
     const status=String(x.assessment_status||'NOT_ASSESSED').toUpperCase();
-    const allowed=['IMPLEMENTED','PARTIALLY_IMPLEMENTED','NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW','NOT_APPLICABLE','NOT_ASSESSED'];
+    const allowed=['IMPLEMENTED','PARTIALLY_IMPLEMENTED','NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW','NOT_APPLICABLE'];
     if(allowed.indexOf(status)<0)throw new Error('Status asesmen tidak valid untuk '+key);
     const condition=aoiCleanText_(x.current_condition,1500,'Kondisi saat ini',false);
     const gap=aoiCleanText_(x.gap_description,2000,'Uraian gap',false);
@@ -361,27 +361,42 @@ function saveInitialPolicyAssessment(token,payload) {
       throw new Error('Referensi bukti wajib untuk status IMPLEMENTED pada '+key);
     if(status==='NOT_APPLICABLE'&&!condition)
       throw new Error('Alasan tidak berlaku wajib untuk '+key);
+    const risk=String(x.risk_rating||known[key].item.risk||'MEDIUM').toUpperCase();
+    if(['LOW','MEDIUM','HIGH','CRITICAL'].indexOf(risk)<0)throw new Error('Risk rating tidak valid untuk '+key);
     return {policy_key:key,section_key:known[key].section_key,assessment_status:status,current_condition:condition,gap_description:gap,
-      evidence_ref:aoiCleanText_(x.evidence_ref,500,'Referensi bukti',false),risk_rating:String(x.risk_rating||known[key].item.risk||'MEDIUM').toUpperCase(),
+      evidence_ref:aoiCleanText_(x.evidence_ref,500,'Referensi bukti',false),risk_rating:risk,
       recommendation:known[key].item.recommendation};
   });
   const id=generateId_('POLAS'),now=nowWibIso_();
+  const assessmentDate=String(p.assessment_date||now.substring(0,10));
+  if(!planningIsIsoDate_(assessmentDate))throw new Error('Tanggal asesmen harus YYYY-MM-DD.');
+  const decisionDate=String(p.decision_date||'');
+  if(decisionDate&&!planningIsIsoDate_(decisionDate))throw new Error('Tanggal keputusan harus YYYY-MM-DD.');
+  const questionnaire=Object.assign({},p.questionnaire_payload||{});delete questionnaire.policy_assessment_items;
+  const questionnaireJson=JSON.stringify(questionnaire);
+  if(questionnaireJson.length>45000)throw new Error('Jawaban kuesioner melebihi batas penyimpanan. Kurangi lampiran teks atau pecah asesmen.');
   const header={
-    assessment_id:id,assessment_date:planningIsIsoDate_(String(p.assessment_date||''))?String(p.assessment_date):now.substring(0,10),
-    assessment_status:'SUBMITTED',nama_bumdes:aoiCleanText_(p.nama_bumdes,180,'Nama BUM Desa',false),
+    assessment_id:id,assessment_date:assessmentDate,
+    assessment_status:'PROCESSING',nama_bumdes:aoiCleanText_(p.nama_bumdes,180,'Nama BUM Desa',false),
     tahun_buku:String(p.tahun_buku||''),decision_reference:aoiCleanText_(p.decision_reference||p.nomor_keputusan,180,'Referensi keputusan',false),
-    decision_date:aoiCleanText_(p.decision_date,20,'Tanggal keputusan',false),notes:aoiCleanText_(p.notes,2000,'Catatan asesmen',false),
-    questionnaire_json:JSON.stringify(p.questionnaire_payload||{}),
+    decision_date:decisionDate,notes:aoiCleanText_(p.notes,2000,'Catatan asesmen',false),
+    questionnaire_json:questionnaireJson,
     created_by:ctx.session.user_id,created_role:ctx.role,created_at:now,version:1
   };
   appendObjectRow_(ctx.ss,'tb_policy_assessment',header);
-  normalized.forEach(function(x){
-    appendObjectRow_(ctx.ss,'tb_policy_assessment_detail',{
-      detail_id:generateId_('POLD'),assessment_id:id,section_key:x.section_key,policy_key:x.policy_key,
-      assessment_status:x.assessment_status,current_condition:x.current_condition,gap_description:x.gap_description,
-      evidence_ref:x.evidence_ref,risk_rating:x.risk_rating,created_at:now
+  try {
+    normalized.forEach(function(x){
+      appendObjectRow_(ctx.ss,'tb_policy_assessment_detail',{
+        detail_id:generateId_('POLD'),assessment_id:id,section_key:x.section_key,policy_key:x.policy_key,
+        assessment_status:x.assessment_status,current_condition:x.current_condition,gap_description:x.gap_description,
+        evidence_ref:x.evidence_ref,risk_rating:x.risk_rating,created_at:now
+      });
     });
-  });
+    updateRowByKey_(ctx.ss,'tb_policy_assessment','assessment_id',id,{assessment_status:'SUBMITTED'});
+  } catch(writeError) {
+    updateRowByKey_(ctx.ss,'tb_policy_assessment','assessment_id',id,{assessment_status:'WRITE_FAILED'});
+    throw new Error('Asesmen '+id+' tercatat sebagian dan ditandai WRITE_FAILED. Perlu rekonsiliasi; jangan kirim ulang sebelum diperiksa. '+String(writeError.message||writeError));
+  }
   aoiAudit_(ctx,'SUBMIT_POLICY_ASSESSMENT',id,'Asesmen kebijakan disimpan; '+normalized.length+' butir.');
   const gaps=normalized.filter(function(x){return ['PARTIALLY_IMPLEMENTED','NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW'].indexOf(x.assessment_status)>=0;});
   let linkage={created:[],skipped:[],error:null};
