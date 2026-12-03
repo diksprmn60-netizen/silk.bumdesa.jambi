@@ -1,0 +1,44 @@
+/** SILK recommended baseline policy catalog. Recommendation only; not approved tenant policy. */
+const INITIAL_POLICY_CATALOG_VERSION = '1.0.0';
+function getInitialRecommendedPolicyCatalog_() {
+  return { catalog_version: INITIAL_POLICY_CATALOG_VERSION, policy_status: 'RECOMMENDED_NOT_APPROVED', effective_status: 'PROVISIONAL_CONTROL_ONLY',
+    disclaimer: 'Rekomendasi SILK bukan pengganti peraturan, AD/ART, Perdes, keputusan Musdes/Musdesus, atau penilaian profesional.',
+    sections: [
+      {key:'ACCOUNTING',title:'Kebijakan akuntansi',items:[
+        {key:'REPORTING_FRAMEWORK',recommendation:'Evaluasi kelayakan SAK Entitas Privat (SAK EP) berdasarkan kriteria entitas dan ketentuan regulator; jangan otomatis mengasumsikan semua BUM Desa memenuhi kriteria.',default_value:'REQUIRES_ELIGIBILITY_ASSESSMENT',risk:'HIGH',aoi_if_missing:true},
+        {key:'RECOGNITION_BASIS',recommendation:'Gunakan basis akrual untuk laporan keuangan tujuan umum; arus kas disajikan terpisah.',default_value:'ACCRUAL',risk:'HIGH',aoi_if_missing:true},
+        {key:'FISCAL_PERIOD',recommendation:'Tahun buku kalender 1 Januari–31 Desember kecuali ada dasar sah dan histori transisi.',default_value:'CALENDAR_YEAR',risk:'MEDIUM'},
+        {key:'INVENTORY_COST',recommendation:'Pilih FIFO atau rata-rata tertimbang secara konsisten; identifikasi khusus untuk barang yang tidak saling dapat dipertukarkan.',default_value:'WEIGHTED_AVERAGE_RECOMMENDED',risk:'HIGH',aoi_if_missing:true},
+        {key:'INVENTORY_SYSTEM',recommendation:'Gunakan perpetual bila layak; jika periodik, wajib stock opname dan rekonsiliasi terjadwal.',default_value:'PERPETUAL_IF_FEASIBLE',risk:'MEDIUM',aoi_if_missing:true},
+        {key:'FIXED_ASSETS',recommendation:'Gunakan biaya perolehan dan kapitalisasi berdasar definisi aset, masa manfaat, dan materialitas yang ditetapkan tenant; tidak ada nominal universal dari SILK.',default_value:'COST_MODEL_SUBJECT_TO_FRAMEWORK',risk:'HIGH',aoi_if_missing:true},
+        {key:'DEPRECIATION',recommendation:'Garis lurus bila mewakili pola konsumsi manfaat; tetapkan umur manfaat per kelas aset dan tinjau berkala.',default_value:'STRAIGHT_LINE_IF_REPRESENTATIVE',risk:'MEDIUM',aoi_if_missing:true},
+        {key:'RECEIVABLES',recommendation:'Gunakan aging piutang, bukti penagihan, evaluasi penurunan nilai sesuai kerangka SAK, dan larangan penghapusan tanpa otorisasi.',default_value:'AGING_AND_DOCUMENTED_IMPAIRMENT_REVIEW',risk:'HIGH',aoi_if_missing:true},
+        {key:'REVENUE',recommendation:'Akui pendapatan berdasarkan substansi dan terpenuhinya kewajiban penyerahan barang/jasa; uang muka bukan otomatis pendapatan.',default_value:'SUBSTANCE_AND_PERFORMANCE_BASED',risk:'HIGH',aoi_if_missing:true},
+        {key:'RELATED_PARTIES',recommendation:'Identifikasi dan ungkap transaksi pihak berelasi; wajib deklarasi konflik dan persetujuan independen.',default_value:'DISCLOSE_AND_INDEPENDENT_APPROVAL',risk:'HIGH',aoi_if_missing:true}]},
+      {key:'PROCUREMENT',title:'Kebijakan pengadaan',items:[
+        {key:'PROCUREMENT_PLANNING',recommendation:'Pengadaan harus terkait kebutuhan usaha, rencana/anggaran, spesifikasi, dan pejabat pemohon.',default_value:'PLAN_AND_BUDGET_LINK_REQUIRED',risk:'HIGH',aoi_if_missing:true},
+        {key:'COMPETITION',recommendation:'Pembandingan penawaran proporsional terhadap nilai, kompleksitas, pasar dan risiko; nominal diputuskan tenant dan diuji terhadap aturan yang berlaku.',default_value:'PROPORTIONATE_QUOTATION',risk:'HIGH',aoi_if_missing:true},
+        {key:'PROCUREMENT_SOD',recommendation:'Pisahkan pemohon, approver, penerima barang/jasa, pencatat dan pembayar; jika SDM terbatas gunakan review independen sebagai kontrol kompensasi.',default_value:'SEGREGATE_OR_COMPENSATING_REVIEW',risk:'HIGH',aoi_if_missing:true},
+        {key:'PROCUREMENT_EVIDENCE',recommendation:'Simpan permintaan, spesifikasi, penawaran/justifikasi pemasok tunggal, persetujuan, PO/SPK bila relevan, BAST, faktur dan bukti bayar.',default_value:'COMPLETE_AUDIT_TRAIL',risk:'HIGH',aoi_if_missing:true},
+        {key:'EMERGENCY_PROCUREMENT',recommendation:'Pengecualian darurat wajib alasan tertulis, bukti, persetujuan khusus dan review pascatransaksi.',default_value:'EXCEPTION_WITH_RETROSPECTIVE_REVIEW',risk:'HIGH',aoi_if_missing:true}]},
+      {key:'AUTHORITY',title:'Kewenangan dan approval',items:[
+        {key:'MAKER_CHECKER',recommendation:'Maker tidak boleh menyetujui transaksinya sendiri. Bendahara memeriksa kelengkapan/anggaran sesuai mandat, bukan otomatis approver semua transaksi.',default_value:'NO_SELF_APPROVAL',risk:'CRITICAL',aoi_if_missing:true},
+        {key:'APPROVAL_THRESHOLDS',recommendation:'Threshold ditetapkan tenant berdasar AD/ART, skala usaha, anggaran, risiko dan keputusan organ berwenang. SILK tidak menetapkan angka hukum universal.',default_value:'TENANT_DECISION_REQUIRED',risk:'CRITICAL',aoi_if_missing:true},
+        {key:'RESERVED_MATTERS',recommendation:'Pinjaman, kerja sama/investasi tertentu, penyertaan modal, pembagian laba, penutupan unit usaha, penghapusan material, pihak berelasi dan di luar anggaran dirutekan sesuai AD/ART dan hukum.',default_value:'LEGAL_BASIS_ROUTING_REQUIRED',risk:'CRITICAL',aoi_if_missing:true},
+        {key:'SYSTEM_ROLES',recommendation:'Petugas Unit mengusulkan; Bendahara memeriksa; Direktur mengelola operasional dalam mandat; Pengawas mengawasi; Penasihat memberi nasihat/telaah; Musdes/Musdesus memutus perkara kewenangannya.',default_value:'ROLE_SEPARATION_BASELINE',risk:'CRITICAL',aoi_if_missing:true},
+        {key:'BUDGET_CONTROL',recommendation:'Transaksi di luar anggaran ditahan untuk review khusus; perubahan anggaran harus memiliki dasar keputusan dan versi.',default_value:'OUT_OF_BUDGET_REQUIRES_SPECIAL_REVIEW',risk:'HIGH',aoi_if_missing:true}]},
+      {key:'CASH_BANK',title:'Kas dan bank',items:[
+        {key:'CASH_HANDLING',recommendation:'Setor penerimaan ke rekening BUM Desa secepatnya; tetapkan batas kas, pemegang kas dan bukti bernomor.',default_value:'PROMPT_DEPOSIT_AND_CASH_LIMIT_REQUIRED',risk:'HIGH',aoi_if_missing:true},
+        {key:'BANK_RECONCILIATION',recommendation:'Rekonsiliasi rekening minimal bulanan oleh pihak yang tidak menangani seluruh transaksi bank; selisih harus ditelusuri.',default_value:'MONTHLY_INDEPENDENT_RECONCILIATION',risk:'HIGH',aoi_if_missing:true},
+        {key:'PAYMENT_AUTHORITY',recommendation:'Pembayaran berdasarkan dokumen sumber, persetujuan, bukti penerimaan dan verifikasi penerima; dua tingkat otorisasi bank bila memungkinkan.',default_value:'DOCUMENTED_PAYMENT_AND_DUAL_CONTROL_IF_AVAILABLE',risk:'HIGH',aoi_if_missing:true}]},
+      {key:'REPORTING',title:'Pelaporan dan penutupan',items:[
+        {key:'MONTH_END_CLOSE',recommendation:'Tutup buku bulanan: kas/bank, piutang, utang, persediaan, aset, jurnal penyesuaian dan review neraca saldo.',default_value:'MONTHLY_CLOSE_CHECKLIST',risk:'HIGH',aoi_if_missing:true},
+        {key:'SEMESTER_REPORT',recommendation:'Siapkan laporan semesteran dan sampaikan kepada Penasihat; lakukan telaah Pengawas sesuai peran dan AD/ART.',default_value:'SEMESTER_REPORT_AND_REVIEW',risk:'HIGH',aoi_if_missing:true},
+        {key:'ANNUAL_REPORT',recommendation:'Laporan tahunan disusun pelaksana operasional, ditelaah Penasihat dan Pengawas, lalu disampaikan kepada Musdes/Musdesus sesuai ketentuan.',default_value:'REVIEW_THEN_MUSDES',risk:'CRITICAL',aoi_if_missing:true},
+        {key:'DOCUMENT_RETENTION',recommendation:'Simpan dokumen transaksi, approval, bukti, laporan dan keputusan dengan indeks, akses, backup dan retensi sesuai aturan.',default_value:'CONTROLLED_EVIDENCE_ARCHIVE',risk:'MEDIUM',aoi_if_missing:true}]}
+    ],
+    control_rules:['Ketiadaan kebijakan bukan izin transaksi bebas.','Tahan transaksi berisiko tinggi/reserved matters sampai dasar kewenangan dan persetujuan jelas.','Transaksi rutin berisiko rendah hanya dapat memakai kontrol sementara konservatif yang terdokumentasi.','Setiap kebijakan wajib memiliki versi, tanggal berlaku, approver, referensi keputusan, bukti dan alasan perubahan.'],
+    aoi_linkage:{interpretation:'Area of Improvement',unresolved_statuses:['NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW'],create_aoi_for_missing:true,default_aoi_type:'GOVERNANCE_POLICY_GAP',required_fields:['aoi_id','policy_key','gap_description','risk_rating','root_cause','recommended_action','responsible_role','target_date','evidence_required','status','linked_decision_id','closure_evidence_id']},
+    sources:[{title:'PP 11/2021',url:'https://peraturan.bpk.go.id/Details/161841/pp-no-11-tahun-2021'},{title:'Permendesa PDTT 3/2021',url:'https://peraturan.bpk.go.id/Details/199689/permendesa-pdtt-no-3-tahun-2021'},{title:'IAI — SAK Entitas Privat',url:'https://web.iaiglobal.or.id/SAK-IAI/Tentang%20SAK%20Entitas%20Privat%20%28EP%29'}]
+  };
+}
