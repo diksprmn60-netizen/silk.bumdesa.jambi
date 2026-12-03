@@ -216,6 +216,11 @@ function postJournalCore_(ss, session, input) {
       normalizedLines.forEach(function (l) { l.kode_arus_kas = ''; });
     }
 
+    // Shadow-only policy observation. It never changes the existing posting status.
+    const postingPolicyShadow = journalPostingPolicyMode_() === 'SHADOW'
+      ? evaluateJournalPostingPolicyShadow_(session, input)
+      : null;
+
     // 8. Bangkitkan Nomor Bukti Otomatis: NNN/MM/KODE_UNIT/YYYY
     const noBukti = input.no_bukti || generateNextNoBukti_(existingHeaders, tglTransaksi, kodeUnit);
     const idJurnal = generateId_('JRN');
@@ -358,6 +363,7 @@ function submitWizardSaldoAwal(token, payload) {
   }
 
   return postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'OPENING_BALANCE' },
     tgl_transaksi: tglAwal,
     kode_unit: kodeUnit,
     jenis_jurnal: 'SALDO_AWAL',
@@ -373,6 +379,7 @@ function submitJurnalUmum(token, payload) {
   const session = requireAuth_(token, ['DIREKTUR', 'BENDAHARA']);
   const ss = getTenantDb_(session);
   return postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'GENERAL_JOURNAL' },
     client_uuid: payload.client_uuid || '',
     tgl_transaksi: payload.tgl_transaksi,
     kode_unit: payload.kode_unit || 'PST',
@@ -447,6 +454,7 @@ function createJurnalKoreksi(token, idJurnalAsal, alasanKoreksi, tglKoreksiOpt) 
 
   const status = getEffectiveRoleForSession_(session) === 'DIREKTUR' ? 'POSTED' : 'PENDING_APPROVAL';
   return postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'JOURNAL_CORRECTION' },
     tgl_transaksi: tglEfektif,
     kode_unit: asal.kode_unit,
     jenis_jurnal: 'KOREKSI',
@@ -552,6 +560,7 @@ function submitPenerimaanKas(token, payload) {
 
   const kreditAkun = isPrepaid ? COA_KEYS.PENDAPATAN_DIMUKA : akunLawan;
   const res = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'CASH_RECEIPT' },
     client_uuid: payload.client_uuid || '',
     tgl_transaksi: payload.tgl_transaksi,
     kode_unit: payload.kode_unit || 'PST',
@@ -602,6 +611,7 @@ function submitPengeluaranBeban(token, payload) {
 
   const debitAkun = isPrepaid ? akunNeracaPrepaid : akunBeban;
   const res = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'OPERATING_EXPENSE' },
     client_uuid: payload.client_uuid || '',
     tgl_transaksi: payload.tgl_transaksi,
     kode_unit: payload.kode_unit || 'PST',
@@ -649,6 +659,7 @@ function submitTagihanUtang(token, payload) {
   const akunUtang = String(payload.kode_akun_utang || COA_KEYS.UTANG_USAHA);
 
   return postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'SUPPLIER_PAYABLE_RECOGNITION' },
     client_uuid: payload.client_uuid || '',
     tgl_transaksi: payload.tgl_transaksi,
     kode_unit: payload.kode_unit || 'PST',
@@ -670,6 +681,7 @@ function submitPelunasanUtang(token, payload) {
   const akunKas = String(payload.kode_akun_kas || COA_KEYS.KAS_TUNAI);
 
   return postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'SUPPLIER_PAYABLE_SETTLEMENT' },
     client_uuid: payload.client_uuid || '',
     tgl_transaksi: payload.tgl_transaksi,
     kode_unit: payload.kode_unit || 'PST',
@@ -693,6 +705,7 @@ function submitPindahKasBank(token, payload) {
     throw new Error('Akun Kas/Bank asal dan tujuan tidak boleh sama.');
   }
   return postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'CASH_BANK_TRANSFER' },
     client_uuid: payload.client_uuid || '',
     tgl_transaksi: payload.tgl_transaksi,
     kode_unit: payload.kode_unit || 'PST',
@@ -726,6 +739,7 @@ function submitTransferInternalRK(token, payload) {
   let resUnit, resPusat;
   if (arah === 'UNIT_KE_PUSAT') {
     resUnit = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'INTERNAL_RK_TRANSFER' },
       tgl_transaksi: payload.tgl_transaksi,
       kode_unit: kodeUnit,
       jenis_jurnal: 'TRANSFER_RK',
@@ -737,6 +751,7 @@ function submitTransferInternalRK(token, payload) {
       ]
     });
     resPusat = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'INTERNAL_RK_TRANSFER' },
       tgl_transaksi: payload.tgl_transaksi,
       kode_unit: 'PST',
       jenis_jurnal: 'TRANSFER_RK',
@@ -750,6 +765,7 @@ function submitTransferInternalRK(token, payload) {
     });
   } else {
     resPusat = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'INTERNAL_RK_TRANSFER' },
       tgl_transaksi: payload.tgl_transaksi,
       kode_unit: 'PST',
       jenis_jurnal: 'TRANSFER_RK',
@@ -761,6 +777,7 @@ function submitTransferInternalRK(token, payload) {
       ]
     });
     resUnit = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'INTERNAL_RK_TRANSFER' },
       tgl_transaksi: payload.tgl_transaksi,
       kode_unit: kodeUnit,
       jenis_jurnal: 'TRANSFER_RK',
@@ -793,6 +810,7 @@ function submitTransaksiKeagenan(token, payload) {
   const akunPokok = sumberDanaAgen === 'TITIPAN_AGEN' ? COA_KEYS.TITIPAN_AGEN : COA_KEYS.DEPOSIT_AGEN;
 
   return postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'AGENCY_TRANSACTION' },
     client_uuid: payload.client_uuid || '',
     tgl_transaksi: payload.tgl_transaksi,
     kode_unit: payload.kode_unit,
@@ -868,6 +886,7 @@ function submitPembelianStok(token, payload) {
   const akunLawan = isKredit ? COA_KEYS.UTANG_USAHA : String(payload.kode_akun_kas || COA_KEYS.KAS_TUNAI);
 
   const res = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'INVENTORY_PURCHASE' },
     client_uuid: payload.client_uuid || '',
     tgl_transaksi: payload.tgl_transaksi,
     kode_unit: item.kode_unit,
@@ -952,6 +971,7 @@ function submitPenjualanDagang(token, payload) {
   }
 
   const res = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'INVENTORY_SALE' },
     client_uuid: payload.client_uuid || '',
     tgl_transaksi: payload.tgl_transaksi,
     kode_unit: item.kode_unit,
@@ -1019,6 +1039,7 @@ function submitReturPenjualan(token, payload) {
   }
 
   const res = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'SALES_RETURN' },
     tgl_transaksi: payload.tgl_transaksi,
     kode_unit: item.kode_unit,
     jenis_jurnal: 'RETUR',
@@ -1112,6 +1133,7 @@ function addBiayaBatchProduksi(token, payload) {
   }
 
   const res = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'PRODUCTION_INPUT' },
     tgl_transaksi: payload.tgl_transaksi,
     kode_unit: batch.kode_unit,
     jenis_jurnal: 'PRODUKSI',
@@ -1173,6 +1195,7 @@ function finishBatchProduksi(token, payload) {
 
   const hppProduksiUnit = totalBiaya / qtyHasil;
   const res = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'PRODUCTION_COMPLETION' },
     tgl_transaksi: payload.tgl_selesai || Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd'),
     kode_unit: batch.kode_unit,
     jenis_jurnal: 'PRODUKSI',
@@ -1295,6 +1318,7 @@ function submitPerolehanAsetTetap(token, payload) {
   // Aset MILIK_BUMDES -> Buat jurnal terlebih dahulu (termasuk pengecekan PP 11/2021)
   const akunLawan = String(payload.kode_akun_lawan || COA_KEYS.KAS_BANK);
   const res = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'FIXED_ASSET_ACQUISITION' },
     tgl_transaksi: payload.tgl_perolehan,
     kode_unit: payload.kode_unit || 'PST',
     jenis_jurnal: 'PEMBELIAN',
@@ -1359,6 +1383,7 @@ function kapitalisasiKdpKeGedung(token, idAsetKdp, tglSiapPakai, noBast) {
   }
   const nilai = roundRupiah_(kdp.harga_perolehan);
   const res = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'KDP_CAPITALIZATION' },
     tgl_transaksi: tglSiapPakai,
     kode_unit: kdp.kode_unit,
     jenis_jurnal: 'UMUM',
@@ -1479,6 +1504,7 @@ function runPenyusutanBulananInternal_(ss, session, periodeBulan, opts) {
       lines.push({ kode_akun: p[1], debit: 0, kredit: amt });
     });
     const r = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'DEPRECIATION_BATCH' },
       tgl_transaksi: tglAkhirBulan,
       kode_unit: u,
       jenis_jurnal: 'PENYUSUTAN',
@@ -1549,6 +1575,7 @@ function runAmortisasiDeferralBulananInternal_(ss, session, periodeBulan, opts) 
     }
 
     postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'DEFERRAL_AMORTIZATION_BATCH' },
       tgl_transaksi: tglAkhirBulan,
       kode_unit: d.kode_unit || 'PST',
       jenis_jurnal: 'AMORTISASI',
@@ -1779,6 +1806,7 @@ function runPenyisihanPiutangInternal_(ss, session, payload, opts) {
 
   const periodTag = opts && opts.period_tag ? (' [' + opts.period_tag + ' | ' + kodeAkunPenyisihan + ']') : '';
   const res = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'RECEIVABLE_ALLOWANCE' },
     tgl_transaksi: payload.tgl_penilaian,
     kode_unit: kodeUnit,
     jenis_jurnal: 'PENYESUAIAN',
@@ -1914,6 +1942,7 @@ function submitStokOpnameAtk(token, tglPenyesuaian, kodeUnit, nilaiSisaFisik) {
   const sisa = roundRupiah_(nilaiSisaFisik);
   if (sisa <= 0) throw new Error('Nilai sisa fisik ATK harus lebih besar dari 0.');
   return postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'STOCKTAKE_ADJUSTMENT' },
     tgl_transaksi: tglPenyesuaian,
     kode_unit: kodeUnit || 'PST',
     jenis_jurnal: 'PENYESUAIAN',
