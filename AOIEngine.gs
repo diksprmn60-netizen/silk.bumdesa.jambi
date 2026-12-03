@@ -191,7 +191,8 @@ function submitAOIActionEvidence(token,payload) {
   const evidence=aoiCleanText_(p.evidence_ref,500,'Referensi bukti',true);
   const note=aoiCleanText_(p.note,1000,'Catatan penyelesaian',true),now=nowWibIso_();
   updateRowByKey_(ctx.ss,'tb_aoi_action','action_id',actionId,{evidence_ref:evidence,status:'COMPLETED',completed_by:ctx.session.user_id,completed_at:now});
-  const before=String(aoi.status),after='PENDING_VALIDATION';
+  const remaining=actions.filter(function(x){return x.aoi_id===id&&x.action_id!==actionId&&String(x.status)!=='COMPLETED';});
+  const before=String(aoi.status),after=remaining.length?'IN_PROGRESS':'PENDING_VALIDATION';
   updateRowByKey_(ctx.ss,'tb_aoi','aoi_id',id,{status:after,updated_by:ctx.session.user_id,updated_at:now,version:Number(aoi.version||1)+1});
   aoiWorkflow_(ctx,aoi,'SUBMIT_EVIDENCE',before,after,note,evidence);
   aoiAudit_(ctx,'SUBMIT_AOI_EVIDENCE',id,'Mengirim bukti penyelesaian AOI');
@@ -249,13 +250,15 @@ function runAOIStateMachineUnitTests_() {
     PENDING_VALIDATION:['CLOSED','IN_PROGRESS','ACCEPTED_RISK'],
     CLOSED:[],ACCEPTED_RISK:[]
   };
+  transitions.ACTION_PLANNED.push('IN_PROGRESS');
   const tests=[
     ['OPEN to ACTION_PLANNED',transitions.OPEN.indexOf('ACTION_PLANNED')>=0],
     ['OPEN cannot close directly',transitions.OPEN.indexOf('CLOSED')<0],
     ['PENDING_VALIDATION can close',transitions.PENDING_VALIDATION.indexOf('CLOSED')>=0],
     ['CLOSED is terminal',transitions.CLOSED.length===0],
     ['ACCEPTED_RISK is distinct from CLOSED',transitions.ACCEPTED_RISK.indexOf('CLOSED')<0],
-    ['PENDING_VALIDATION can return to IN_PROGRESS',transitions.PENDING_VALIDATION.indexOf('IN_PROGRESS')>=0]
+    ['PENDING_VALIDATION can return to IN_PROGRESS',transitions.PENDING_VALIDATION.indexOf('IN_PROGRESS')>=0],
+    ['ACTION_PLANNED can start IN_PROGRESS',transitions.ACTION_PLANNED.indexOf('IN_PROGRESS')>=0]
   ];
   const failed=tests.filter(function(x){return !x[1];});
   return {ok:failed.length===0,passed:tests.length-failed.length,failed:failed.length,results:tests};
@@ -293,4 +296,18 @@ function syncPolicyAssessmentAOIs(token,payload) {
     existing.push({aoi_id:result.aoi_id,source_type:'POLICY_ASSESSMENT',source_ref:sourceRef,policy_key:key,status:'OPEN'});
   });
   return {ok:true,created:created,skipped:skipped,created_count:created.length,skipped_count:skipped.length};
+}
+
+
+function startAOIAction(token,payload) {
+  const ctx=aoiSession_(token,['DIREKTUR','SEKRETARIS','BENDAHARA','PETUGAS_UNIT']);
+  const p=payload||{},id=aoiCleanText_(p.aoi_id,100,'ID AOI',true),aoi=aoiGetById_(ctx.ss,id);
+  if(!aoi)throw new Error('AOI_NOT_FOUND');aoiAssertScope_(ctx,aoi);
+  if(['ACTION_PLANNED','IN_PROGRESS'].indexOf(String(aoi.status))<0)throw new Error('AOI_STATUS_INVALID');
+  if(ctx.role==='PETUGAS_UNIT'&&String(aoi.responsible_user_id||'')&&String(aoi.responsible_user_id)!==String(ctx.session.user_id))throw new Error('FORBIDDEN: Hanya PJ AOI yang dapat memulai tindakan.');
+  const now=nowWibIso_(),before=String(aoi.status);
+  updateRowByKey_(ctx.ss,'tb_aoi','aoi_id',id,{status:'IN_PROGRESS',updated_by:ctx.session.user_id,updated_at:now,version:Number(aoi.version||1)+1});
+  aoiWorkflow_(ctx,aoi,'START_ACTION',before,'IN_PROGRESS',aoiCleanText_(p.note,1000,'Catatan',false));
+  aoiAudit_(ctx,'START_AOI_ACTION',id,'Tindakan perbaikan dimulai');
+  return {ok:true,status:'IN_PROGRESS'};
 }
