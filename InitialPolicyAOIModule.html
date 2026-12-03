@@ -75,7 +75,7 @@
     if(!aoiToken)return;
     var filters={status:document.getElementById('aoiFilterStatus').value,risk_rating:document.getElementById('aoiFilterRisk').value};
     callAOI('getAOIWorkspace',[filters]).then(function(res){
-      var counts=res.counts||{},keys=['OPEN','ACTION_PLANNED','IN_PROGRESS','PENDING_VALIDATION'];
+      var counts=res.counts||{},keys=['OPEN','ACTION_PLANNED','IN_PROGRESS','PENDING_VALIDATION','CLOSED','ACCEPTED_RISK'];
       document.getElementById('aoiKpis').innerHTML=keys.map(function(k){return '<div class="aoi-kpi"><strong>'+Number(counts[k]||0)+'</strong><span>'+k.replace(/_/g,' ')+'</span></div>';}).join('');
       var rows=res.items||[];
       document.getElementById('aoiRows').innerHTML=rows.length?rows.map(function(x){
@@ -95,7 +95,9 @@
       var actionControls=canAccessUiPermission_('aoi.action.write')?'<button type="button" onclick="aoiPlanAction(\''+esc(x.aoi_id)+'\')">Tetapkan rencana aksi</button> <button type="button" onclick="aoiStartAction(\''+esc(x.aoi_id)+'\')">Mulai tindakan</button> <button type="button" onclick="aoiSubmitEvidence(\''+esc(x.aoi_id)+'\',\''+esc(actions.length?actions[actions.length-1].action_id:'')+'\')">Kirim bukti aksi terakhir</button>':'';
       var validateControl=canAccessUiPermission_('aoi.validate')?'<button type="button" onclick="aoiVerify(\''+esc(x.aoi_id)+'\')">Validasi penutupan</button>':'';
       var riskControl=canAccessUiPermission_('aoi.accept_risk')?'<button type="button" onclick="aoiAcceptRisk(\''+esc(x.aoi_id)+'\')">Terima risiko</button>':'';
-      var html='<div><pre style="white-space:pre-wrap">'+esc(body)+'</pre><h4>Rencana aksi</h4>'+actions.map(function(a){return '<p>'+esc(a.action_id)+' — '+esc(a.action_description)+' — '+esc(a.status)+'<br>Bukti: '+esc(a.evidence_ref)+'</p>';}).join('')+actionControls+' '+validateControl+' '+riskControl+'</div>';
+      var workflow=r.workflow||[];
+      var historyHtml='<h4>Riwayat perubahan</h4>'+workflow.map(function(w){return '<p><b>'+esc(w.action)+'</b> — '+esc(w.status_before)+' → '+esc(w.status_after)+'<br><span class="aoi-muted">'+esc(w.actor_role)+' • '+esc(w.recorded_at)+' • '+esc(w.note)+'</span></p>';}).join('');
+      var html='<div><pre style="white-space:pre-wrap">'+esc(body)+'</pre><h4>Rencana aksi</h4>'+actions.map(function(a){return '<p>'+esc(a.action_id)+' — '+esc(a.action_description)+' — '+esc(a.status)+'<br>Bukti: '+esc(a.evidence_ref)+'</p>';}).join('')+historyHtml+actionControls+' '+validateControl+' '+riskControl+'</div>';
       if(window.showModal)window.showModal('Detail AOI',html);else alert(body);
     }).catch(function(e){document.getElementById('aoiError').textContent=e.message||String(e);});
   };
