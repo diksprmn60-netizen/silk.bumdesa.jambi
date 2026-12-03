@@ -88,7 +88,7 @@ Server-side role guards and unit-scope checks are authoritative; hiding a UI con
 
 The operation uses \`assessment_id + policy_key\` to avoid creating a second active AOI for the same policy gap on repeated submissions. Existing AOIs are not overwritten. The caller must provide the actual assessment status, gap description, risk, and accountable role; the helper does not infer that a policy is missing merely because the recommended catalogue contains it.
 
-The assessment submission UI/server handler still needs to call this function with the normalized questionnaire response. This linkage is exposed as a backend function but is not yet wired into the questionnaire's current submit handler.
+The onboarding questionnaire is embedded in the Planning & Performance Control page. Its final step requires a status for every catalogue item and submits a complete immutable assessment snapshot. The server creates AOIs for unresolved policy gaps. A failed AOI linkage is returned as a reconciliation warning rather than silently discarding the assessment.
 
 ## 6. Relationship to planning and EWS
 
@@ -97,7 +97,7 @@ The assessment submission UI/server handler still needs to call this function wi
 - EWS AOI: \`source_type=EWS\`, \`id_alert\`, \`id_plan\`, optional \`kode_unit\`.
 - Audit/compliance/manual AOI: \`source_type=AUDIT|COMPLIANCE|MANUAL\`.
 
-A single AOI master register supports cross-domain monitoring; records remain tenant-local.
+A single AOI master register supports cross-domain monitoring; records remain tenant-local. The Planning page renders current EWS alerts and exposes a guarded action to create or open an AOI linked by `id_alert` and `id_plan`. Repeated clicks return the existing active AOI rather than creating a duplicate.
 
 ## 7. Implemented server endpoints
 
