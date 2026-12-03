@@ -94,7 +94,7 @@ function tenantUiPermissionDefinitions_() {
       'planning.action.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
       'policy.assessment.write': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'],
       'aoi.read': tenantReaders,
-      'aoi.create': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'aoi.create': tenantReaders,
       'aoi.action.write': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA', 'PETUGAS_UNIT'],
       'aoi.validate': ['PENGAWAS', 'PENASIHAT'],
       'aoi.accept_risk': ['DIREKTUR'],
