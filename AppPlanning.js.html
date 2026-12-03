@@ -16,6 +16,7 @@ function loadPlanningWorkspace() {
   const year = Number((STATE.bootstrap && STATE.bootstrap.policy && STATE.bootstrap.policy.tahun_buku) || new Date().getFullYear());
   const notice = document.getElementById('planningWorkspaceNotice');
   if (notice) notice.textContent = 'Memuat data perencanaan...';
+  loadPolicyAOIIntegration_();
   callServer('getPlanningWorkspace', STATE.token, year).then(function (data) {
     PLANNING_DATA = data || {};
     renderPlanningWorkspace_();
@@ -35,6 +36,7 @@ function renderPlanningWorkspace_() {
   ].map(function(x){return '<div class="kpi-box"><div class="kpi-label">'+esc(x[0])+'</div><div class="kpi-value">'+esc(x[1])+'</div></div>';}).join('');
   const notice = document.getElementById('planningWorkspaceNotice');
   if (notice) { notice.className = 'alert-box alert-INFO'; notice.textContent = 'Periode '+esc(data.fiscal_year||'')+' • '+plans.length+' rencana • '+alerts.length+' peringatan tersimpan. Realisasi keuangan otomatis belum diintegrasikan pada tahap ini.'; }
+  renderPlanningEwsAlerts_(alerts);
   const unitSel = document.getElementById('plUnit');
   if (unitSel && STATE.bootstrap) {
     const units = STATE.bootstrap.units || [];
@@ -168,4 +170,70 @@ async function ratifyPlanningPlanUi(id) {
   try{await callServer('recordPlanningRatification',STATE.token,{id_plan:id,ratification_body:body,ratification_reference:ref,ratification_date:date});showToast('Pengesahan berhasil dicatat. Baseline rencana terkunci.');loadPlanningWorkspace();}
   catch(err){showToast(err.message,'error');}finally{hideLoader();}
 }
+
+
+/* Integrated governance, policy assessment and AOI workspace. */
+function loadPolicyAOIIntegration_() {
+  if (!STATE || !STATE.token) return;
+  const matrix=document.getElementById('isPolicyAssessmentMatrix');
+  if(matrix && !matrix.dataset.catalogLoaded) {
+    callServer('getInitialPolicyAssessmentCatalog',STATE.token).then(function(res){
+      if(typeof window.renderInitialPolicyAssessmentCatalog==='function'){
+        window.renderInitialPolicyAssessmentCatalog(res);
+        matrix.dataset.catalogLoaded='1';
+      }
+    }).catch(function(err){
+      matrix.innerHTML='<div class="is-warn">Katalog kebijakan gagal dimuat: '+esc(err.message||err)+'</div>';
+    });
+  }
+  const tokenKey=String(STATE.token);
+  if(typeof window.initPolicyAOIModule==='function') {
+    if(window.__policyAOIInitializedToken!==tokenKey) {
+      window.initPolicyAOIModule('policyAOIModule',STATE.token);
+      window.__policyAOIInitializedToken=tokenKey;
+    } else if(typeof window.aoiLoadWorkspace==='function') window.aoiLoadWorkspace();
+  }
+}
+
+window.handleInitialSetupQuestionnaireSubmit = function(payload) {
+  const p=payload||{};
+  p.questionnaire_payload=Object.assign({},payload);
+  showLoader('Menyimpan asesmen kebijakan dan membentuk AOI...');
+  callServer('saveInitialPolicyAssessment',STATE.token,p).then(function(res){
+    const msg='Asesmen tersimpan ('+res.assessed_count+' kebijakan). Gap teridentifikasi: '+res.gap_count+'. AOI baru: '+res.aoi_created_count+'.';
+    showToast(msg,res.linkage_error?'warn':'success');
+    if(res.linkage_error) showToast('Asesmen tersimpan, tetapi pembentukan AOI perlu rekonsiliasi: '+res.linkage_error,'warn');
+    if(typeof window.aoiLoadWorkspace==='function')window.aoiLoadWorkspace();
+    const status=document.getElementById('isValidationMessage');
+    if(status)status.textContent='Asesmen tersimpan. ID: '+res.assessment_id+'. AOI dibuat: '+res.aoi_created_count+'.';
+    const next=document.getElementById('isNext');if(next)next.disabled=true;
+  }).catch(function(err){
+    showToast('Asesmen belum tersimpan: '+(err.message||err),'error');
+    const status=document.getElementById('isValidationMessage');if(status)status.textContent=err.message||String(err);
+  }).finally(hideLoader);
+};
+
+function renderPlanningEwsAlerts_(alerts) {
+  const host=document.getElementById('planningEwsAlerts');
+  if(!host)return;
+  const rows=alerts||[];
+  if(!rows.length){host.innerHTML='<div class="empty-state">Belum ada alert EWS pada rencana yang dapat diakses.</div>';return;}
+  const canCreate=['DIREKTUR','SEKRETARIS','BENDAHARA','PETUGAS_UNIT'].indexOf(planningRole_())>=0;
+  host.innerHTML='<div class="table-wrap"><table><thead><tr><th>Alert / KPI</th><th>Periode</th><th>Target</th><th>Realisasi</th><th>Capaian</th><th>Risiko</th><th>Status / AOI</th></tr></thead><tbody>'+
+    rows.map(function(a){
+      const button=canCreate&&String(a.status).toUpperCase()!=='CLOSED'
+        ?'<button class="btn btn-outline btn-sm" onclick="createAOIFromEwsAlertUi(\\''+esc(a.id_alert)+'\\')">Buat / buka AOI</button>'
+        :'<span class="field-help">'+(String(a.status).toUpperCase()==='CLOSED'?'Alert ditutup':'Hanya baca')+'</span>';
+      return '<tr><td><strong>'+esc(a.id_alert)+'</strong><div class="field-help">KPI '+esc(a.id_kpi)+' • Rencana '+esc(a.id_plan)+'</div></td><td>'+esc(a.periode_evaluasi)+'</td><td>'+esc(a.target_kumulatif)+'</td><td>'+esc(a.realisasi_kumulatif)+'</td><td>'+esc(a.capaian_persen)+'%</td><td>'+esc(a.severity)+'</td><td>'+esc(a.status)+'<div style="margin-top:5px">'+button+'</div></td></tr>';
+    }).join('')+'</tbody></table></div>';
+}
+window.createAOIFromEwsAlertUi=function(alertId) {
+  if(!confirm('Buat atau buka AOI untuk alert EWS '+alertId+'?'))return;
+  showLoader('Menghubungkan alert EWS ke AOI...');
+  callServer('createAOIFromPlanningAlert',STATE.token,alertId).then(function(res){
+    showToast(res.already_linked?'AOI terkait sudah tersedia: '+res.aoi_id:'AOI berhasil dibuat: '+res.aoi_id);
+    if(typeof window.aoiLoadWorkspace==='function')window.aoiLoadWorkspace();
+  }).catch(function(err){showToast(err.message||String(err),'error');}).finally(hideLoader);
+};
+
 </script>
