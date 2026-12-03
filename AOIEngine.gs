@@ -439,6 +439,7 @@ function createAOIFromPlanningAlert(token,alertId) {
   }
   const existing=readTableAsObjects_(ctx.ss,'tb_aoi').find(function(x){return x.source_type==='EWS'&&String(x.id_alert)===id&&['OPEN','ACTION_PLANNED','IN_PROGRESS','PENDING_VALIDATION'].indexOf(String(x.status))>=0;});
   if(existing)return {ok:true,aoi_id:existing.aoi_id,status:existing.status,already_linked:true};
+  if(String(alert.status||'').toUpperCase()==='CLOSED')throw new Error('EWS_ALERT_CLOSED: Alert telah ditutup dan belum memiliki AOI aktif.');
   const result=createAOI(token,{
     source_type:'EWS',source_ref:id,id_alert:id,id_plan:String(alert.id_plan),kode_unit:String(alert.kode_unit||''),
     title:'Tindak lanjut EWS: '+String(alert.rule_code||alert.id_alert),
