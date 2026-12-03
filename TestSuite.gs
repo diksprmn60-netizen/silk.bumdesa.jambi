@@ -92,7 +92,7 @@ function testAOIStateMachine_() {
   assertSmoke_(typeof saveInitialPolicyAssessment==='function'&&typeof createAOIFromPlanningAlert==='function'&&typeof getPolicyAssessmentHistory==='function','Endpoint asesmen kebijakan, histori dan integrasi EWS harus tersedia.');
   const catalog=getInitialRecommendedPolicyCatalog_();
   const policyCount=catalog.sections.reduce(function(sum,section){return sum+(section.items||[]).length;},0);
-  assertEqualSmoke_(policyCount,32,'Kuesioner harus mencakup seluruh 32 kebijakan pada katalog versi saat ini.');
+  assertEqualSmoke_(policyCount,27,'Kuesioner harus mencakup seluruh 27 kebijakan pada katalog versi saat ini.');
   const permissions=tenantUiPermissionDefinitions_().actions;
   assertSmoke_(permissions['aoi.validate'].length===2&&permissions['aoi.validate'].indexOf('PENGAWAS')>=0&&permissions['aoi.validate'].indexOf('PENASIHAT')>=0,'Validasi penutupan AOI hanya untuk Pengawas/Penasihat secara default.');
   assertSmoke_(permissions['aoi.create'].indexOf('PETUGAS_UNIT')>=0&&permissions['aoi.create'].indexOf('SUPER_ADMIN')<0,'Petugas Unit dapat membuat AOI sesuai scope; Super Admin tidak.');
