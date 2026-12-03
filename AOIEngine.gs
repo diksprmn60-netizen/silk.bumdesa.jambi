@@ -21,6 +21,14 @@ const AOI_DB_SCHEMA_ = {
   tb_aoi_workflow_log: [
     'log_id','aoi_id','action','status_before','status_after','actor_user_id',
     'actor_username','actor_role','note','evidence_ref','recorded_at','version'
+  ],
+  tb_policy_assessment: [
+    'assessment_id','assessment_date','assessment_status','nama_bumdes','tahun_buku',
+    'decision_reference','decision_date','notes','created_by','created_role','created_at','version'
+  ],
+  tb_policy_assessment_detail: [
+    'detail_id','assessment_id','section_key','policy_key','assessment_status','current_condition',
+    'gap_description','evidence_ref','risk_rating','created_at'
   ]
 };
 
@@ -285,7 +293,7 @@ function syncPolicyAssessmentAOIs(token,payload) {
   const created=[],skipped=[];
   items.forEach(function(x){
     const status=String(x.status||'').toUpperCase();
-    if(['NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW'].indexOf(status)<0){skipped.push({policy_key:x.policy_key,reason:'STATUS_NOT_A_GAP'});return;}
+    if(['NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','PARTIALLY_IMPLEMENTED','NEEDS_LEGAL_REVIEW'].indexOf(status)<0){skipped.push({policy_key:x.policy_key,reason:'STATUS_NOT_A_GAP'});return;}
     const key=aoiCleanText_(x.policy_key,100,'Policy key',true);
     const duplicate=existing.find(function(a){return a.source_type==='POLICY_ASSESSMENT'&&a.source_ref===sourceRef&&a.policy_key===key&&['OPEN','ACTION_PLANNED','IN_PROGRESS','PENDING_VALIDATION'].indexOf(a.status)>=0;});
     if(duplicate){skipped.push({policy_key:key,aoi_id:duplicate.aoi_id,reason:'ALREADY_EXISTS'});return;}
@@ -316,4 +324,105 @@ function startAOIAction(token,payload) {
   aoiWorkflow_(ctx,aoi,'START_ACTION',before,'IN_PROGRESS',aoiCleanText_(p.note,1000,'Catatan',false));
   aoiAudit_(ctx,'START_AOI_ACTION',id,'Tindakan perbaikan dimulai');
   return {ok:true,status:'IN_PROGRESS'};
+}
+
+
+/** Authenticated catalog endpoint for the integrated onboarding/policy assessment UI. */
+function getInitialPolicyAssessmentCatalog(token) {
+  const ctx=aoiSession_(token,SECURITY_CONFIG.VALID_ROLES.filter(function(r){return ['SUPER_ADMIN','BPKP_DEV'].indexOf(r)<0;}));
+  const catalog=getInitialRecommendedPolicyCatalog_();
+  return {ok:true,catalog_version:catalog.catalog_version,disclaimer:catalog.disclaimer,sections:catalog.sections};
+}
+
+/**
+ * Persist a tenant policy assessment and derive active policy gaps into AOI.
+ * Each submission creates an immutable assessment snapshot; a later submission
+ * creates a new assessment and never overwrites previous decisions.
+ */
+function saveInitialPolicyAssessment(token,payload) {
+  const ctx=aoiSession_(token,['DIREKTUR','SEKRETARIS','BENDAHARA']);
+  const p=payload||{},items=Array.isArray(p.policy_assessment_items)?p.policy_assessment_items:[];
+  if(!items.length||items.length>100)throw new Error('Asesmen kebijakan harus memuat 1–100 butir.');
+  const catalog=getInitialRecommendedPolicyCatalog_(),known={};
+  catalog.sections.forEach(function(section){section.items.forEach(function(item){known[item.key]={section_key:section.key,item:item};});});
+  const seen={};
+  const normalized=items.map(function(x){
+    const key=aoiCleanText_(x.policy_key,100,'Policy key',true);
+    if(!known[key])throw new Error('POLICY_KEY_INVALID: '+key);
+    if(seen[key])throw new Error('POLICY_KEY_DUPLICATE: '+key);seen[key]=true;
+    const status=String(x.assessment_status||'NOT_ASSESSED').toUpperCase();
+    const allowed=['IMPLEMENTED','PARTIALLY_IMPLEMENTED','NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW','NOT_APPLICABLE','NOT_ASSESSED'];
+    if(allowed.indexOf(status)<0)throw new Error('Status asesmen tidak valid untuk '+key);
+    const condition=aoiCleanText_(x.current_condition,1500,'Kondisi saat ini',false);
+    const gap=aoiCleanText_(x.gap_description,2000,'Uraian gap',false);
+    if(['PARTIALLY_IMPLEMENTED','NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW'].indexOf(status)>=0&&!gap&&!condition)
+      throw new Error('Uraian kondisi/gap wajib untuk '+key);
+    return {policy_key:key,section_key:known[key].section_key,assessment_status:status,current_condition:condition,gap_description:gap,
+      evidence_ref:aoiCleanText_(x.evidence_ref,500,'Referensi bukti',false),risk_rating:String(x.risk_rating||known[key].item.risk||'MEDIUM').toUpperCase(),
+      recommendation:known[key].item.recommendation};
+  });
+  const id=generateId_('POLAS'),now=nowWibIso_();
+  const header={
+    assessment_id:id,assessment_date:planningIsIsoDate_(String(p.assessment_date||''))?String(p.assessment_date):now.substring(0,10),
+    assessment_status:'SUBMITTED',nama_bumdes:aoiCleanText_(p.nama_bumdes,180,'Nama BUM Desa',false),
+    tahun_buku:String(p.tahun_buku||''),decision_reference:aoiCleanText_(p.decision_reference,180,'Referensi keputusan',false),
+    decision_date:aoiCleanText_(p.decision_date,20,'Tanggal keputusan',false),notes:aoiCleanText_(p.notes,2000,'Catatan asesmen',false),
+    created_by:ctx.session.user_id,created_role:ctx.role,created_at:now,version:1
+  };
+  appendObjectRow_(ctx.ss,'tb_policy_assessment',header);
+  normalized.forEach(function(x){
+    appendObjectRow_(ctx.ss,'tb_policy_assessment_detail',{
+      detail_id:generateId_('POLD'),assessment_id:id,section_key:x.section_key,policy_key:x.policy_key,
+      assessment_status:x.assessment_status,current_condition:x.current_condition,gap_description:x.gap_description,
+      evidence_ref:x.evidence_ref,risk_rating:x.risk_rating,created_at:now
+    });
+  });
+  aoiAudit_(ctx,'SUBMIT_POLICY_ASSESSMENT',id,'Asesmen kebijakan disimpan; '+normalized.length+' butir.');
+  const gaps=normalized.filter(function(x){return ['PARTIALLY_IMPLEMENTED','NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW'].indexOf(x.assessment_status)>=0;});
+  let linkage={created:[],skipped:[],error:null};
+  if(gaps.length){
+    try{
+      linkage=syncPolicyAssessmentAOIs(token,{assessment_id:id,items:gaps.map(function(x){
+        return {policy_key:x.policy_key,status:x.assessment_status,gap_description:x.gap_description||x.current_condition,
+          risk_rating:x.risk_rating,root_cause:'Diidentifikasi melalui asesmen kebijakan awal.',
+          recommended_action:x.recommendation,responsible_role:'DIREKTUR',
+          evidence_required:'Dokumen kebijakan/keputusan yang sah dan bukti implementasi kontrol.'};
+      })});
+    }catch(e){
+      linkage.error=String(e.message||e);
+      Logger.log('POLICY_ASSESSMENT_AOI_LINKAGE_REQUIRED '+id+': '+linkage.error);
+    }
+  }
+  return {ok:true,assessment_id:id,assessed_count:normalized.length,gap_count:gaps.length,
+    aoi_created_count:linkage.created_count||0,aoi_skipped_count:linkage.skipped_count||0,
+    linkage_error:linkage.error||null};
+}
+
+/** Link an EWS alert to the same AOI register, idempotently. */
+function createAOIFromPlanningAlert(token,alertId) {
+  const ctx=aoiSession_(token,['DIREKTUR','SEKRETARIS','BENDAHARA','PETUGAS_UNIT']);
+  const id=aoiCleanText_(alertId,100,'ID alert',true);
+  const alert=readTableAsObjects_(ctx.ss,'tb_plan_ews_alert').find(function(x){return String(x.id_alert)===id;});
+  if(!alert)throw new Error('EWS_ALERT_NOT_FOUND');
+  const plan=readTableAsObjects_(ctx.ss,'tb_plan_header').find(function(x){return String(x.id_plan)===String(alert.id_plan);});
+  if(!plan)throw new Error('EWS_PLAN_NOT_FOUND');
+  if(ctx.role==='PETUGAS_UNIT'){
+    assertUnitAccess_(ctx.session,alert.kode_unit);
+    if(!alert.kode_unit)throw new Error('SCOPE_FORBIDDEN');
+  }
+  const existing=readTableAsObjects_(ctx.ss,'tb_aoi').find(function(x){return x.source_type==='EWS'&&String(x.id_alert)===id&&['OPEN','ACTION_PLANNED','IN_PROGRESS','PENDING_VALIDATION'].indexOf(String(x.status))>=0;});
+  if(existing)return {ok:true,aoi_id:existing.aoi_id,status:existing.status,already_linked:true};
+  const result=createAOI(token,{
+    source_type:'EWS',source_ref:id,id_alert:id,id_plan:String(alert.id_plan),kode_unit:String(alert.kode_unit||''),
+    title:'Tindak lanjut EWS: '+String(alert.rule_code||alert.id_alert),
+    gap_description:'Peringatan EWS pada indikator '+String(alert.id_kpi||'')+' periode '+String(alert.periode_evaluasi||'')+
+      '. Target kumulatif: '+String(alert.target_kumulatif||'')+'; realisasi kumulatif: '+String(alert.realisasi_kumulatif||'')+
+      '; capaian: '+String(alert.capaian_persen||'')+'%.',
+    risk_rating:String(alert.severity||'MEDIUM').toUpperCase(),
+    root_cause:'Akar penyebab harus dianalisis oleh penanggung jawab rencana.',
+    recommended_action:'Analisis penyebab deviasi, tetapkan tindakan korektif, penanggung jawab, target dan bukti pemulihan KPI.',
+    responsible_role:'DIREKTUR',target_date:'',
+    evidence_required:'Analisis akar penyebab, bukti tindakan korektif dan hasil pemantauan KPI setelah tindakan.'
+  });
+  return {ok:true,aoi_id:result.aoi_id,status:result.status,already_linked:false};
 }
