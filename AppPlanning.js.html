@@ -218,7 +218,7 @@ function renderPlanningEwsAlerts_(alerts) {
   if(!host)return;
   const rows=alerts||[];
   if(!rows.length){host.innerHTML='<div class="empty-state">Belum ada alert EWS pada rencana yang dapat diakses.</div>';return;}
-  const canCreate=['DIREKTUR','SEKRETARIS','BENDAHARA','PETUGAS_UNIT'].indexOf(planningRole_())>=0;
+  const canCreate=canAccessUiPermission_('aoi.create');
   host.innerHTML='<div class="table-wrap"><table><thead><tr><th>Alert / KPI</th><th>Periode</th><th>Target</th><th>Realisasi</th><th>Capaian</th><th>Risiko</th><th>Status / AOI</th></tr></thead><tbody>'+
     rows.map(function(a){
       const button=canCreate&&String(a.status).toUpperCase()!=='CLOSED'
