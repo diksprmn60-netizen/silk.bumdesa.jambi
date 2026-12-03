@@ -260,3 +260,36 @@ function runAOIStateMachineUnitTests_() {
   const failed=tests.filter(function(x){return !x[1];});
   return {ok:failed.length===0,passed:tests.length-failed.length,failed:failed.length,results:tests};
 }
+
+
+/**
+ * Convert policy-assessment gaps into AOIs. Caller supplies normalized items:
+ * [{policy_key,status,condition,gap_description,risk_rating,root_cause,responsible_role,target_date,evidence_required}]
+ * Idempotency key is source_type + policy_key + source_ref for open AOIs.
+ */
+function syncPolicyAssessmentAOIs(token,payload) {
+  const ctx=aoiSession_(token,['DIREKTUR','SEKRETARIS','BENDAHARA']);
+  const p=payload||{},items=Array.isArray(p.items)?p.items:[];
+  if(!items.length||items.length>100)throw new Error('Asesmen harus berisi 1–100 butir kebijakan.');
+  const sourceRef=aoiCleanText_(p.assessment_id,120,'ID asesmen',true);
+  const existing=readTableAsObjects_(ctx.ss,'tb_aoi');
+  const created=[],skipped=[];
+  items.forEach(function(x){
+    const status=String(x.status||'').toUpperCase();
+    if(['NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW'].indexOf(status)<0){skipped.push({policy_key:x.policy_key,reason:'STATUS_NOT_A_GAP'});return;}
+    const key=aoiCleanText_(x.policy_key,100,'Policy key',true);
+    const duplicate=existing.find(function(a){return a.source_type==='POLICY_ASSESSMENT'&&a.source_ref===sourceRef&&a.policy_key===key&&['OPEN','ACTION_PLANNED','IN_PROGRESS','PENDING_VALIDATION'].indexOf(a.status)>=0;});
+    if(duplicate){skipped.push({policy_key:key,aoi_id:duplicate.aoi_id,reason:'ALREADY_EXISTS'});return;}
+    const result=createAOI(token,{
+      source_type:'POLICY_ASSESSMENT',source_ref:sourceRef,policy_key:key,kode_unit:x.kode_unit||'',
+      title:'Gap kebijakan: '+key,
+      gap_description:aoiCleanText_(x.gap_description||x.condition||status,2000,'Gap kebijakan',true),
+      risk_rating:x.risk_rating||'HIGH',root_cause:x.root_cause||'Belum ditetapkan saat asesmen awal.',
+      recommended_action:aoiCleanText_(x.recommended_action||'Tetapkan kebijakan, dasar kewenangan, penanggung jawab, tanggal efektif dan bukti implementasi.',2000,'Rekomendasi',true),
+      responsible_role:x.responsible_role||'DIREKTUR',target_date:x.target_date||'',
+      evidence_required:x.evidence_required||'Dokumen kebijakan/keputusan yang disahkan dan bukti implementasi kontrol.'
+    });
+    created.push({policy_key:key,aoi_id:result.aoi_id});
+  });
+  return {ok:true,created:created,skipped:skipped,created_count:created.length,skipped_count:skipped.length};
+}
