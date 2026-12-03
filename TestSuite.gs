@@ -89,7 +89,13 @@ function testAOIStateMachine_() {
   assertSmoke_(Object.keys(AOI_DB_SCHEMA_).length===5,'AOI dan asesmen kebijakan harus memakai lima tabel tenant terpisah.');
   assertSmoke_(AOI_DB_SCHEMA_.tb_policy_assessment.indexOf('questionnaire_json')>=0,'Snapshot jawaban onboarding harus tersimpan.');
   assertSmoke_(AOI_DB_SCHEMA_.tb_policy_assessment_detail.indexOf('assessment_status')>=0,'Setiap butir kebijakan harus memiliki status asesmen.');
-  assertSmoke_(typeof saveInitialPolicyAssessment==='function'&&typeof createAOIFromPlanningAlert==='function','Endpoint asesmen kebijakan dan integrasi EWS harus tersedia.');
+  assertSmoke_(typeof saveInitialPolicyAssessment==='function'&&typeof createAOIFromPlanningAlert==='function'&&typeof getPolicyAssessmentHistory==='function','Endpoint asesmen kebijakan, histori dan integrasi EWS harus tersedia.');
+  const catalog=getInitialRecommendedPolicyCatalog_();
+  const policyCount=catalog.sections.reduce(function(sum,section){return sum+(section.items||[]).length;},0);
+  assertEqualSmoke_(policyCount,32,'Kuesioner harus mencakup seluruh 32 kebijakan pada katalog versi saat ini.');
+  const permissions=tenantUiPermissionDefinitions_().actions;
+  assertSmoke_(permissions['aoi.validate'].length===2&&permissions['aoi.validate'].indexOf('PENGAWAS')>=0&&permissions['aoi.validate'].indexOf('PENASIHAT')>=0,'Validasi penutupan AOI hanya untuk Pengawas/Penasihat secara default.');
+  assertSmoke_(permissions['aoi.create'].indexOf('PETUGAS_UNIT')>=0&&permissions['aoi.create'].indexOf('SUPER_ADMIN')<0,'Petugas Unit dapat membuat AOI sesuai scope; Super Admin tidak.');
   assertSmoke_(AOI_DB_SCHEMA_.tb_aoi.indexOf('policy_key')>=0,'AOI harus dapat ditautkan ke katalog kebijakan.');
   assertSmoke_(AOI_DB_SCHEMA_.tb_aoi.indexOf('id_plan')>=0&&AOI_DB_SCHEMA_.tb_aoi.indexOf('id_alert')>=0,'AOI harus dapat ditautkan ke perencanaan dan EWS.');
   assertSmoke_(AOI_DB_SCHEMA_.tb_aoi_workflow_log.indexOf('actor_role')>=0,'Setiap perubahan status AOI harus mencatat peran aktor.');
