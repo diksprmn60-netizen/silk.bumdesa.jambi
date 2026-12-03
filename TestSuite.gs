@@ -86,7 +86,10 @@ function testAOIStateMachine_() {
   const result=runAOIStateMachineUnitTests_();
   assertSmoke_(result.ok,'State machine AOI harus lulus seluruh assertion.');
   assertEqualSmoke_(result.passed,7,'Jumlah assertion state machine AOI.');
-  assertSmoke_(Object.keys(AOI_DB_SCHEMA_).length===3,'AOI harus memakai tiga tabel tenant terpisah.');
+  assertSmoke_(Object.keys(AOI_DB_SCHEMA_).length===5,'AOI dan asesmen kebijakan harus memakai lima tabel tenant terpisah.');
+  assertSmoke_(AOI_DB_SCHEMA_.tb_policy_assessment.indexOf('questionnaire_json')>=0,'Snapshot jawaban onboarding harus tersimpan.');
+  assertSmoke_(AOI_DB_SCHEMA_.tb_policy_assessment_detail.indexOf('assessment_status')>=0,'Setiap butir kebijakan harus memiliki status asesmen.');
+  assertSmoke_(typeof saveInitialPolicyAssessment==='function'&&typeof createAOIFromPlanningAlert==='function','Endpoint asesmen kebijakan dan integrasi EWS harus tersedia.');
   assertSmoke_(AOI_DB_SCHEMA_.tb_aoi.indexOf('policy_key')>=0,'AOI harus dapat ditautkan ke katalog kebijakan.');
   assertSmoke_(AOI_DB_SCHEMA_.tb_aoi.indexOf('id_plan')>=0&&AOI_DB_SCHEMA_.tb_aoi.indexOf('id_alert')>=0,'AOI harus dapat ditautkan ke perencanaan dan EWS.');
   assertSmoke_(AOI_DB_SCHEMA_.tb_aoi_workflow_log.indexOf('actor_role')>=0,'Setiap perubahan status AOI harus mencatat peran aktor.');
