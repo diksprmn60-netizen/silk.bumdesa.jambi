@@ -132,3 +132,38 @@ The current journal decision base role is Director-only. The approved Stage 2 pl
 - [ ] Run Apps Script runtime tests and failure-injection tests; this document is a static source review, not runtime proof.
 
 This inventory covers the observed journal call sites in the reviewed engines. It does not certify the correctness of every business rule, prove that all UI callers were enumerated, or establish runtime behavior of Apps Script triggers.
+
+
+## 9. UI callers and scheduled automation — second-pass trace
+
+### UI-to-server invocation pattern
+
+- Browser modules call server functions through the generic `callServer(fnName, ...args)` wrapper in `AppCore.js.html:243-266`. The wrapper dispatches dynamically to `google.script.run[fnName]`; therefore searching only for literal `google.script.run.someEndpoint()` misses the actual UI call graph.
+- Offline-capable transaction forms may use `submitWithOfflineQueue_()` and generate a `client_uuid`. This is not universal across transaction endpoints. Example: `AppTxDagang.js.html` calls `submitWithOfflineQueue_('submitPembelianStok', ...)`; the backend endpoint then updates stock and movement records after the journal.
+- `AppBillingOps.js.html` calls `runBatchPenyesuaianBulan` directly from the accrual UI. The UI confirms the user action and shows completion/error feedback; server-side role guard remains authoritative.
+- The dynamic dispatcher means endpoint reachability should be validated by enumerating every `callServer('...')` and `submitWithOfflineQueue_('...')` string across all included HTML modules, then matching each to a server function and guard. A complete UI call-graph enumeration is not yet certified in this pass.
+
+### Scheduled monthly accrual
+
+Source: `Setup.gs:891-1005`, `AccountingEngine.gs:1856-1900`.
+
+| Control | Current implementation |
+|---|---|
+| Trigger installation | BPKP_DEV-only wrapper `installMaintenanceTriggers_Admin`; installs monthly trigger on day 1 at 01:00 and weekly backup on Sunday at 02:00 |
+| Target population | Active tenant rows in Master DB registry with non-empty tenant spreadsheet ID |
+| Period | Previous month, using Asia/Jakarta date formatting |
+| Queue/resume | Script Properties key `ACCRUAL_QUEUE_STATE`; processes tenant queue within configured time budget; creates one-time continuation trigger after 60 seconds if needed |
+| Default journal status | `AUTO_POST_CRON_ACCRUAL=TRUE` in Script Properties forces `POSTED`; otherwise `APP_CONFIG.CRON_ACCRUAL_STATUS_POSTING`, default `PENDING_APPROVAL` |
+| Internal session | Orchestrator constructs synthetic `SYSTEM-CRON` session with username `system_cron`, role `DIREKTUR`, unit access `ALL` |
+| Business effects | Monthly depreciation, amortization and automatic receivable allowance routines are run for each tenant |
+
+**Critical consequence:** cron default is pending, but the accrual routines still append depreciation logs/update asset book values and update deferral schedules after creating pending journals. The GL excludes those pending journals. Thus the system can hold operational balances reflecting the accrual while financial reports omit the corresponding journal. Setting `AUTO_POST_CRON_ACCRUAL=TRUE` changes this to immediate posting, but it is a broad bypass switch and should not be treated as an approval control.
+
+The synthetic cron identity is marked as `DIREKTUR` for internal processing, not an authenticated human approver. Audit/reporting should distinguish the system actor and automation source from a human Director approval. The current `source_tag: 'SYSTEM_CRON'` is passed into the monthly orchestrator options, but the reviewed journal header schema does not persist a dedicated source/operation field through `postJournalCore_`.
+
+### Additional verification still required
+
+- Enumerate every dynamic `callServer('endpointName')` and `submitWithOfflineQueue_('endpointName')` across all app modules, including modules loaded by `Index.html`.
+- Trace actual Apps Script trigger installation state in the deployed project; source code alone does not prove that a trigger is installed or which Google account owns it.
+- Confirm Script Properties values `AUTO_POST_CRON_ACCRUAL` and `ACCRUAL_QUEUE_STATE` in a controlled environment. Do not expose or change production properties during this review.
+- Confirm whether UI forms expose direct posting actions to Bendahara/Petugas Unit and whether any hidden or legacy form still invokes the same endpoints.
