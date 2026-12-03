@@ -6,7 +6,7 @@ Source of truth: active server-side guard policy in Master DB (`tb_authority_pol
 
 ## 1. Purpose
 
-The manifest currently maps 14 pages and 33 actions and is returned as `ui_permissions` in `getInitialDashboardData()`. It exposes effective page visibility and selected action permissions to the authenticated tenant frontend.
+The manifest currently maps 15 pages and 39 actions and is returned as `ui_permissions` in `getInitialDashboardData()`. It exposes effective page visibility and selected action permissions to the authenticated tenant frontend.
 
 The manifest is a presentation contract only. It does not authorize an operation. Every server endpoint must continue to call `requireAuth_()` and enforce tenant/unit scope independently.
 
@@ -29,6 +29,7 @@ The backend reads active policy rows once per manifest generation, then resolves
 | Page ID | Default allowed roles |
 |---|---|
 | dashboard | DIREKTUR, BENDAHARA, SEKRETARIS, PENGAWAS, PENASIHAT, PETUGAS_UNIT |
+| planning | DIREKTUR, BENDAHARA, SEKRETARIS, PENGAWAS, PENASIHAT, PETUGAS_UNIT |
 | transaksi | DIREKTUR, BENDAHARA, PETUGAS_UNIT |
 | saldo-awal | DIREKTUR, BENDAHARA |
 | dagang | DIREKTUR, BENDAHARA, PETUGAS_UNIT |
