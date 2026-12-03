@@ -21,6 +21,7 @@ function journalPostingPolicyCatalog_() {
     DEPRECIATION_BATCH: { base_class: 'RULE_BASED', roles: ['SYSTEM'], direct_post_enabled: false, evidence_required: true, source_match_required: true, system_job_required: true },
     DEFERRAL_AMORTIZATION_BATCH: { base_class: 'RULE_BASED', roles: ['SYSTEM'], direct_post_enabled: false, evidence_required: true, source_match_required: true, system_job_required: true },
     GENERAL_JOURNAL: { base_class: 'APPROVAL', roles: ['DIREKTUR','BENDAHARA'], direct_post_enabled: false, evidence_required: true },
+    CUSTOMER_MASTER_FEE: { base_class: 'APPROVAL', roles: ['DIREKTUR','BENDAHARA','PETUGAS_UNIT'], direct_post_enabled: false, evidence_required: true, source_match_required: true },
     JOURNAL_CORRECTION: { base_class: 'APPROVAL', roles: ['DIREKTUR','BENDAHARA'], direct_post_enabled: false, evidence_required: true },
     OPENING_BALANCE: { base_class: 'APPROVAL', roles: ['DIREKTUR','BENDAHARA'], direct_post_enabled: false, evidence_required: true, source_match_required: true },
     SUPPLIER_PAYABLE_RECOGNITION: { base_class: 'APPROVAL', roles: ['DIREKTUR','BENDAHARA'], direct_post_enabled: false, evidence_required: true, source_match_required: true },
@@ -90,7 +91,7 @@ function evaluateJournalPostingPolicyShadow_(session, input) {
     const amount = lines.reduce(function (sum, line) {
       return sum + Math.max(Number(line.debit) || 0, Number(line.kredit) || 0);
     }, 0);
-    const actorRole = meta.effective_role || (session && session.role === 'BPKP_DEV' ? session.effective_role : session && session.role);
+    const actorRole = meta.effective_role || (meta.actor_type === 'SYSTEM' || source.source_tag === 'SYSTEM_CRON' ? 'SYSTEM' : (session && session.role === 'BPKP_DEV' ? session.effective_role : session && session.role));
     const result = resolveJournalPostingPolicy_({
       transaction_type: meta.transaction_type || source.transaction_type || source.operation_type,
       effective_role: actorRole,
