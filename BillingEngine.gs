@@ -136,6 +136,7 @@ function savePelanggan(token, payload) {
       if (depositAwal > 0) lines.push({ kode_akun: COA_KEYS.TITIPAN_DEPOSIT_PLG, debit: 0, kredit: depositAwal });
 
       postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'CUSTOMER_MASTER_FEE' },
         tgl_transaksi: record.tgl_aktif,
         kode_unit: kodeUnit,
         jenis_jurnal: 'UMUM',
@@ -435,6 +436,7 @@ function runBillingBulananBatch(token, payload) {
     const tglAkru = payload.tgl_terbit || (periodeTagih + '-01');
 
     const jrn = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'RECURRING_BILLING_BATCH' },
       tgl_transaksi: tglAkru,
       kode_unit: kodeUnit,
       jenis_jurnal: 'BILLING_AKRUAL',
@@ -519,6 +521,7 @@ function submitPembayaranPelanggan(token, payload) {
 
     const tglBayar = payload.tgl_bayar || Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
     const jrn = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'CUSTOMER_PAYMENT' },
       client_uuid: clientUuid,
       tgl_transaksi: tglBayar,
       kode_unit: tag.kode_unit,
@@ -609,6 +612,7 @@ function submitSetoranKolektor(token, payload) {
   const tglSetor = payload.tgl_setor || Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
   const akunTujuan = String(payload.kode_akun_tujuan || COA_KEYS.KAS_TUNAI);
   const jrn = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'COLLECTOR_SETTLEMENT' },
     tgl_transaksi: tglSetor,
     kode_unit: kodeUnit,
     jenis_jurnal: 'SETOR_KOLEKTOR',
@@ -830,6 +834,7 @@ function submitPencairanPinjamanLkd(token, payload) {
   const akunKas = String(payload.kode_akun_kas || COA_KEYS.KAS_TUNAI);
 
   const jrn = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'LKD_DISBURSEMENT' },
     tgl_transaksi: payload.tgl_cair,
     kode_unit: payload.kode_unit,
     jenis_jurnal: 'PINJAMAN_LKD',
@@ -884,6 +889,7 @@ function submitAngsuranPinjamanLkd(token, payload) {
   if (angsDenda > 0) lines.push({ kode_akun: akunDenda, debit: 0, kredit: angsDenda });
 
   const jrn = postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'LKD_INSTALLMENT' },
     tgl_transaksi: payload.tgl_bayar,
     kode_unit: pinj.kode_unit,
     jenis_jurnal: 'PINJAMAN_LKD',
