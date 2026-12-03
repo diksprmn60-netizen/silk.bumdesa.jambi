@@ -46,7 +46,9 @@ function tenantUiPermissionRoleSets_() {
     ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
     ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'PETUGAS_UNIT', 'BPKP_DEV'],
     ['DIREKTUR', 'PENGAWAS', 'PENASIHAT', 'BENDAHARA', 'SEKRETARIS', 'PETUGAS_UNIT'],
-    ['DIREKTUR', 'BENDAHARA', 'SEKRETARIS', 'PENGAWAS', 'PENASIHAT', 'PETUGAS_UNIT']
+    ['DIREKTUR', 'BENDAHARA', 'SEKRETARIS', 'PENGAWAS', 'PENASIHAT', 'PETUGAS_UNIT'],
+    ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA', 'PETUGAS_UNIT'],
+    ['PENGAWAS', 'PENASIHAT']
   ];
 }
 
@@ -90,6 +92,12 @@ function tenantUiPermissionDefinitions_() {
       'planning.submit': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'],
       'planning.ratify': ['DIREKTUR'],
       'planning.action.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'policy.assessment.write': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA'],
+      'aoi.read': tenantReaders,
+      'aoi.create': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'aoi.action.write': ['DIREKTUR', 'SEKRETARIS', 'BENDAHARA', 'PETUGAS_UNIT'],
+      'aoi.validate': ['PENGAWAS', 'PENASIHAT'],
+      'aoi.accept_risk': ['DIREKTUR'],
       'transaction.cash.write': ['DIREKTUR', 'BENDAHARA', 'PETUGAS_UNIT'],
       'transaction.payable.write': ['DIREKTUR', 'BENDAHARA'],
       'transaction.internal_transfer.write': ['DIREKTUR', 'BENDAHARA'],
