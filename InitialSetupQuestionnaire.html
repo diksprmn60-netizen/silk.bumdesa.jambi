@@ -224,7 +224,7 @@
     if(!validateStep()) return;
     if(current<steps.length-1){show(current+1);return;}
     const form=$('isForm'); if(!form.reportValidity()) return;
-    const payload={}; new FormData(form).forEach((v,k)=>{if(payload[k]!==undefined){payload[k]=Array.isArray(payload[k])?payload[k].concat([v]):[payload[k],v];}else payload[k]=v;});
+    const payload={}; new FormData(form).forEach((v,k)=>{if(typeof File!=='undefined'&&v instanceof File)return;if(payload[k]!==undefined){payload[k]=Array.isArray(payload[k])?payload[k].concat([v]):[payload[k],v];}else payload[k]=v;});
     const rows=[...root.querySelectorAll('#isThresholdTable tbody tr')].map(tr=>Object.fromEntries([...tr.querySelectorAll('[name]')].map(el=>[el.name,el.value])));
     payload.thresholds=rows;
     const policyRows=[...root.querySelectorAll('#isPolicyAssessmentMatrix tr[data-policy-key]')];
