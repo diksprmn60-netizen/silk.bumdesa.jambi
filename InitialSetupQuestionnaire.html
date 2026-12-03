@@ -1,0 +1,217 @@
+<!--
+  SILK BUMDesa — Initial Governance & Accounting Setup Questionnaire
+  UI component draft. Parent integration must provide handleInitialSetupQuestionnaireSubmit(payload).
+  No data is persisted by this component until the server workflow is implemented.
+-->
+<style>
+#initialSetupWizard{--is-navy:#1b365d;--is-blue:#2563eb;--is-muted:#64748b;color:#1e293b}
+#initialSetupWizard .is-shell{max-width:1040px;margin:0 auto}
+#initialSetupWizard .is-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:18px}
+#initialSetupWizard .is-kicker{font-size:11px;font-weight:800;letter-spacing:.08em;color:#2563eb}
+#initialSetupWizard h2{margin:4px 0;color:var(--is-navy);font-size:22px}
+#initialSetupWizard .is-sub{color:var(--is-muted);font-size:13px;max-width:680px}
+#initialSetupWizard .is-progress{height:7px;background:#e2e8f0;border-radius:20px;overflow:hidden;margin:14px 0 8px}
+#initialSetupWizard .is-progress>span{display:block;height:100%;width:14.285%;background:#2563eb;transition:width .2s}
+#initialSetupWizard .is-step-labels{display:flex;justify-content:space-between;gap:4px;overflow:auto;padding-bottom:8px}
+#initialSetupWizard .is-step-label{font-size:10px;color:#64748b;white-space:nowrap}
+#initialSetupWizard .is-step-label.active{color:#1d4ed8;font-weight:800}
+#initialSetupWizard .is-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-top:14px}
+#initialSetupWizard .is-card h3{font-size:17px;margin:0 0 5px;color:#1b365d}
+#initialSetupWizard .is-hint{font-size:12px;color:#64748b;margin:0 0 18px}
+#initialSetupWizard .is-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#initialSetupWizard .is-field{margin-bottom:13px}
+#initialSetupWizard label{display:block;font-size:12px;font-weight:700;margin-bottom:6px}
+#initialSetupWizard input,#initialSetupWizard select,#initialSetupWizard textarea{box-sizing:border-box;width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:10px 11px;background:#fff;color:#0f172a;font:inherit;font-size:13px}
+#initialSetupWizard textarea{min-height:76px;resize:vertical}
+#initialSetupWizard .is-help{font-size:11px;color:#64748b;margin-top:4px}
+#initialSetupWizard .is-required{color:#dc2626}
+#initialSetupWizard .is-choice{display:flex;flex-wrap:wrap;gap:8px}
+#initialSetupWizard .is-choice label{display:flex;align-items:center;gap:7px;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-weight:500;margin:0}
+#initialSetupWizard .is-choice input{width:auto;margin:0}
+#initialSetupWizard .is-callout{background:#eff6ff;border:1px solid #bfdbfe;padding:11px 13px;border-radius:9px;font-size:12px;color:#1e40af;margin:12px 0}
+#initialSetupWizard .is-warn{background:#fff7ed;border:1px solid #fed7aa;padding:11px 13px;border-radius:9px;font-size:12px;color:#9a3412;margin:12px 0}
+#initialSetupWizard .is-table-wrap{overflow:auto}
+#initialSetupWizard table{border-collapse:collapse;width:100%;font-size:12px}
+#initialSetupWizard th,#initialSetupWizard td{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
+#initialSetupWizard th{background:#f8fafc;color:#475569}
+#initialSetupWizard .is-actions{display:flex;justify-content:space-between;gap:10px;margin-top:18px}
+#initialSetupWizard button{border:0;border-radius:8px;padding:10px 15px;font-weight:700;cursor:pointer}
+#initialSetupWizard .is-primary{background:#1b365d;color:#fff}
+#initialSetupWizard .is-secondary{background:#f1f5f9;color:#334155}
+#initialSetupWizard .is-add{background:#eff6ff;color:#1d4ed8;padding:7px 10px}
+#initialSetupWizard .is-step{display:none}
+#initialSetupWizard .is-step.active{display:block}
+#initialSetupWizard .is-status{font-size:12px;color:#64748b;align-self:center}
+#initialSetupWizard .is-summary{font-size:13px;line-height:1.7}
+@media(max-width:680px){#initialSetupWizard .is-grid{grid-template-columns:1fr}#initialSetupWizard .is-card{padding:15px}#initialSetupWizard .is-head{display:block}}
+</style>
+<div id="initialSetupWizard">
+  <div class="is-shell">
+    <div class="is-head">
+      <div>
+        <div class="is-kicker">PERSIAPAN WAJIB BUM DESA</div>
+        <h2>Konfigurasi Tata Kelola & Kebijakan</h2>
+        <div class="is-sub">Lengkapi keputusan dasar sebelum pencatatan transaksi dimulai. Jawaban akan menjadi dasar konfigurasi approval, jurnal, dan pelaporan BUM Desa.</div>
+      </div>
+      <div class="is-status" id="isStatus">Bagian 1 dari 7</div>
+    </div>
+    <div class="is-progress"><span id="isProgress"></span></div>
+    <div class="is-step-labels" id="isStepLabels">
+      <span class="is-step-label active">Identitas</span><span class="is-step-label">Akuntansi</span><span class="is-step-label">Pengadaan</span><span class="is-step-label">Kewenangan</span><span class="is-step-label">Kas & Bank</span><span class="is-step-label">Operasional</span><span class="is-step-label">Pelaporan</span>
+    </div>
+    <form id="isForm">
+      <section class="is-step active" data-step="0">
+        <div class="is-card">
+          <h3>A. Identitas dan dasar tata kelola</h3><p class="is-hint">Pastikan konfigurasi mengacu pada dokumen dan keputusan yang berlaku.</p>
+          <div class="is-grid">
+            <div class="is-field"><label>Nama BUM Desa <span class="is-required">*</span></label><input name="nama_bumdes" required placeholder="Terisi otomatis dari profil BUM Desa"></div>
+            <div class="is-field"><label>Tahun buku aktif <span class="is-required">*</span></label><select name="tahun_buku" required><option value="">Pilih tahun</option><option>2026</option><option>2027</option><option>2028</option></select></div>
+            <div class="is-field"><label>Bentuk entitas <span class="is-required">*</span></label><select name="bentuk_entitas" required><option value="">Pilih</option><option value="BUM_DESA">BUM Desa</option><option value="BUM_DESA_BERSAMA">BUM Desa Bersama</option><option value="BUM_DESA_BERSAMA_LKD">BUM Desa Bersama LKD</option></select></div>
+            <div class="is-field"><label>Dasar hukum / nomor Perdes pendirian</label><input name="dasar_pendirian" placeholder="Nomor dan tahun"></div>
+            <div class="is-field"><label>Nomor AD/ART atau dokumen tata kelola</label><input name="nomor_adart" placeholder="Nomor/tanggal dokumen"></div>
+            <div class="is-field"><label>Keputusan penetapan kebijakan ini</label><input name="nomor_keputusan" placeholder="Nomor SK / Berita Acara Musdes"></div>
+          </div>
+          <div class="is-field"><label>Unggah dokumen dasar (AD/ART, Perdes, SK/BA Musdes)</label><input type="file" name="dokumen_tata_kelola" accept=".pdf,image/png,image/jpeg"><div class="is-help">Lampiran akan ditangani oleh integrasi penyimpanan dokumen SILK.</div></div>
+        </div>
+      </section>
+      <section class="is-step" data-step="1">
+        <div class="is-card">
+          <h3>B. Kebijakan akuntansi</h3><p class="is-hint">Pilih kebijakan yang benar-benar ditetapkan. Jangan memilih hanya karena merupakan pilihan default.</p>
+          <div class="is-grid">
+            <div class="is-field"><label>Basis pencatatan <span class="is-required">*</span></label><select name="basis_akuntansi" required><option value="">Pilih</option><option value="AKRUAL">Akrual</option><option value="KAS">Kas</option><option value="KAS_MENUJU_AKRUAL">Kas menuju akrual</option></select><div class="is-help">SILK mendukung pencatatan akrual; pilihan lain perlu validasi kompatibilitas sebelum aktivasi.</div></div>
+            <div class="is-field"><label>Metode persediaan <span class="is-required">*</span></label><select name="metode_persediaan" required><option value="">Pilih</option><option value="FIFO">FIFO</option><option value="AVERAGE">Rata-rata tertimbang</option><option value="IDENTIFIKASI_KHUSUS">Identifikasi khusus</option></select></div>
+            <div class="is-field"><label>Metode penyusutan aset tetap <span class="is-required">*</span></label><select name="metode_penyusutan" required><option value="">Pilih</option><option value="GARIS_LURUS">Garis lurus</option><option value="SALDO_MENURUN">Saldo menurun</option><option value="UNIT_PRODUKSI">Unit produksi</option></select></div>
+            <div class="is-field"><label>Batas kapitalisasi aset (Rp) <span class="is-required">*</span></label><input name="batas_kapitalisasi_aset" type="number" min="0" required placeholder="Contoh: 1000000"></div>
+            <div class="is-field"><label>Pengakuan pendapatan</label><select name="pengakuan_pendapatan"><option value="">Pilih</option><option value="SAAT_HAK_TIMBUL">Saat hak tagih timbul / jasa diserahkan</option><option value="SAAT_KAS_DITERIMA">Saat kas diterima</option><option value="BERDASARKAN_KONTRAK">Berdasarkan substansi kontrak</option></select></div>
+            <div class="is-field"><label>Metode penyisihan piutang</label><select name="metode_penyisihan_piutang"><option value="">Pilih</option><option value="UMUR_PIUTANG">Analisis umur piutang</option><option value="INDIVIDUAL">Penilaian individual</option><option value="KOMBINASI">Kombinasi</option></select></div>
+          </div>
+          <div class="is-field"><label>Kebijakan khusus / estimasi signifikan</label><textarea name="kebijakan_akuntansi_lain" placeholder="Misalnya perlakuan pendapatan diterima di muka, biaya dibayar di muka, aset biologis, atau transaksi khusus unit usaha."></textarea></div>
+          <div class="is-callout">Perubahan metode akuntansi, estimasi, atau kebijakan harus memiliki alasan, tanggal efektif, persetujuan, dan jejak perubahan. SILK tidak boleh mengubah kebijakan historis secara diam-diam.</div>
+        </div>
+      </section>
+      <section class="is-step" data-step="2">
+        <div class="is-card">
+          <h3>C. Kebijakan pengadaan</h3><p class="is-hint">Atur metode pengadaan, bukti pembanding, pemisahan pemesan dan penerima, serta konflik kepentingan.</p>
+          <div class="is-grid">
+            <div class="is-field"><label>Metode pengadaan yang digunakan <span class="is-required">*</span></label><select name="metode_pengadaan" required><option value="">Pilih</option><option value="PEMBELIAN_LANGSUNG_DAN_PEMBANDING">Pembelian langsung dengan pembanding sesuai batas</option><option value="PENAWARAN_MINIMAL_2">Minimal 2 penawaran</option><option value="PENAWARAN_MINIMAL_3">Minimal 3 penawaran</option><option value="SELEKSI_TERBUKA">Seleksi / tender terbuka sesuai ketentuan internal</option><option value="KOMBINASI">Kombinasi berdasarkan nilai dan jenis barang</option></select></div>
+            <div class="is-field"><label>Batas pembelian langsung (Rp) <span class="is-required">*</span></label><input name="batas_pembelian_langsung" type="number" min="0" required></div>
+            <div class="is-field"><label>Siapa yang membuat permintaan pembelian? <span class="is-required">*</span></label><input name="pemohon_pengadaan" required placeholder="Jabatan / peran"></div>
+            <div class="is-field"><label>Siapa yang menerima dan memeriksa barang/jasa? <span class="is-required">*</span></label><input name="penerima_pengadaan" required placeholder="Jabatan / peran yang berbeda dari pemesan"></div>
+          </div>
+          <div class="is-field"><label>Persyaratan dokumen wajib</label><div class="is-choice"><label><input type="checkbox" name="dok_pengadaan" value="PERMINTAAN"> Permintaan pembelian</label><label><input type="checkbox" name="dok_pengadaan" value="PENAWARAN"> Penawaran harga</label><label><input type="checkbox" name="dok_pengadaan" value="PO"> Purchase order / SPK</label><label><input type="checkbox" name="dok_pengadaan" value="BAST"> Bukti penerimaan / BAST</label><label><input type="checkbox" name="dok_pengadaan" value="FAKTUR"> Faktur / kuitansi</label></div></div>
+          <div class="is-field"><label>Aturan konflik kepentingan dan transaksi pihak berelasi</label><textarea name="konflik_pengadaan" placeholder="Jelaskan kewajiban deklarasi, larangan ikut memutus, dan pihak yang memberi persetujuan."></textarea></div>
+          <div class="is-warn">Pengecualian pengadaan darurat atau pemasok tunggal harus memiliki alasan tertulis dan persetujuan khusus. Jangan membuat pengecualian tanpa jejak audit.</div>
+        </div>
+      </section>
+      <section class="is-step" data-step="3">
+        <div class="is-card">
+          <h3>D. Matriks kewenangan dan threshold approval</h3><p class="is-hint">Tentukan batas nilai dan pejabat yang berwenang. Setiap transaksi harus memiliki satu jalur persetujuan yang tidak ambigu.</p>
+          <div class="is-callout">Pembuat transaksi tidak boleh menjadi satu-satunya pihak yang menyetujui transaksi yang dibuatnya sendiri. Peran pengawas tidak otomatis berarti berwenang menyetujui transaksi operasional.</div>
+          <div class="is-table-wrap"><table id="isThresholdTable"><thead><tr><th>Jenis transaksi</th><th>Nilai mulai (Rp)</th><th>Nilai sampai (Rp)</th><th>Pengusul</th><th>Pemeriksa</th><th>Approver</th></tr></thead><tbody>
+            <tr><td><select name="threshold_type"><option value="UMUM">Transaksi umum</option><option value="PENGADAAN">Pengadaan</option><option value="ASET">Pembelian aset</option><option value="PINJAMAN">Pinjaman / pembiayaan</option><option value="PIHAK_BERELASI">Pihak berelasi</option><option value="DI_LUAR_ANGGARAN">Di luar anggaran</option></select></td><td><input name="threshold_min" type="number" min="0" value="0"></td><td><input name="threshold_max" type="number" min="0" placeholder="Tanpa batas"></td><td><input name="threshold_requester" placeholder="Petugas Unit"></td><td><input name="threshold_reviewer" placeholder="Bendahara"></td><td><input name="threshold_approver" placeholder="Direktur"></td></tr>
+          </tbody></table></div>
+          <button type="button" class="is-add" id="isAddThreshold">+ Tambah tingkat / jenis transaksi</button>
+          <div class="is-grid" style="margin-top:16px">
+            <div class="is-field"><label>Pihak yang mengesahkan kebijakan kewenangan <span class="is-required">*</span></label><input name="pengesah_matriks" required placeholder="Jabatan / organ sesuai dokumen"></div>
+            <div class="is-field"><label>Dasar penetapan threshold</label><input name="dasar_threshold" placeholder="AD/ART, Perdes, SK, BA Musdes"></div>
+          </div>
+          <div class="is-field"><label>Transaksi yang wajib approval khusus tanpa melihat nominal</label><textarea name="approval_khusus" placeholder="Contoh: transaksi pihak berelasi, penghapusan aset/piutang, pinjaman, transaksi di luar anggaran."></textarea></div>
+          <div class="is-warn">SILK perlu memvalidasi rentang nilai agar tidak tumpang tindih atau memiliki celah. Konfigurasi final tidak aktif sebelum lolos validasi dan disahkan.</div>
+        </div>
+      </section>
+      <section class="is-step" data-step="4">
+        <div class="is-card">
+          <h3>E. Pengelolaan kas dan bank</h3><p class="is-hint">Tetapkan kontrol penerimaan, penyimpanan, pembayaran, dan rekonsiliasi kas/bank.</p>
+          <div class="is-grid">
+            <div class="is-field"><label>Pemegang kas kecil</label><input name="pemegang_kas_kecil" placeholder="Jabatan / nama petugas"></div>
+            <div class="is-field"><label>Batas saldo kas kecil (Rp)</label><input name="batas_kas_kecil" type="number" min="0"></div>
+            <div class="is-field"><label>Pejabat yang mengotorisasi pembayaran</label><input name="otorisasi_pembayaran" placeholder="Jabatan"></div>
+            <div class="is-field"><label>Frekuensi rekonsiliasi bank <span class="is-required">*</span></label><select name="rekonsiliasi_bank" required><option value="">Pilih</option><option value="MINGGUAN">Mingguan</option><option value="BULANAN">Bulanan</option><option value="HARIAN">Harian</option></select></div>
+          </div>
+          <div class="is-field"><label>Aturan pemisahan tugas kas</label><textarea name="pemisahan_tugas_kas" placeholder="Siapa menerima uang, mencatat, menyimpan, membayar, dan melakukan rekonsiliasi?"></textarea></div>
+        </div>
+      </section>
+      <section class="is-step" data-step="5">
+        <div class="is-card">
+          <h3>F. Operasional dan unit usaha</h3><p class="is-hint">Aktifkan hanya modul yang benar-benar digunakan oleh BUM Desa.</p>
+          <div class="is-field"><label>Jenis unit / kegiatan usaha</label><div class="is-choice"><label><input type="checkbox" name="modul_usaha" value="PERDAGANGAN"> Perdagangan</label><label><input type="checkbox" name="modul_usaha" value="JASA"> Jasa</label><label><input type="checkbox" name="modul_usaha" value="AIR_MINUM"> Air minum / utilitas</label><label><input type="checkbox" name="modul_usaha" value="MANUFAKTUR"> Produksi / manufaktur</label><label><input type="checkbox" name="modul_usaha" value="LKD"> LKD</label><label><input type="checkbox" name="modul_usaha" value="LAINNYA"> Lainnya</label></div></div>
+          <div class="is-grid">
+            <div class="is-field"><label>Pengelolaan persediaan</label><select name="kontrol_persediaan"><option value="">Pilih</option><option value="PERPETUAL">Perpetual (mutasi setiap transaksi)</option><option value="PERIODIK">Periodik (stock opname berkala)</option><option value="KOMBINASI">Kombinasi</option><option value="TIDAK_ADA">Tidak mengelola persediaan</option></select></div>
+            <div class="is-field"><label>Frekuensi stock opname</label><select name="frekuensi_stock_opname"><option value="">Pilih</option><option value="BULANAN">Bulanan</option><option value="TRIWULANAN">Triwulanan</option><option value="SEMESTERAN">Semesteran</option><option value="TAHUNAN">Tahunan</option></select></div>
+            <div class="is-field"><label>Pengelolaan piutang pelanggan</label><select name="pengelolaan_piutang"><option value="">Pilih</option><option value="PER_PELANGGAN">Per pelanggan</option><option value="AGREGAT">Agregat</option><option value="TIDAK_ADA">Tidak ada piutang</option></select></div>
+            <div class="is-field"><label>Apakah memiliki proses produksi / WIP?</label><select name="memiliki_wip"><option value="">Pilih</option><option value="YA">Ya</option><option value="TIDAK">Tidak</option></select></div>
+          </div>
+          <div class="is-field"><label>Catatan proses usaha khusus</label><textarea name="proses_usaha_khusus" placeholder="Jelaskan proses yang memerlukan perlakuan akuntansi atau approval khusus."></textarea></div>
+        </div>
+      </section>
+      <section class="is-step" data-step="6">
+        <div class="is-card">
+          <h3>G. Pelaporan, tutup buku, dan pengesahan</h3><p class="is-hint">Tetapkan siapa menyusun, memeriksa, dan mengesahkan laporan serta tenggatnya.</p>
+          <div class="is-grid">
+            <div class="is-field"><label>Penyusun laporan <span class="is-required">*</span></label><input name="penyusun_laporan" required placeholder="Jabatan"></div>
+            <div class="is-field"><label>Pemeriksa laporan <span class="is-required">*</span></label><input name="pemeriksa_laporan" required placeholder="Jabatan / organ"></div>
+            <div class="is-field"><label>Pengesah laporan <span class="is-required">*</span></label><input name="pengesah_laporan" required placeholder="Organ / forum yang berwenang"></div>
+            <div class="is-field"><label>Batas penyelesaian laporan bulanan (tanggal)</label><input name="deadline_laporan_bulanan" type="number" min="1" max="31" placeholder="Contoh: 10"></div>
+            <div class="is-field"><label>Frekuensi review internal</label><select name="frekuensi_review"><option value="">Pilih</option><option value="BULANAN">Bulanan</option><option value="TRIWULANAN">Triwulanan</option><option value="SEMESTERAN">Semesteran</option></select></div>
+            <div class="is-field"><label>Perlu pengesahan eksternal / Musdes?</label><select name="pengesahan_eksternal"><option value="">Pilih</option><option value="YA">Ya, sesuai ketentuan</option><option value="TIDAK">Tidak</option><option value="KONDISIONAL">Kondisional menurut jenis laporan</option></select></div>
+          </div>
+          <div class="is-field"><label>Dokumen dasar pengesahan dan jadwal pelaporan</label><textarea name="dasar_pelaporan" placeholder="Cantumkan keputusan, AD/ART, peraturan desa, atau ketentuan lain yang menjadi dasar."></textarea></div>
+          <div class="is-warn">Penyelesaian kuesioner belum otomatis mengaktifkan transaksi. Konfigurasi harus divalidasi, ditinjau, dan disahkan oleh pejabat yang berwenang.</div>
+          <div id="isReviewSummary" class="is-summary"></div>
+          <div class="is-field"><label><input type="checkbox" name="pernyataan_kebenaran" required style="width:auto"> Saya menyatakan jawaban mengacu pada keputusan dan dokumen BUM Desa yang berlaku.</label></div>
+        </div>
+      </section>
+      <div class="is-actions">
+        <button type="button" class="is-secondary" id="isPrev" disabled>Kembali</button>
+        <span class="is-status" id="isValidationMessage" aria-live="polite"></span>
+        <button type="button" class="is-primary" id="isNext">Lanjut</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(function(){
+  const root=document.getElementById('initialSetupWizard'); if(!root || root.dataset.ready==='1') return; root.dataset.ready='1';
+  const steps=[...root.querySelectorAll('.is-step')], labels=[...root.querySelectorAll('.is-step-label')];
+  let current=0;
+  const $=id=>root.querySelector('#'+id);
+  function show(n){
+    current=Math.max(0,Math.min(steps.length-1,n));
+    steps.forEach((s,i)=>s.classList.toggle('active',i===current));
+    labels.forEach((s,i)=>s.classList.toggle('active',i===current));
+    $('isProgress').style.width=((current+1)/steps.length*100)+'%';
+    $('isStatus').textContent='Bagian '+(current+1)+' dari '+steps.length;
+    $('isPrev').disabled=current===0; $('isNext').textContent=current===steps.length-1?'Kirim untuk ditinjau':'Lanjut';
+    $('isValidationMessage').textContent='';
+    if(current===steps.length-1) buildSummary();
+  }
+  function validateStep(){
+    const required=[...steps[current].querySelectorAll('[required]')].filter(el=>el.type!=='checkbox'||el.checked);
+    const invalid=required.find(el=>!el.checkValidity());
+    if(invalid){invalid.reportValidity();return false;}
+    return true;
+  }
+  function buildSummary(){
+    const form=$('isForm'); const data=new FormData(form); const names=['nama_bumdes','tahun_buku','basis_akuntansi','metode_pengadaan','batas_pembelian_langsung','pengesah_matriks','penyusun_laporan','pemeriksa_laporan','pengesah_laporan'];
+    const labelsMap={nama_bumdes:'BUM Desa',tahun_buku:'Tahun buku',basis_akuntansi:'Basis akuntansi',metode_pengadaan:'Metode pengadaan',batas_pembelian_langsung:'Batas pembelian langsung',pengesah_matriks:'Pengesah matriks',penyusun_laporan:'Penyusun laporan',pemeriksa_laporan:'Pemeriksa laporan',pengesah_laporan:'Pengesah laporan'};
+    $('isReviewSummary').innerHTML='<h4>Ringkasan keputusan utama</h4>'+names.map(k=>'<div><b>'+labelsMap[k]+':</b> '+escapeHtml(data.get(k)||'Belum diisi')+'</div>').join('');
+  }
+  function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  $('isPrev').addEventListener('click',()=>show(current-1));
+  $('isNext').addEventListener('click',()=>{
+    if(!validateStep()) return;
+    if(current<steps.length-1){show(current+1);return;}
+    const form=$('isForm'); if(!form.reportValidity()) return;
+    const payload={}; new FormData(form).forEach((v,k)=>{if(payload[k]!==undefined){payload[k]=Array.isArray(payload[k])?payload[k].concat([v]):[payload[k],v];}else payload[k]=v;});
+    const rows=[...root.querySelectorAll('#isThresholdTable tbody tr')].map(tr=>Object.fromEntries([...tr.querySelectorAll('[name]')].map(el=>[el.name,el.value])));
+    payload.thresholds=rows;
+    if(typeof window.handleInitialSetupQuestionnaireSubmit==='function'){window.handleInitialSetupQuestionnaireSubmit(payload);}
+    else { $('isValidationMessage').textContent='Antarmuka siap; penyimpanan belum terhubung ke server SILK.'; }
+  });
+  $('isAddThreshold').addEventListener('click',()=>{
+    const body=root.querySelector('#isThresholdTable tbody'), tr=body.rows[0].cloneNode(true);
+    tr.querySelectorAll('input').forEach(el=>el.value=''); body.appendChild(tr);
+  });
+  show(0);
+})();
+</script>
