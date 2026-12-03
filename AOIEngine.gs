@@ -407,6 +407,7 @@ function saveInitialPolicyAssessment(token,payload) {
   let assessmentAuditError=null;
   try{aoiAudit_(ctx,'SUBMIT_POLICY_ASSESSMENT',id,'Asesmen kebijakan disimpan; '+normalized.length+' butir.');}
   catch(auditError){assessmentAuditError=String(auditError.message||auditError);Logger.log('POLICY_ASSESSMENT_AUDIT_RECONCILIATION_REQUIRED '+id+': '+assessmentAuditError);}
+  if(assessmentAuditError)updateRowByKey_(ctx.ss,'tb_policy_assessment','assessment_id',id,{assessment_status:'AUDIT_RECONCILIATION_REQUIRED'});
   const gaps=normalized.filter(function(x){return ['PARTIALLY_IMPLEMENTED','NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW'].indexOf(x.assessment_status)>=0;});
   let linkage={created:[],skipped:[],error:assessmentAuditError};
   if(gaps.length&&!assessmentAuditError){
