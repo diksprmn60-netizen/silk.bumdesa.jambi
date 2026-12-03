@@ -164,7 +164,7 @@
       <div class="is-actions">
         <button type="button" class="is-secondary" id="isPrev" disabled>Kembali</button>
         <span class="is-status" id="isValidationMessage" aria-live="polite"></span>
-        <button type="button" class="is-primary" id="isNext">Lanjut</button>
+        <button type="button" class="is-primary" id="isNext">Lanjut</button><button type="button" class="is-secondary" id="isNewAssessment" hidden onclick="resetInitialPolicyQuestionnaire()">Mulai asesmen baru</button>
       </div>
       <section class="is-step" data-step="7">
         <div class="is-card">
@@ -218,6 +218,13 @@
         }).join('')+'</tbody></table></div></div>';
     }).join('');
     host.dataset.catalogVersion=catalog.catalog_version||'';
+  };
+  window.resetInitialPolicyQuestionnaire=function(){
+    const form=$('isForm');form.reset();
+    const thresholdBody=root.querySelector('#isThresholdTable tbody');
+    if(thresholdBody)while(thresholdBody.rows.length>1)thresholdBody.deleteRow(thresholdBody.rows.length-1);
+    $('isNext').disabled=false;$('isNext').textContent='Lanjut';$('isNewAssessment').hidden=true;
+    show(0);
   };
   $('isPrev').addEventListener('click',()=>show(current-1));
   $('isNext').addEventListener('click',()=>{
