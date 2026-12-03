@@ -11,7 +11,7 @@
 #initialSetupWizard h2{margin:4px 0;color:var(--is-navy);font-size:22px}
 #initialSetupWizard .is-sub{color:var(--is-muted);font-size:13px;max-width:680px}
 #initialSetupWizard .is-progress{height:7px;background:#e2e8f0;border-radius:20px;overflow:hidden;margin:14px 0 8px}
-#initialSetupWizard .is-progress>span{display:block;height:100%;width:14.285%;background:#2563eb;transition:width .2s}
+#initialSetupWizard .is-progress>span{display:block;height:100%;width:12.5%;background:#2563eb;transition:width .2s}
 #initialSetupWizard .is-step-labels{display:flex;justify-content:space-between;gap:4px;overflow:auto;padding-bottom:8px}
 #initialSetupWizard .is-step-label{font-size:10px;color:#64748b;white-space:nowrap}
 #initialSetupWizard .is-step-label.active{color:#1d4ed8;font-weight:800}
@@ -53,11 +53,11 @@
         <h2>Konfigurasi Tata Kelola & Kebijakan</h2>
         <div class="is-sub">Lengkapi keputusan dasar sebelum pencatatan transaksi dimulai. Jawaban akan menjadi dasar konfigurasi approval, jurnal, dan pelaporan BUM Desa.</div>
       </div>
-      <div class="is-status" id="isStatus">Bagian 1 dari 7</div>
+      <div class="is-status" id="isStatus">Bagian 1 dari 8</div>
     </div>
     <div class="is-progress"><span id="isProgress"></span></div>
     <div class="is-step-labels" id="isStepLabels">
-      <span class="is-step-label active">Identitas</span><span class="is-step-label">Akuntansi</span><span class="is-step-label">Pengadaan</span><span class="is-step-label">Kewenangan</span><span class="is-step-label">Kas & Bank</span><span class="is-step-label">Operasional</span><span class="is-step-label">Pelaporan</span>
+      <span class="is-step-label active">Identitas</span><span class="is-step-label">Akuntansi</span><span class="is-step-label">Pengadaan</span><span class="is-step-label">Kewenangan</span><span class="is-step-label">Kas & Bank</span><span class="is-step-label">Operasional</span><span class="is-step-label">Pelaporan</span><span class="is-step-label">Status Kebijakan</span>
     </div>
     <form id="isForm">
       <section class="is-step active" data-step="0">
@@ -166,6 +166,15 @@
         <span class="is-status" id="isValidationMessage" aria-live="polite"></span>
         <button type="button" class="is-primary" id="isNext">Lanjut</button>
       </div>
+      <section class="is-step" data-step="7">
+        <div class="is-card">
+          <h3>H. Asesmen status kebijakan dan bukti</h3>
+          <p class="is-hint">Nilai kondisi aktual setiap kebijakan. Rekomendasi SILK bukan berarti kebijakan tersebut sudah ditetapkan. Butir yang belum tersedia, belum diputuskan, tidak terdokumentasi, bertentangan, atau belum diterapkan akan dibuatkan AOI untuk ditindaklanjuti.</p>
+          <div class="is-callout">Pilih status sesuai dokumen dan praktik yang dapat dibuktikan. Jangan memilih “sudah diterapkan” tanpa bukti. Status “tidak berlaku” harus disertai alasan.</div>
+          <div id="isPolicyAssessmentMatrix"><div class="is-warn">Memuat katalog kebijakan SILK...</div></div>
+          <div class="is-field" style="margin-top:14px"><label>Catatan umum asesmen</label><textarea name="catatan_asesmen_kebijakan" placeholder="Jelaskan keterbatasan dokumen, perbedaan praktik, atau keputusan yang masih menunggu Musdes/Musdesus."></textarea></div>
+        </div>
+      </section>
     </form>
   </div>
 </div>
@@ -197,6 +206,19 @@
     $('isReviewSummary').innerHTML='<h4>Ringkasan keputusan utama</h4>'+names.map(k=>'<div><b>'+labelsMap[k]+':</b> '+escapeHtml(data.get(k)||'Belum diisi')+'</div>').join('');
   }
   function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  window.renderInitialPolicyAssessmentCatalog=function(catalog){
+    const host=$('isPolicyAssessmentMatrix');if(!host)return;
+    const sections=(catalog&&catalog.sections)||[];
+    if(!sections.length){host.innerHTML='<div class="is-warn">Katalog kebijakan tidak tersedia. Muat ulang halaman atau hubungi administrator.</div>';return;}
+    const statuses=[['IMPLEMENTED','Sudah ditetapkan dan diterapkan'],['PARTIALLY_IMPLEMENTED','Baru sebagian diterapkan'],['NOT_AVAILABLE','Kebijakan belum tersedia'],['NOT_DECIDED','Belum diputuskan'],['NO_DOCUMENT','Dokumen tidak tersedia'],['CONFLICTING_RULE','Aturan saling bertentangan'],['NOT_IMPLEMENTED','Belum diterapkan'],['NEEDS_LEGAL_REVIEW','Memerlukan telaah hukum/akuntansi'],['NOT_APPLICABLE','Tidak berlaku']];
+    host.innerHTML=sections.map(function(section){
+      return '<div style="margin:14px 0"><h4 style="color:#1b365d">'+escapeHtml(section.title)+'</h4><div class="is-table-wrap"><table><thead><tr><th style="min-width:190px">Kebijakan / rekomendasi</th><th style="min-width:190px">Status aktual *</th><th style="min-width:220px">Kondisi / gap / alasan</th></tr></thead><tbody>'+
+        (section.items||[]).map(function(item){
+          return '<tr data-policy-key="'+escapeHtml(item.key)+'" data-section-key="'+escapeHtml(section.key)+'" data-risk="'+escapeHtml(item.risk||'MEDIUM')+'"><td><b>'+escapeHtml(item.key)+'</b><div class="is-help">'+escapeHtml(item.recommendation)+'</div></td><td><select class="is-policy-status" required><option value="">Pilih status</option>'+statuses.map(function(s){return '<option value="'+s[0]+'">'+s[1]+'</option>';}).join('')+'</select></td><td><textarea class="is-policy-condition" placeholder="Kondisi saat ini / alasan tidak berlaku" style="min-height:52px"></textarea><textarea class="is-policy-gap" placeholder="Gap dan tindakan yang dibutuhkan (wajib untuk status gap)" style="min-height:52px;margin-top:5px"></textarea><input class="is-policy-evidence" placeholder="Referensi bukti / dokumen (opsional)" style="margin-top:5px"></td></tr>';
+        }).join('')+'</tbody></table></div></div>';
+    }).join('');
+    host.dataset.catalogVersion=catalog.catalog_version||'';
+  };
   $('isPrev').addEventListener('click',()=>show(current-1));
   $('isNext').addEventListener('click',()=>{
     if(!validateStep()) return;
@@ -205,6 +227,15 @@
     const payload={}; new FormData(form).forEach((v,k)=>{if(payload[k]!==undefined){payload[k]=Array.isArray(payload[k])?payload[k].concat([v]):[payload[k],v];}else payload[k]=v;});
     const rows=[...root.querySelectorAll('#isThresholdTable tbody tr')].map(tr=>Object.fromEntries([...tr.querySelectorAll('[name]')].map(el=>[el.name,el.value])));
     payload.thresholds=rows;
+    const policyRows=[...root.querySelectorAll('#isPolicyAssessmentMatrix tr[data-policy-key]')];
+    const missing=policyRows.find(function(row){return !row.querySelector('.is-policy-status').value;});
+    if(missing){$('isValidationMessage').textContent='Pilih status untuk seluruh kebijakan pada Bagian H.';show(7);missing.scrollIntoView({behavior:'smooth',block:'center'});missing.querySelector('.is-policy-status').focus();return;}
+    payload.policy_assessment_items=policyRows.map(function(row){return {
+      policy_key:row.dataset.policyKey,section_key:row.dataset.sectionKey,assessment_status:row.querySelector('.is-policy-status').value,
+      risk_rating:row.dataset.risk,current_condition:row.querySelector('.is-policy-condition').value,
+      gap_description:row.querySelector('.is-policy-gap').value,evidence_ref:row.querySelector('.is-policy-evidence').value
+    };});
+    payload.notes=payload.catatan_asesmen_kebijakan||'';
     if(typeof window.handleInitialSetupQuestionnaireSubmit==='function'){window.handleInitialSetupQuestionnaireSubmit(payload);}
     else { $('isValidationMessage').textContent='Antarmuka siap; penyimpanan belum terhubung ke server SILK.'; }
   });
