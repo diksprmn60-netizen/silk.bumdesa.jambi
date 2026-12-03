@@ -75,6 +75,12 @@ function aoiCleanText_(value,max,label,required) {
 function aoiDateValid_(value) {
   return typeof planningIsIsoDate_==='function' && planningIsIsoDate_(String(value||''));
 }
+function aoiValidateResponsibleRole_(value) {
+  const role=aoiCleanText_(value,60,'Peran penanggung jawab',true).toUpperCase();
+  const allowed=SECURITY_CONFIG.VALID_ROLES.filter(function(r){return ['SUPER_ADMIN','BPKP_DEV'].indexOf(r)<0;});
+  if(allowed.indexOf(role)<0)throw new Error('AOI_OWNER_ROLE_INVALID: Role penanggung jawab tidak dikenal atau merupakan role platform.');
+  return role;
+}
 function aoiAudit_(ctx,action,id,summary) {
   if(!ctx.ss.getSheetByName('tb_audit_trail'))throw new Error('AUDIT_REQUIRED: Tabel audit tenant tidak tersedia.');
   appendObjectRow_(ctx.ss,'tb_audit_trail',{
@@ -141,7 +147,7 @@ function createAOI(token,payload) {
     risk_rating:risk,root_cause:aoiCleanText_(p.root_cause,1500,'Akar masalah',false),
     recommended_action:aoiCleanText_(p.recommended_action,2000,'Rekomendasi tindakan',true),
     responsible_user_id:aoiCleanText_(p.responsible_user_id,100,'Penanggung jawab user',false),
-    responsible_role:aoiCleanText_(p.responsible_role,60,'Peran penanggung jawab',true),
+    responsible_role:aoiValidateResponsibleRole_(p.responsible_role),
     target_date:target,evidence_required:aoiCleanText_(p.evidence_required,1500,'Bukti yang diperlukan',true),
     status:'OPEN',priority:aoiCleanText_(p.priority,20,'Prioritas',false)||risk,
     linked_decision_id:'',linked_decision_date:'',closure_evidence_ref:'',accepted_risk_reason:'',
@@ -168,7 +174,7 @@ function updateAOIActionPlan(token,payload) {
   if(['OPEN','ACTION_PLANNED','IN_PROGRESS'].indexOf(String(aoi.status))<0)throw new Error('AOI_STATUS_INVALID: Rencana aksi tidak dapat diubah pada status '+aoi.status+'.');
   if(ctx.role==='PETUGAS_UNIT'&&String(aoi.responsible_user_id||'')&&String(aoi.responsible_user_id)!==String(ctx.session.user_id))throw new Error('FORBIDDEN: AOI ditugaskan kepada pengguna lain.');
   const action=aoiCleanText_(p.action_description,2000,'Rencana tindakan',true);
-  const ownerRole=aoiCleanText_(p.responsible_role,60,'Peran PJ',true);
+  const ownerRole=aoiValidateResponsibleRole_(p.responsible_role);
   const target=String(p.target_date||'');if(!aoiDateValid_(target))throw new Error('Target date wajib YYYY-MM-DD yang valid.');
   const evidence=aoiCleanText_(p.evidence_required,1500,'Bukti target',true);
   const actionId=generateId_('AOIA'),now=nowWibIso_();
