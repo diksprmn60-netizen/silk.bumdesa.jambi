@@ -129,11 +129,21 @@ UI fragment: \`InitialPolicyAOIModule.html\`. It provides the register, filters,
 - The tests have **not** been executed in the Google Apps Script runtime in this task.
 - No production migration, deployment, merge or live tenant write has been performed.
 
-## 10. Next integration steps
+## 10. Remaining hardening and test steps
 
-1. Include the UI fragment in the existing Planning & Performance Control page.
-2. Wire authenticated session token lifecycle and page-entry refresh.
-3. Connect the initial policy questionnaire submit handler to \`syncPolicyAssessmentAOIs\`.
-4. Populate AOI links from Planning EWS alerts and action plans.
-5. Add mutation locks, version conflict detection, evidence upload integration and audit-reconciliation tooling.
-6. Run Apps Script sandbox tests and permission-matrix tests before considering production activation.
+1. Add mutation locks and optimistic version conflict detection for concurrent AOI edits.
+2. Complete file upload, evidence storage, access controls and immutable evidence retention.
+3. Add recovery/reconciliation UI for \`WRITE_FAILED\` assessments and failed AOI/audit linkage.
+4. Replace prompt-based AOI action dialogs with the application's standard modal/form components.
+5. Add direct navigation from each Planning action-plan row to its linked AOI.
+6. Run Apps Script sandbox tests, permission-matrix tests and failure-injection tests before considering production activation.
+
+## 11. Current integration state
+
+- The onboarding questionnaire and AOI register are embedded in the existing Planning & Performance Control page.
+- The authenticated \`STATE.token\` is passed through the shared \`callServer\` transport.
+- Policy catalogue, assessment history, EWS alerts and AOI workspace load when the Planning page is opened.
+- EWS alert rows have a guarded create/open AOI action.
+- UI permission keys for policy assessment and AOI actions are documented in \`UI_PERMISSION_MANIFEST.md\` and enforced again by server endpoints.
+- No tenant workbook has been migrated; no live tenant data has been written.
+- No merge or deploy has been performed.
