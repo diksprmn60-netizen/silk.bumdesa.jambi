@@ -420,6 +420,11 @@
             </div>
             <div id="planningSummary" class="grid-4" style="margin-bottom:14px;"></div>
             <div id="planningWorkspaceNotice" class="alert-box alert-INFO">Memuat ruang kerja perencanaan...</div>
+            <div class="card" style="margin-bottom:14px;">
+              <div class="card-title">Early Warning System — Deviasi KPI</div>
+              <p class="field-help">Alert yang membutuhkan tindakan dapat ditautkan ke register AOI agar analisis penyebab, penanggung jawab, bukti, dan verifikasi dipantau dalam satu alur.</p>
+              <div id="planningEwsAlerts" class="table-wrap">Memuat alert EWS...</div>
+            </div>
             <div class="card" style="margin-bottom:14px;" data-ui-permission="planning.plan.write">
               <div class="card-title">Buat Rencana Baru</div>
               <form id="planningPlanForm" onsubmit="handleCreatePlanningPlan(event)">
@@ -466,6 +471,18 @@
             <div class="card">
               <div class="card-title">Daftar Rencana, Anggaran &amp; Workflow</div>
               <div id="planningPlanList" class="table-wrap">Belum dimuat.</div>
+            </div>
+
+            <div class="card" style="margin-top:16px;">
+              <div class="card-title">Asesmen Awal Tata Kelola &amp; Kebijakan BUM Desa</div>
+              <p class="field-help">Isi kuesioner untuk mendokumentasikan kebijakan yang benar-benar berlaku. Hasil asesmen disimpan sebagai snapshot dan gap kebijakan otomatis ditautkan ke AOI.</p>
+              <?!= includeHtml_('InitialSetupQuestionnaire'); ?>
+            </div>
+
+            <div class="card" style="margin-top:16px;">
+              <div class="card-title">Register Area of Improvement (AOI)</div>
+              <p class="field-help">Satu register untuk gap kebijakan, deviasi KPI/EWS, temuan audit, dan tindak lanjut lainnya.</p>
+              <?!= includeHtml_('InitialPolicyAOIModule'); ?>
             </div>
           </div>
 
