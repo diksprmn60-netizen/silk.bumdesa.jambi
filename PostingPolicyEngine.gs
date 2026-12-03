@@ -41,7 +41,7 @@ function journalPostingPolicyCatalog_() {
 }
 
 function normalizeJournalPostingPolicyKey_(value) {
-  return String(value || '').toUpperCase().trim().replace(/[\\s-]+/g, '_');
+  return String(value || '').toUpperCase().trim().replace(/[\s-]+/g, '_');
 }
 
 function resolveJournalPostingPolicy_(context, policy) {
