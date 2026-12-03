@@ -85,7 +85,7 @@ function aoiDateValid_(value) {
 }
 function aoiValidateResponsibleRole_(value) {
   const role=aoiCleanText_(value,60,'Peran penanggung jawab',true).toUpperCase();
-  const allowed=SECURITY_CONFIG.VALID_ROLES.filter(function(r){return ['SUPER_ADMIN','BPKP_DEV'].indexOf(r)<0;});
+  const allowed=['DIREKTUR','SEKRETARIS','BENDAHARA','PETUGAS_UNIT'];
   if(allowed.indexOf(role)<0)throw new Error('AOI_OWNER_ROLE_INVALID: Role penanggung jawab tidak dikenal atau merupakan role platform.');
   return role;
 }
