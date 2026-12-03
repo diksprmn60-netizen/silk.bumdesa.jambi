@@ -50,6 +50,12 @@ Page visibility means the role has a relevant read/workspace guard. It does not 
 
 | Action key | Default allowed roles | Primary endpoint / use |
 |---|---|---|
+| \`policy.assessment.write\` | DIREKTUR, SEKRETARIS, BENDAHARA | Submit initial policy assessment and create policy-gap AOIs |
+| \`aoi.read\` | DIREKTUR, BENDAHARA, SEKRETARIS, PENGAWAS, PENASIHAT, PETUGAS_UNIT | Read integrated AOI register within tenant/unit scope |
+| \`aoi.create\` | DIREKTUR, SEKRETARIS, BENDAHARA, PETUGAS_UNIT | Create manual or EWS-linked AOIs |
+| \`aoi.action.write\` | DIREKTUR, SEKRETARIS, BENDAHARA, PETUGAS_UNIT | Set action plans, start remediation and submit evidence |
+| \`aoi.validate\` | PENGAWAS, PENASIHAT | Independently validate closure or return for further action |
+| \`aoi.accept_risk\` | DIREKTUR | Accept risk with reason and formal decision reference |
 | `transaction.cash.write` | DIREKTUR, BENDAHARA, PETUGAS_UNIT | Cash receipts, expenses, cash/bank transfers and agency transactions |
 | `transaction.payable.write` | DIREKTUR, BENDAHARA | Supplier invoices and payable settlement (`submitTagihanUtang`, `submitPelunasanUtang`) |
 | `transaction.internal_transfer.write` | DIREKTUR, BENDAHARA | Internal Pusat–Unit RK transfer (`submitTransferInternalRK`); cash/bank transfer remains a separate cash permission |
