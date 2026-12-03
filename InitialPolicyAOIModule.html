@@ -27,7 +27,7 @@
 <div id="policyAOIModule">
   <div class="aoi-head">
     <div><div class="aoi-muted">KEBIJAKAN • AREA OF IMPROVEMENT</div><h2>Asesmen Kebijakan & Tindak Lanjut AOI</h2><div class="aoi-muted">Satu alur dari identifikasi gap kebijakan sampai verifikasi perbaikan.</div></div>
-    <button type="button" onclick="aoiShowCreateForm()">+ Catat AOI</button>
+    <button id="aoiCreateBtn" type="button" data-ui-permission="aoi.create" onclick="aoiShowCreateForm()">+ Catat AOI</button>
   </div>
   <div class="aoi-kpis" id="aoiKpis"></div>
   <div class="aoi-panel" id="aoiCreatePanel" hidden>
@@ -92,8 +92,9 @@
     callAOI('getAOIDetail',[id]).then(function(r){
       var x=r.item,actions=r.actions||[];
       var body='ID: '+x.aoi_id+'\nStatus: '+x.status+'\nGap: '+x.gap_description+'\nTindakan: '+x.recommended_action+'\nBukti: '+x.evidence_required;
-      var html='<div><pre style="white-space:pre-wrap">'+esc(body)+'</pre><h4>Rencana aksi</h4>'+actions.map(function(a){return '<p>'+esc(a.action_id)+' — '+esc(a.action_description)+' — '+esc(a.status)+'<br>Bukti: '+esc(a.evidence_ref)+'</p>';}).join('')+
-        '<button type="button" onclick="aoiPlanAction(\''+esc(x.aoi_id)+'\')">Tetapkan rencana aksi</button> <button type="button" onclick="aoiStartAction(\''+esc(x.aoi_id)+'\')">Mulai tindakan</button> <button type="button" onclick="aoiSubmitEvidence(\''+esc(x.aoi_id)+'\',\''+esc(actions.length?actions[actions.length-1].action_id:'')+'\')">Kirim bukti aksi terakhir</button> <button type="button" onclick="aoiVerify(\''+esc(x.aoi_id)+'\')">Validasi penutupan</button></div>';
+      var actionControls=canAccessUiPermission_('aoi.action.write')?'<button type="button" onclick="aoiPlanAction(\''+esc(x.aoi_id)+'\')">Tetapkan rencana aksi</button> <button type="button" onclick="aoiStartAction(\''+esc(x.aoi_id)+'\')">Mulai tindakan</button> <button type="button" onclick="aoiSubmitEvidence(\''+esc(x.aoi_id)+'\',\''+esc(actions.length?actions[actions.length-1].action_id:'')+'\')">Kirim bukti aksi terakhir</button>':'';
+      var validateControl=canAccessUiPermission_('aoi.validate')?'<button type="button" onclick="aoiVerify(\''+esc(x.aoi_id)+'\')">Validasi penutupan</button>':'';
+      var html='<div><pre style="white-space:pre-wrap">'+esc(body)+'</pre><h4>Rencana aksi</h4>'+actions.map(function(a){return '<p>'+esc(a.action_id)+' — '+esc(a.action_description)+' — '+esc(a.status)+'<br>Bukti: '+esc(a.evidence_ref)+'</p>';}).join('')+actionControls+' '+validateControl+'</div>';
       if(window.showModal)window.showModal('Detail AOI',html);else alert(body);
     }).catch(function(e){document.getElementById('aoiError').textContent=e.message||String(e);});
   };
