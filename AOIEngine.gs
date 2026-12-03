@@ -290,6 +290,7 @@ function syncPolicyAssessmentAOIs(token,payload) {
       evidence_required:x.evidence_required||'Dokumen kebijakan/keputusan yang disahkan dan bukti implementasi kontrol.'
     });
     created.push({policy_key:key,aoi_id:result.aoi_id});
+    existing.push({aoi_id:result.aoi_id,source_type:'POLICY_ASSESSMENT',source_ref:sourceRef,policy_key:key,status:'OPEN'});
   });
   return {ok:true,created:created,skipped:skipped,created_count:created.length,skipped_count:skipped.length};
 }
