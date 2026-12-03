@@ -68,8 +68,8 @@ OPEN / ACTION_PLANNED / IN_PROGRESS / PENDING_VALIDATION
 | SEKRETARIS | Create AOI and maintain action plans / evidence |
 | BENDAHARA | Create AOI and maintain action plans / evidence |
 | PETUGAS_UNIT | Create and work on AOI within assigned unit scope; assigned-user restriction is enforced when an owner user ID is set |
-| PENGAWAS | Read AOI and independently validate closure; cannot validate an AOI they created |
-| PENASIHAT | Read AOI and independently validate closure; cannot validate an AOI they created |
+| PENGAWAS | Create oversight findings, read AOI and independently validate closure; cannot validate an AOI they created |
+| PENASIHAT | Create oversight findings, read AOI and independently validate closure; cannot validate an AOI they created |
 | SUPER_ADMIN | No tenant AOI access through these endpoints |
 | BPKP_DEV | Platform policy/configuration authority, not a tenant AOI operator or financial approver |
 
