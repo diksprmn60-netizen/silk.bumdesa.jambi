@@ -397,10 +397,12 @@ function saveInitialPolicyAssessment(token,payload) {
     updateRowByKey_(ctx.ss,'tb_policy_assessment','assessment_id',id,{assessment_status:'WRITE_FAILED'});
     throw new Error('Asesmen '+id+' tercatat sebagian dan ditandai WRITE_FAILED. Perlu rekonsiliasi; jangan kirim ulang sebelum diperiksa. '+String(writeError.message||writeError));
   }
-  aoiAudit_(ctx,'SUBMIT_POLICY_ASSESSMENT',id,'Asesmen kebijakan disimpan; '+normalized.length+' butir.');
+  let assessmentAuditError=null;
+  try{aoiAudit_(ctx,'SUBMIT_POLICY_ASSESSMENT',id,'Asesmen kebijakan disimpan; '+normalized.length+' butir.');}
+  catch(auditError){assessmentAuditError=String(auditError.message||auditError);Logger.log('POLICY_ASSESSMENT_AUDIT_RECONCILIATION_REQUIRED '+id+': '+assessmentAuditError);}
   const gaps=normalized.filter(function(x){return ['PARTIALLY_IMPLEMENTED','NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW'].indexOf(x.assessment_status)>=0;});
-  let linkage={created:[],skipped:[],error:null};
-  if(gaps.length){
+  let linkage={created:[],skipped:[],error:assessmentAuditError};
+  if(gaps.length&&!assessmentAuditError){
     try{
       linkage=syncPolicyAssessmentAOIs(token,{assessment_id:id,items:gaps.map(function(x){
         return {policy_key:x.policy_key,status:x.assessment_status,gap_description:x.gap_description||x.current_condition,
@@ -445,4 +447,18 @@ function createAOIFromPlanningAlert(token,alertId) {
     evidence_required:'Analisis akar penyebab, bukti tindakan korektif dan hasil pemantauan KPI setelah tindakan.'
   });
   return {ok:true,aoi_id:result.aoi_id,status:result.status,already_linked:false};
+}
+
+
+/** Read-only assessment history for governance review; tenant and unit scope is enforced. */
+function getPolicyAssessmentHistory(token) {
+  const ctx=aoiSession_(token,SECURITY_CONFIG.VALID_ROLES.filter(function(r){return ['SUPER_ADMIN','BPKP_DEV'].indexOf(r)<0;}));
+  const headers=readTableAsObjects_(ctx.ss,'tb_policy_assessment').sort(function(a,b){return String(b.created_at||'').localeCompare(String(a.created_at||''));}).slice(0,25);
+  const details=readTableAsObjects_(ctx.ss,'tb_policy_assessment_detail');
+  return {ok:true,items:headers.map(function(h){
+    const rows=details.filter(function(d){return d.assessment_id===h.assessment_id;});
+    return {assessment_id:h.assessment_id,assessment_date:h.assessment_date,assessment_status:h.assessment_status,
+      nama_bumdes:h.nama_bumdes,tahun_buku:h.tahun_buku,created_by:h.created_by,created_role:h.created_role,created_at:h.created_at,
+      assessed_count:rows.length,gap_count:rows.filter(function(d){return ['PARTIALLY_IMPLEMENTED','NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','NEEDS_LEGAL_REVIEW'].indexOf(d.assessment_status)>=0;}).length};
+  })};
 }
