@@ -870,6 +870,7 @@ function runTutupBukuTahunan(token, payload) {
       });
     }
     postJournalCore_(ss, session, {
+      _posting_policy_context: { transaction_type: 'YEAR_END_CLOSE' },
       tgl_transaksi: policy.tgl_akhir_buku,
       kode_unit: 'PST',
       jenis_jurnal: 'PENUTUP',
