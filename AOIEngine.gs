@@ -183,7 +183,7 @@ function updateAOIActionPlan(token,payload) {
   if(ctx.role==='PETUGAS_UNIT'&&String(aoi.responsible_user_id||'')&&String(aoi.responsible_user_id)!==String(ctx.session.user_id))throw new Error('FORBIDDEN: AOI ditugaskan kepada pengguna lain.');
   const action=aoiCleanText_(p.action_description,2000,'Rencana tindakan',true);
   const ownerRole=aoiValidateResponsibleRole_(p.responsible_role);
-  const target=String(p.target_date||'');if(!aoiDateValid_(target))throw new Error('Target date wajib YYYY-MM-DD yang valid.');
+  const target=String(p.target_date||'');if(target&&!aoiDateValid_(target))throw new Error('Target date harus YYYY-MM-DD yang valid bila diisi.');
   const evidence=aoiCleanText_(p.evidence_required,1500,'Bukti target',true);
   const actionId=generateId_('AOIA'),now=nowWibIso_();
   appendObjectRow_(ctx.ss,'tb_aoi_action',{action_id:actionId,aoi_id:id,action_no:readTableAsObjects_(ctx.ss,'tb_aoi_action').filter(function(x){return x.aoi_id===id;}).length+1,action_description:action,responsible_user_id:aoiCleanText_(p.responsible_user_id,100,'User PJ',false),responsible_role:ownerRole,target_date:target,evidence_ref:'',status:'PLANNED',created_by:ctx.session.user_id,created_at:now,completed_by:'',completed_at:'',verified_by:'',verified_at:''});
@@ -418,7 +418,7 @@ function createAOIFromPlanningAlert(token,alertId) {
     gap_description:'Peringatan EWS pada indikator '+String(alert.id_kpi||'')+' periode '+String(alert.periode_evaluasi||'')+
       '. Target kumulatif: '+String(alert.target_kumulatif||'')+'; realisasi kumulatif: '+String(alert.realisasi_kumulatif||'')+
       '; capaian: '+String(alert.capaian_persen||'')+'%.',
-    risk_rating:String(alert.severity||'MEDIUM').toUpperCase(),
+    risk_rating:(['LOW','MEDIUM','HIGH','CRITICAL'].indexOf(String(alert.severity||'').toUpperCase())>=0?String(alert.severity).toUpperCase():'MEDIUM'),
     root_cause:'Akar penyebab harus dianalisis oleh penanggung jawab rencana.',
     recommended_action:'Analisis penyebab deviasi, tetapkan tindakan korektif, penanggung jawab, target dan bukti pemulihan KPI.',
     responsible_role:'DIREKTUR',target_date:'',
