@@ -3,7 +3,7 @@
  * Tenant-local additive schema. AOI is linked to policy, planning, risk and evidence.
  * No Master DB, tenant data, permissions or production settings are changed by this source addition.
  */
-const AOI_SCHEMA_VERSION_ = 1;
+const AOI_SCHEMA_VERSION_ = 2;
 const AOI_DB_SCHEMA_ = {
   tb_aoi: [
     'aoi_id','source_type','source_ref','policy_key','id_plan','id_alert','kode_unit',
