@@ -94,7 +94,8 @@
       var body='ID: '+x.aoi_id+'\nStatus: '+x.status+'\nGap: '+x.gap_description+'\nTindakan: '+x.recommended_action+'\nBukti: '+x.evidence_required;
       var actionControls=canAccessUiPermission_('aoi.action.write')?'<button type="button" onclick="aoiPlanAction(\''+esc(x.aoi_id)+'\')">Tetapkan rencana aksi</button> <button type="button" onclick="aoiStartAction(\''+esc(x.aoi_id)+'\')">Mulai tindakan</button> <button type="button" onclick="aoiSubmitEvidence(\''+esc(x.aoi_id)+'\',\''+esc(actions.length?actions[actions.length-1].action_id:'')+'\')">Kirim bukti aksi terakhir</button>':'';
       var validateControl=canAccessUiPermission_('aoi.validate')?'<button type="button" onclick="aoiVerify(\''+esc(x.aoi_id)+'\')">Validasi penutupan</button>':'';
-      var html='<div><pre style="white-space:pre-wrap">'+esc(body)+'</pre><h4>Rencana aksi</h4>'+actions.map(function(a){return '<p>'+esc(a.action_id)+' — '+esc(a.action_description)+' — '+esc(a.status)+'<br>Bukti: '+esc(a.evidence_ref)+'</p>';}).join('')+actionControls+' '+validateControl+'</div>';
+      var riskControl=canAccessUiPermission_('aoi.accept_risk')?'<button type="button" onclick="aoiAcceptRisk(\''+esc(x.aoi_id)+'\')">Terima risiko</button>':'';
+      var html='<div><pre style="white-space:pre-wrap">'+esc(body)+'</pre><h4>Rencana aksi</h4>'+actions.map(function(a){return '<p>'+esc(a.action_id)+' — '+esc(a.action_description)+' — '+esc(a.status)+'<br>Bukti: '+esc(a.evidence_ref)+'</p>';}).join('')+actionControls+' '+validateControl+' '+riskControl+'</div>';
       if(window.showModal)window.showModal('Detail AOI',html);else alert(body);
     }).catch(function(e){document.getElementById('aoiError').textContent=e.message||String(e);});
   };
@@ -102,5 +103,6 @@
   window.aoiStartAction=function(id){var note=prompt('Catatan mulai tindakan:','Tindakan perbaikan dimulai');callAOI('startAOIAction',[{aoi_id:id,note:note}]).then(function(){window.aoiLoadWorkspace();}).catch(function(e){alert(e.message||String(e));});};
   window.aoiSubmitEvidence=function(id,actionId){if(!actionId){alert('Tetapkan rencana aksi terlebih dahulu.');return;}var ref=prompt('Referensi bukti (URL/ID dokumen):');if(!ref)return;var note=prompt('Catatan penyelesaian:');callAOI('submitAOIActionEvidence',[{aoi_id:id,action_id:actionId,evidence_ref:ref,note:note}]).then(function(){window.aoiLoadWorkspace();}).catch(function(e){alert(e.message||String(e));});};
   window.aoiVerify=function(id){var decision=prompt('Ketik CLOSE untuk menutup setelah verifikasi atau RETURN untuk mengembalikan:','CLOSE');if(!decision)return;var evidence=prompt('Referensi bukti verifikasi:');if(!evidence)return;var note=prompt('Catatan verifikasi:');callAOI('validateAOIClosure',[{aoi_id:id,decision:decision,closure_evidence_ref:evidence,note:note}]).then(function(){window.aoiLoadWorkspace();}).catch(function(e){alert(e.message||String(e));});};
+  window.aoiAcceptRisk=function(id){var reason=prompt('Alasan penerimaan risiko:');if(!reason)return;var ref=prompt('Nomor keputusan / berita acara:');if(!ref)return;var date=prompt('Tanggal keputusan YYYY-MM-DD:');if(!date)return;callAOI('acceptAOIRisk',[{aoi_id:id,reason:reason,linked_decision_id:ref,linked_decision_date:date}]).then(function(){window.aoiLoadWorkspace();}).catch(function(e){alert(e.message||String(e));});};
 })();
 </script>
