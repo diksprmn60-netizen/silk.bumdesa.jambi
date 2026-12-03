@@ -167,3 +167,25 @@ The synthetic cron identity is marked as `DIREKTUR` for internal processing, not
 - Trace actual Apps Script trigger installation state in the deployed project; source code alone does not prove that a trigger is installed or which Google account owns it.
 - Confirm Script Properties values `AUTO_POST_CRON_ACCRUAL` and `ACCRUAL_QUEUE_STATE` in a controlled environment. Do not expose or change production properties during this review.
 - Confirm whether UI forms expose direct posting actions to Bendahara/Petugas Unit and whether any hidden or legacy form still invokes the same endpoints.
+
+
+## 10. UI exposure and offline-retry cross-check
+
+The included browser modules use a generic dynamic dispatcher, so the endpoint strings were enumerated from `callServer('...')` and `submitWithOfflineQueue_('...')` across the app modules. Transaction-related UI exposure observed:
+
+| UI module | Exposed transaction calls |
+|---|---|
+| `AppTxDagang.js.html` | `submitWizardSaldoAwal`, `submitJurnalUmum`, `submitPenerimaanKas`, `submitPengeluaranBeban`, `submitTagihanUtang`, `submitPelunasanUtang`, `submitPindahKasBank`, `submitTransferInternalRK`, `submitTransaksiKeagenan`, `submitPembelianStok`, `submitPenjualanDagang`, `submitReturPenjualan`, `saveItemPersediaan` |
+| `AppBillingOps.js.html` | `savePelanggan`, `runBillingBulananBatch`, `submitPembayaranPelanggan`, `submitSetoranKolektor`, `createBatchProduksi`, `addBiayaBatchProduksi`, `finishBatchProduksi`, `submitPencairanPinjamanLkd`, `submitAngsuranPinjamanLkd`, `submitPerolehanAsetTetap`, `kapitalisasiKdpKeGedung`, `approvePendingJournal`, `createJurnalKoreksi`, `runPenyusutanBulanan`, `runAmortisasiDeferralBulanan`, `runPenyisihanPiutang`, `submitStokOpnameAtk`, `runBatchPenyesuaianBulan`, `runTutupBukuTahunan` |
+| `AppReportsProf.js.html` | Read/report and profile-maintenance calls; no additional journal-posting endpoint identified |
+| `AppSuperAdmin.js.html` | Master migration, authorization policy, tenant/user administration and trigger installation; not a tenant journal-entry form |
+
+This is a source-string cross-check, not proof that all runtime routes or legacy deployments use only these modules.
+
+### Offline UUID mismatch — confirmed issue
+
+The LKD installment UI sends `client_uuid: genClientUuid()` through `submitWithOfflineQueue_()` (`AppBillingOps.js.html`, around line 706), but `submitAngsuranPinjamanLkd()` does not pass `payload.client_uuid` into `postJournalCore_()` (`BillingEngine.gs:864-903`). Therefore the core journal duplicate guard does not protect this operation. A retry/replay can create a second journal and increment the loan's paid-principal fields again unless another control blocks it; no operation-level duplicate lookup is present in the endpoint.
+
+A similar mismatch exists for internal RK transfer: the UI offline queue can carry a client UUID, but `submitTransferInternalRK()` does not forward it to either journal leg. It also creates the two legs sequentially. This must be corrected within an operation-level idempotency design, not by independently adding the same UUID to both journal legs without defining how a partial first/second leg is recovered.
+
+Other offline-enabled endpoints should be checked individually for UUID forwarding and for whether duplicate-ignored journal results suppress *all* subsequent subledger writes. Presence of a UUID in a browser payload alone is not sufficient.
