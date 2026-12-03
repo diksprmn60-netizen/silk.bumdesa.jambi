@@ -290,8 +290,9 @@ function syncPolicyAssessmentAOIs(token,payload) {
   if(!items.length||items.length>100)throw new Error('Asesmen harus berisi 1–100 butir kebijakan.');
   const sourceRef=aoiCleanText_(p.assessment_id,120,'ID asesmen',true);
   const existing=readTableAsObjects_(ctx.ss,'tb_aoi');
-  const created=[],skipped=[];
+  const created=[],skipped=[],errors=[];
   items.forEach(function(x){
+    try {
     const status=String(x.status||'').toUpperCase();
     if(['NOT_AVAILABLE','NOT_DECIDED','NO_DOCUMENT','CONFLICTING_RULE','NOT_IMPLEMENTED','PARTIALLY_IMPLEMENTED','NEEDS_LEGAL_REVIEW'].indexOf(status)<0){skipped.push({policy_key:x.policy_key,reason:'STATUS_NOT_A_GAP'});return;}
     const key=aoiCleanText_(x.policy_key,100,'Policy key',true);
@@ -308,8 +309,9 @@ function syncPolicyAssessmentAOIs(token,payload) {
     });
     created.push({policy_key:key,aoi_id:result.aoi_id});
     existing.push({aoi_id:result.aoi_id,source_type:'POLICY_ASSESSMENT',source_ref:sourceRef,policy_key:key,status:'OPEN'});
+    } catch(itemError) { errors.push({policy_key:x&&x.policy_key||'',error:String(itemError.message||itemError)}); }
   });
-  return {ok:true,created:created,skipped:skipped,created_count:created.length,skipped_count:skipped.length};
+  return {ok:errors.length===0,created:created,skipped:skipped,errors:errors,created_count:created.length,skipped_count:skipped.length,error:errors.length?'Sebagian AOI gagal dibuat; lihat errors untuk rekonsiliasi.':null};
 }
 
 
@@ -415,6 +417,7 @@ function saveInitialPolicyAssessment(token,payload) {
           recommended_action:x.recommendation,responsible_role:'DIREKTUR',
           evidence_required:'Dokumen kebijakan/keputusan yang sah dan bukti implementasi kontrol.'};
       })});
+      if(linkage.errors&&linkage.errors.length)linkage.error=linkage.error||'Sebagian AOI gagal dibuat; rekonsiliasi diperlukan.';
     }catch(e){
       linkage.error=String(e.message||e);
       Logger.log('POLICY_ASSESSMENT_AOI_LINKAGE_REQUIRED '+id+': '+linkage.error);
