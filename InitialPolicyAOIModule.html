@@ -1,0 +1,97 @@
+<!-- Integrated policy & AOI workspace fragment. Parent page calls initPolicyAOIModule(containerId, token). -->
+<style>
+#policyAOIModule{color:#172033;font:13px/1.5 Arial,sans-serif}
+#policyAOIModule .aoi-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+#policyAOIModule h2{margin:0;color:#17365d;font-size:20px}
+#policyAOIModule .aoi-muted{color:#64748b;font-size:12px}
+#policyAOIModule .aoi-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0}
+#policyAOIModule .aoi-kpi,#policyAOIModule .aoi-panel{border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#fff}
+#policyAOIModule .aoi-kpi strong{display:block;font-size:22px;color:#17365d}
+#policyAOIModule .aoi-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+#policyAOIModule input,#policyAOIModule select,#policyAOIModule textarea{box-sizing:border-box;padding:9px;border:1px solid #cbd5e1;border-radius:7px;font:inherit;max-width:100%}
+#policyAOIModule textarea{width:100%;min-height:65px}
+#policyAOIModule button{border:0;border-radius:7px;padding:9px 12px;background:#17365d;color:white;font-weight:700;cursor:pointer}
+#policyAOIModule button.secondary{background:#e2e8f0;color:#334155}
+#policyAOIModule table{width:100%;border-collapse:collapse;font-size:12px}
+#policyAOIModule th,#policyAOIModule td{padding:9px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
+#policyAOIModule th{background:#f8fafc}
+#policyAOIModule .aoi-scroll{overflow:auto}
+#policyAOIModule .aoi-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#policyAOIModule .aoi-form label{display:block;font-weight:700;font-size:11px;margin-bottom:4px}
+#policyAOIModule .aoi-form .wide{grid-column:1/-1}
+#policyAOIModule .aoi-form input,#policyAOIModule .aoi-form select{width:100%}
+#policyAOIModule .aoi-status{font-weight:700}
+#policyAOIModule .aoi-error{color:#b91c1c;margin:8px 0}
+@media(max-width:650px){#policyAOIModule .aoi-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#policyAOIModule .aoi-form{grid-template-columns:1fr}}
+</style>
+<div id="policyAOIModule">
+  <div class="aoi-head">
+    <div><div class="aoi-muted">KEBIJAKAN • AREA OF IMPROVEMENT</div><h2>Asesmen Kebijakan & Tindak Lanjut AOI</h2><div class="aoi-muted">Satu alur dari identifikasi gap kebijakan sampai verifikasi perbaikan.</div></div>
+    <button type="button" onclick="aoiShowCreateForm()">+ Catat AOI</button>
+  </div>
+  <div class="aoi-kpis" id="aoiKpis"></div>
+  <div class="aoi-panel" id="aoiCreatePanel" hidden>
+    <h3>Catat Area of Improvement</h3>
+    <div class="aoi-form">
+      <div><label>Judul *</label><input id="aoiTitle" maxlength="180"></div>
+      <div><label>Policy key (opsional)</label><input id="aoiPolicyKey" maxlength="100"></div>
+      <div><label>Jenis risiko *</label><select id="aoiRisk"><option>LOW</option><option selected>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select></div>
+      <div><label>Penanggung jawab (role) *</label><select id="aoiOwner"><option>DIREKTUR</option><option>BENDAHARA</option><option>SEKRETARIS</option><option>PETUGAS_UNIT</option></select></div>
+      <div><label>Target tanggal</label><input id="aoiTarget" type="date"></div>
+      <div><label>Kode unit (kosong = konsolidasi)</label><input id="aoiUnit" maxlength="30"></div>
+      <div class="wide"><label>Gap / kondisi saat ini *</label><textarea id="aoiGap"></textarea></div>
+      <div class="wide"><label>Akar masalah</label><textarea id="aoiCause"></textarea></div>
+      <div class="wide"><label>Tindakan yang direkomendasikan *</label><textarea id="aoiAction"></textarea></div>
+      <div class="wide"><label>Bukti yang harus tersedia *</label><textarea id="aoiEvidence"></textarea></div>
+    </div>
+    <div class="aoi-toolbar"><button type="button" onclick="aoiSubmitCreate()">Simpan AOI</button><button class="secondary" type="button" onclick="aoiHideCreateForm()">Batal</button></div>
+    <div id="aoiCreateMessage" class="aoi-muted"></div>
+  </div>
+  <div class="aoi-toolbar">
+    <select id="aoiFilterStatus" onchange="aoiLoadWorkspace()"><option value="">Semua status</option><option>OPEN</option><option>ACTION_PLANNED</option><option>IN_PROGRESS</option><option>PENDING_VALIDATION</option><option>CLOSED</option><option>ACCEPTED_RISK</option></select>
+    <select id="aoiFilterRisk" onchange="aoiLoadWorkspace()"><option value="">Semua risiko</option><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select>
+    <button class="secondary" type="button" onclick="aoiLoadWorkspace()">Muat ulang</button>
+  </div>
+  <div class="aoi-panel aoi-scroll"><table><thead><tr><th>ID / Sumber</th><th>Gap dan rekomendasi</th><th>Risiko</th><th>PJ / Target</th><th>Status</th><th></th></tr></thead><tbody id="aoiRows"><tr><td colspan="6">Memuat data AOI...</td></tr></tbody></table></div>
+  <div id="aoiError" class="aoi-error" role="alert"></div>
+</div>
+<script>
+(function(){
+  var aoiToken='';
+  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  window.initPolicyAOIModule=function(containerId,token){
+    var host=document.getElementById(containerId),source=document.getElementById('policyAOIModule');
+    if(!host||!source)throw new Error('Container modul kebijakan/AOI tidak ditemukan.');
+    host.innerHTML=source.outerHTML;
+    aoiToken=String(token||'');
+    if(!aoiToken)document.getElementById('aoiError').textContent='Token sesi tidak tersedia.';
+    else window.aoiLoadWorkspace();
+  };
+  window.aoiShowCreateForm=function(){document.getElementById('aoiCreatePanel').hidden=false;};
+  window.aoiHideCreateForm=function(){document.getElementById('aoiCreatePanel').hidden=true;};
+  window.aoiLoadWorkspace=function(){
+    if(!aoiToken)return;
+    var filters={status:document.getElementById('aoiFilterStatus').value,risk_rating:document.getElementById('aoiFilterRisk').value};
+    google.script.run.withSuccessHandler(function(res){
+      var counts=res.counts||{},keys=['OPEN','ACTION_PLANNED','IN_PROGRESS','PENDING_VALIDATION'];
+      document.getElementById('aoiKpis').innerHTML=keys.map(function(k){return '<div class="aoi-kpi"><strong>'+Number(counts[k]||0)+'</strong><span>'+k.replace(/_/g,' ')+'</span></div>';}).join('');
+      var rows=res.items||[];
+      document.getElementById('aoiRows').innerHTML=rows.length?rows.map(function(x){
+        return '<tr><td><b>'+esc(x.aoi_id)+'</b><br><span class="aoi-muted">'+esc(x.source_type)+' / '+esc(x.policy_key)+'</span></td><td><b>'+esc(x.title)+'</b><br>'+esc(x.gap_description)+'<br><span class="aoi-muted">Tindakan: '+esc(x.recommended_action)+'</span></td><td>'+esc(x.risk_rating)+'</td><td>'+esc(x.responsible_role)+'<br>'+esc(x.target_date)+'</td><td class="aoi-status">'+esc(x.status)+'</td><td><button class="secondary" type="button" onclick="aoiShowDetail(\''+esc(x.aoi_id)+'\')">Detail</button></td></tr>';
+      }).join(''):'<tr><td colspan="6">Belum ada AOI untuk filter ini.</td></tr>';
+      document.getElementById('aoiError').textContent='';
+    }).withFailureHandler(function(e){document.getElementById('aoiError').textContent=e.message||String(e);}).getAOIWorkspace(aoiToken,filters);
+  };
+  window.aoiSubmitCreate=function(){
+    var p={title:document.getElementById('aoiTitle').value,policy_key:document.getElementById('aoiPolicyKey').value,risk_rating:document.getElementById('aoiRisk').value,responsible_role:document.getElementById('aoiOwner').value,target_date:document.getElementById('aoiTarget').value,kode_unit:document.getElementById('aoiUnit').value,gap_description:document.getElementById('aoiGap').value,root_cause:document.getElementById('aoiCause').value,recommended_action:document.getElementById('aoiAction').value,evidence_required:document.getElementById('aoiEvidence').value,source_type:'MANUAL'};
+    google.script.run.withSuccessHandler(function(r){document.getElementById('aoiCreateMessage').textContent='AOI tersimpan: '+r.aoi_id;window.aoiHideCreateForm();window.aoiLoadWorkspace();}).withFailureHandler(function(e){document.getElementById('aoiCreateMessage').textContent=e.message||String(e);}).createAOI(aoiToken,p);
+  };
+  window.aoiShowDetail=function(id){
+    google.script.run.withSuccessHandler(function(r){
+      var x=r.item,body='ID: '+x.aoi_id+'\nStatus: '+x.status+'\nGap: '+x.gap_description+'\nTindakan: '+x.recommended_action+'\nBukti: '+x.evidence_required;
+      if(window.showModal)window.showModal('Detail AOI', '<pre style="white-space:pre-wrap">'+esc(body)+'</pre>');
+      else alert(body);
+    }).withFailureHandler(function(e){document.getElementById('aoiError').textContent=e.message||String(e);}).getAOIDetail(aoiToken,id);
+  };
+})();
+</script>
