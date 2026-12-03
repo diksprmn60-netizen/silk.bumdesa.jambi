@@ -345,6 +345,8 @@ function saveInitialPolicyAssessment(token,payload) {
   if(!items.length||items.length>100)throw new Error('Asesmen kebijakan harus memuat 1–100 butir.');
   const catalog=getInitialRecommendedPolicyCatalog_(),known={};
   catalog.sections.forEach(function(section){section.items.forEach(function(item){known[item.key]={section_key:section.key,item:item};});});
+  const expectedPolicyCount=Object.keys(known).length;
+  if(items.length!==expectedPolicyCount)throw new Error('Asesmen belum lengkap. Seluruh '+expectedPolicyCount+' kebijakan harus dinilai.');
   const seen={};
   const normalized=items.map(function(x){
     const key=aoiCleanText_(x.policy_key,100,'Policy key',true);
@@ -367,6 +369,9 @@ function saveInitialPolicyAssessment(token,payload) {
       evidence_ref:aoiCleanText_(x.evidence_ref,500,'Referensi bukti',false),risk_rating:risk,
       recommendation:known[key].item.recommendation};
   });
+  const bumdesName=aoiCleanText_(p.nama_bumdes,180,'Nama BUM Desa',true);
+  const fiscalYear=Number(p.tahun_buku);
+  if(!Number.isInteger(fiscalYear)||fiscalYear<2015||fiscalYear>2050)throw new Error('Tahun buku tidak valid.');
   const id=generateId_('POLAS'),now=nowWibIso_();
   const assessmentDate=String(p.assessment_date||now.substring(0,10));
   if(!planningIsIsoDate_(assessmentDate))throw new Error('Tanggal asesmen harus YYYY-MM-DD.');
@@ -377,8 +382,8 @@ function saveInitialPolicyAssessment(token,payload) {
   if(questionnaireJson.length>45000)throw new Error('Jawaban kuesioner melebihi batas penyimpanan. Kurangi lampiran teks atau pecah asesmen.');
   const header={
     assessment_id:id,assessment_date:assessmentDate,
-    assessment_status:'PROCESSING',nama_bumdes:aoiCleanText_(p.nama_bumdes,180,'Nama BUM Desa',false),
-    tahun_buku:String(p.tahun_buku||''),decision_reference:aoiCleanText_(p.decision_reference||p.nomor_keputusan,180,'Referensi keputusan',false),
+    assessment_status:'PROCESSING',nama_bumdes:bumdesName,
+    tahun_buku:String(fiscalYear),decision_reference:aoiCleanText_(p.decision_reference||p.nomor_keputusan,180,'Referensi keputusan',false),
     decision_date:decisionDate,notes:aoiCleanText_(p.notes,2000,'Catatan asesmen',false),
     questionnaire_json:questionnaireJson,
     created_by:ctx.session.user_id,created_role:ctx.role,created_at:now,version:1
