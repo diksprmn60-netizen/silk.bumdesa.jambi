@@ -175,6 +175,7 @@ async function ratifyPlanningPlanUi(id) {
 /* Integrated governance, policy assessment and AOI workspace. */
 function loadPolicyAOIIntegration_() {
   if (!STATE || !STATE.token) return;
+  if(typeof applyRoleUi_==='function')applyRoleUi_();
   const matrix=document.getElementById('isPolicyAssessmentMatrix');
   if(matrix && !matrix.dataset.catalogLoaded) {
     callServer('getInitialPolicyAssessmentCatalog',STATE.token).then(function(res){
@@ -186,6 +187,9 @@ function loadPolicyAOIIntegration_() {
       matrix.innerHTML='<div class="is-warn">Katalog kebijakan gagal dimuat: '+esc(err.message||err)+'</div>';
     });
   }
+  callServer('getPolicyAssessmentHistory',STATE.token).then(renderPolicyAssessmentHistory_).catch(function(err){
+    const history=document.getElementById('policyAssessmentHistory');if(history)history.textContent='Riwayat asesmen belum dapat dimuat: '+(err.message||err);
+  });
   const tokenKey=String(STATE.token);
   if(typeof window.initPolicyAOIModule==='function') {
     if(window.__policyAOIInitializedToken!==tokenKey) {
@@ -212,6 +216,16 @@ window.handleInitialSetupQuestionnaireSubmit = function(payload) {
     const status=document.getElementById('isValidationMessage');if(status)status.textContent=err.message||String(err);
   }).finally(hideLoader);
 };
+
+
+function renderPolicyAssessmentHistory_(res) {
+  const host=document.getElementById('policyAssessmentHistory');if(!host)return;
+  const items=(res&&res.items)||[];
+  if(!items.length){host.innerHTML='<div class="empty-state">Belum ada riwayat asesmen kebijakan.</div>';return;}
+  host.innerHTML='<h4 style="margin:12px 0 8px">Riwayat Asesmen Kebijakan</h4><div class="table-wrap"><table><thead><tr><th>Tanggal / ID</th><th>Tahun Buku</th><th>Butir Dinilai</th><th>Gap</th><th>Status</th><th>Penyusun</th></tr></thead><tbody>'+
+    items.map(function(x){return '<tr><td>'+esc(x.assessment_date)+'<div class="field-help">'+esc(x.assessment_id)+'</div></td><td>'+esc(x.tahun_buku)+'</td><td>'+esc(x.assessed_count)+'</td><td>'+esc(x.gap_count)+'</td><td>'+esc(x.assessment_status)+'</td><td>'+esc(x.created_role)+'</td></tr>';}).join('')+
+    '</tbody></table></div>';
+}
 
 function renderPlanningEwsAlerts_(alerts) {
   const host=document.getElementById('planningEwsAlerts');
