@@ -149,5 +149,5 @@ function runJournalPostingPolicyUnitTests_() {
   assert(job.recommended_status === 'POSTED', 'Allowlisted system job may direct post.');
   const badJob = resolveJournalPostingPolicy_({ transaction_type: 'DEPRECIATION_BATCH', effective_role: 'SYSTEM', actor_type: 'SYSTEM', system_job_id: 'UNKNOWN', amount: 100, evidence_valid: true, source_match_valid: true }, { version: 'T3', rules: systemRules });
   assert(badJob.recommended_status === 'PENDING_APPROVAL', 'Non-allowlisted system job must remain pending.');
-  return { ok: true, assertions: 9 };
+  return { ok: true, assertions: 10 };
 }
