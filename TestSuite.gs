@@ -82,6 +82,17 @@ function testPlanningIsoDateValidation_() {
   return { ok:true };
 }
 
+function testAOIStateMachine_() {
+  const result=runAOIStateMachineUnitTests_();
+  assertSmoke_(result.ok,'State machine AOI harus lulus seluruh assertion.');
+  assertEqualSmoke_(result.passed,6,'Jumlah assertion state machine AOI.');
+  assertSmoke_(Object.keys(AOI_DB_SCHEMA_).length===3,'AOI harus memakai tiga tabel tenant terpisah.');
+  assertSmoke_(AOI_DB_SCHEMA_.tb_aoi.indexOf('policy_key')>=0,'AOI harus dapat ditautkan ke katalog kebijakan.');
+  assertSmoke_(AOI_DB_SCHEMA_.tb_aoi.indexOf('id_plan')>=0&&AOI_DB_SCHEMA_.tb_aoi.indexOf('id_alert')>=0,'AOI harus dapat ditautkan ke perencanaan dan EWS.');
+  assertSmoke_(AOI_DB_SCHEMA_.tb_aoi_workflow_log.indexOf('actor_role')>=0,'Setiap perubahan status AOI harus mencatat peran aktor.');
+  return result;
+}
+
 function runPreBetaSmokeTests() {
   const results = [];
   let tmpSs = null;
@@ -94,6 +105,7 @@ function runPreBetaSmokeTests() {
   }
 
   try {
+    runCase_('00d_AOI_State_Machine_and_Schema', function () { testAOIStateMachine_(); });
     runCase_('00_Tenant_UI_Permission_Manifest_Coverage', function () {
       testTenantUiPermissionRoleSetCoverage_();
     });
