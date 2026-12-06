@@ -666,7 +666,7 @@ async function handleUpdateRootFolder(ev) {
 async function handleInstallMaintenanceTriggers() {
   showLoader('Memasang trigger pemeliharaan mingguan & akrual bulanan...');
   try {
-    const res = await callServer('installMaintenanceTriggersAdmin', STATE.token);
+    const res = await callServer('installMaintenanceTriggers_Admin', STATE.token);
     showToast(res.message || 'Trigger berhasil dipasang.');
     await loadSystemStorageConfig();
   } catch (err) {
