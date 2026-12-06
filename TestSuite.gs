@@ -116,6 +116,21 @@ function runPreBetaSmokeTests() {
 
   try {
     runCase_('00d_AOI_State_Machine_and_Schema', function () { testAOIStateMachine_(); });
+    runCase_('00g_Frontend_Server_Endpoint_Contracts', function () {
+      const requiredEndpoints = [
+        ['getSessionProfile', typeof getSessionProfile === 'function'],
+        ['getBumdesUnitsForAdmin', typeof getBumdesUnitsForAdmin === 'function'],
+        ['getDashboardAnalytics', typeof getDashboardAnalytics === 'function'],
+        ['listUsersForScope', typeof listUsersForScope === 'function'],
+        ['getBillingWorkspaceData', typeof getBillingWorkspaceData === 'function'],
+        ['getBatchProduksiList', typeof getBatchProduksiList === 'function'],
+        ['getPinjamanLkdList', typeof getPinjamanLkdList === 'function'],
+        ['getRecentJournals', typeof getRecentJournals === 'function'],
+        ['installMaintenanceTriggers_Admin', typeof installMaintenanceTriggers_Admin === 'function']
+      ];
+      const missing = requiredEndpoints.filter(function (x) { return !x[1]; }).map(function (x) { return x[0]; });
+      assertSmoke_(missing.length === 0, 'Endpoint server yang dipanggil UI tidak tersedia: ' + missing.join(', '));
+    });
     runCase_('00_Tenant_UI_Permission_Manifest_Coverage', function () {
       testTenantUiPermissionRoleSetCoverage_();
     });
