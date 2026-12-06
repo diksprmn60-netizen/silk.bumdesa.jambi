@@ -305,4 +305,98 @@ td { line-height: 1.45; }
   .table-wrap { overflow: visible !important; border: 0 !important; }
   .table-wrap table { min-width: 0 !important; }
 }
+
+/* ==========================================================================
+   SILK Responsive Hardening v1
+   Presentation-only safeguards for phone, tablet and desktop.
+   No DOM IDs, business rules, permissions or server contracts are changed.
+   ========================================================================== */
+html { -webkit-text-size-adjust: 100%; }
+body { overflow-x: clip; }
+.app-shell, .main-area, .content-wrap { min-width: 0; }
+img, canvas, video, iframe { max-width: 100%; }
+.table-wrap { overscroll-behavior-x: contain; scrollbar-width: thin; }
+.table-wrap table { max-width: none; }
+button, .btn, .tab-btn, .mob-nav-btn { touch-action: manipulation; }
+.form-group, .card, .kpi-box { min-width: 0; }
+input, select, textarea { max-width: 100%; }
+
+@media (min-width: 1440px) {
+  .content-wrap { max-width: 1560px; padding-left: 32px; padding-right: 32px; }
+  .dashboard-charts { gap: 18px; }
+}
+
+@media (max-width: 900px) {
+  .app-shell { min-height: 100dvh; }
+  .main-area { width: 100%; }
+  .topbar { width: 100%; }
+  .topbar > div:first-child { min-width: 0; }
+  #topPageTitle, #topUserInfo { overflow-wrap: anywhere; }
+  #bpkpContextBar { box-sizing: border-box; }
+  #bpkpContextBar select { min-width: 0; max-width: 100%; }
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 70;
+    width: 100%;
+    display: flex;
+    box-sizing: border-box;
+    padding: 7px 8px calc(7px + env(safe-area-inset-bottom, 0px));
+    background: rgba(255,255,255,.97);
+    border-top: 1px solid var(--border);
+    backdrop-filter: blur(14px);
+  }
+  .mob-nav-btn { min-width: 0; min-height: 48px; }
+  .content-wrap { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+  .toast { right: 12px; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); max-width: min(380px, calc(100vw - 24px)); }
+  .modal-backdrop {
+    align-items: flex-start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: max(12px, env(safe-area-inset-top, 0px)) 10px max(12px, env(safe-area-inset-bottom, 0px));
+  }
+  .modal-card {
+    width: 100%;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    margin: auto 0;
+    overscroll-behavior: contain;
+  }
+  .table-wrap { max-width: calc(100vw - 32px); }
+  .table-wrap th { white-space: nowrap; }
+}
+
+@media (max-width: 560px) {
+  .content-wrap { padding-left: 10px; padding-right: 10px; }
+  .card { min-width: 0; }
+  .topbar { gap: 7px; }
+  .topbar > div:first-child { width: 100%; }
+  .topbar > div:last-child { min-width: 0; }
+  .topbar-actions { min-width: 0; }
+  .topbar-more-menu { max-width: calc(100vw - 24px); }
+  input[type="text"], input[type="password"], input[type="number"],
+  input[type="date"], input[type="month"], select, textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .btn, .tab-btn { min-height: 42px; }
+  .btn-sm { min-height: 38px; }
+  .mob-nav-btn { min-height: 50px; font-size: 10px; }
+  .mob-nav-btn span:last-child {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .table-wrap { max-width: calc(100vw - 20px); }
+  .table-wrap table { min-width: 600px; }
+  .card-title { overflow-wrap: anywhere; }
+  .modal-card { border-radius: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .nav-item, .btn, .quick-btn { transition: none !important; }
+}
+
 </style>
