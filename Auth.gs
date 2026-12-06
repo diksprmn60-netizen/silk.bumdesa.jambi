@@ -219,6 +219,34 @@ function loginUser(usernameInput, passwordInput, selectedYearInput, bpkpOptionsI
   };
 }
 
+/**
+ * Ambil ulang profil sesi dari server ketika cache profil browser kosong.
+ * Tidak pernah mengirim db_file_id atau evidence_folder_id ke client.
+ */
+function getSessionProfile(token) {
+  const session = requireAuth_(token, SECURITY_CONFIG.VALID_ROLES);
+  return {
+    ok: true,
+    profile: {
+      user_id: session.user_id,
+      username: session.username,
+      nama_lengkap: session.nama_lengkap,
+      role: session.role,
+      effective_role: getEffectiveRoleForSession_(session) || session.role,
+      kode_desa: session.kode_desa,
+      id_bumdes: session.id_bumdes,
+      kode_unit_akses: session.kode_unit_akses,
+      jenis_entitas: session.jenis_entitas,
+      nama_bumdes: session.nama_bumdes,
+      selected_tahun_buku: session.selected_tahun_buku,
+      selected_tgl_mulai: session.selected_tgl_mulai,
+      selected_tgl_akhir: session.selected_tgl_akhir,
+      available_years: session.available_years || [],
+      wajib_ganti_password: !!session.wajib_ganti_password
+    }
+  };
+}
+
 function logoutUser(token) {
   if (!token) return { ok: true };
   const cleanToken = String(token);
