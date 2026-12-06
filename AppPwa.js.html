@@ -53,10 +53,12 @@ function renderPwaIconDataUrl_(size, variant) {
   // Full-bleed background: no pre-baked circular/squircle mask.
   ctx.fillStyle = '#17365D';
   ctx.fillRect(0, 0, s, s);
-  ctx.strokeStyle = '#38BDF8';
-  ctx.lineWidth = Math.max(2, s * .018);
-  drawPwaRoundRect_(ctx, s * .075, s * .075, s * .85, s * .85, s * .16);
-  ctx.stroke();
+  if (variant !== 'maskable') {
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = Math.max(2, s * .018);
+    drawPwaRoundRect_(ctx, s * .075, s * .075, s * .85, s * .85, s * .16);
+    ctx.stroke();
+  }
 
   // Keep the monogram inside the adaptive-icon safe area.
   const fontSize = s * (variant === 'maskable' ? .34 : .39);
