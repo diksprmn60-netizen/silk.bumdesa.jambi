@@ -76,7 +76,7 @@ function testPlanningIsoDateValidation_() {
   assertSmoke_(!planningIsIsoDate_('2027-02-29'), 'Tanggal kalender tidak valid harus ditolak.');
   assertSmoke_(!planningIsIsoDate_('2027-13-01'), 'Bulan tidak valid harus ditolak.');
   assertSmoke_(!planningIsIsoDate_('2027-04-31'), 'Tanggal di luar jumlah hari bulan harus ditolak.');
-  assertSmoke_(Object.keys(PLANNING_DB_SCHEMA_).length === 11, 'Modul perencanaan harus memiliki 11 tabel tenant.');
+  assertSmoke_(Object.keys(PLANNING_DB_SCHEMA_).length === 13, 'Modul perencanaan harus memiliki 13 tabel tenant termasuk registry dan log migrasi.');
   assertSmoke_(PLANNING_DB_SCHEMA_.tb_plan_header.indexOf('baseline_json') >= 0, 'Header rencana harus menyimpan baseline snapshot.');
   assertSmoke_(PLANNING_DB_SCHEMA_.tb_plan_version.indexOf('snapshot_json') >= 0, 'Versi rencana harus menyimpan snapshot immutable.');
   return { ok:true };
